@@ -32,3 +32,45 @@ jobs:
 
       - name: Verify invalid-fixture rejection and cleanup
         run: bash scripts/ci_checks.sh --self-test
+
+  postgres-migration-tests:
+    name: PostgreSQL migration integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.5-alpine
+        env:
+          POSTGRES_DB: delivery_t015_test
+          POSTGRES_USER: delivery_t015_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U delivery_t015_test -d delivery_t015_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGDATABASE: delivery_t015_test
+      PGUSER: delivery_t015_test
+      PGPASSWORD: "${{ github.run_id }}"
+      PGSSLMODE: disable
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Run PostgreSQL migration integration test
+        run: |
+          docker run --rm --network host \
+            --volume "$GITHUB_WORKSPACE/services/api:/workspace" \
+            --workdir /workspace \
+            --env PGHOST \
+            --env PGPORT \
+            --env PGDATABASE \
+            --env PGUSER \
+            --env PGPASSWORD \
+            --env PGSSLMODE \
+            --entrypoint sh \
+            dart:3.14.3 \
+            -euc 'dart pub get --enforce-lockfile && dart analyze && dart test test/database_migration_test.dart --reporter expanded'
