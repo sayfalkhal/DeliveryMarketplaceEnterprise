@@ -110,7 +110,11 @@ void _expectTokenTextStyle(String role, TextStyle? resolved, TextStyle? token) {
   expect(token, isNotNull, reason: '$role should have a design token.');
   final resolvedStyle = resolved!;
   final tokenStyle = token!;
-  expect(resolvedStyle.fontSize, tokenStyle.fontSize, reason: '$role font size');
+  expect(
+    resolvedStyle.fontSize,
+    tokenStyle.fontSize,
+    reason: '$role font size',
+  );
   expect(
     resolvedStyle.fontWeight,
     tokenStyle.fontWeight,
