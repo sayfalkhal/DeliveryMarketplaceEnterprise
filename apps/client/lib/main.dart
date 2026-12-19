@@ -1,12 +1,11 @@
 import 'package:delivery_marketplace_client/config/environment.dart';
+import 'package:delivery_marketplace_client/theme/app_theme.dart';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 void main() {
-  runApp(
-    DeliveryMarketplaceApp(environmentConfig: EnvironmentConfig.current),
-  );
+  runApp(DeliveryMarketplaceApp(environmentConfig: EnvironmentConfig.current));
 }
 
 class DeliveryMarketplaceApp extends StatelessWidget {
@@ -16,9 +15,11 @@ class DeliveryMarketplaceApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp(
       title: 'Delivery Marketplace',
-      home: Scaffold(body: SizedBox.shrink()),
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      home: const Scaffold(body: SizedBox.shrink()),
     );
   }
 }
