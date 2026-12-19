@@ -104,3 +104,48 @@ jobs:
             --entrypoint sh \
             dart:3.14.3 \
             -euc 'dart pub get --enforce-lockfile && dart analyze && dart test test/redis_connectivity_test.dart --reporter expanded'
+
+  object-storage-smoke-tests:
+    name: S3-compatible object storage integration
+    runs-on: ubuntu-latest
+    services:
+      s3mock:
+        image: adobe/s3mock:3.12.0
+        env:
+          initialBuckets: delivery-t017-test
+        ports:
+          - 9090:9090
+        options: >-
+          --health-cmd "wget -Y off -q -O- --header='Accept: application/json' http://localhost:9090/actuator/health | grep -q '\"status\":\"UP\"'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+          --health-start-period 10s
+    env:
+      S3_ENDPOINT: http://127.0.0.1:9090
+      S3_ACCESS_KEY_ID: placeholder-t017-access-key
+      S3_SECRET_ACCESS_KEY: "${{ github.run_id }}"
+      S3_BUCKET: delivery-t017-test
+      S3_REGION: us-east-1
+      S3_USE_PATH_STYLE: "true"
+      NO_PROXY: localhost,127.0.0.1
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Run object storage integration test
+        run: |
+          docker run --rm --network host \
+            --volume "$GITHUB_WORKSPACE/services/api:/workspace" \
+            --workdir /workspace \
+            --env S3_ENDPOINT \
+            --env S3_ACCESS_KEY_ID \
+            --env S3_SECRET_ACCESS_KEY \
+            --env S3_BUCKET \
+            --env S3_REGION \
+            --env S3_USE_PATH_STYLE \
+            --env HTTP_PROXY \
+            --env HTTPS_PROXY \
+            --env NO_PROXY \
+            --entrypoint sh \
+            dart:3.14.3 \
+            -euc 'dart pub get --enforce-lockfile && dart analyze && dart test test/object_storage_smoke_test.dart --reporter expanded'
