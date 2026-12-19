@@ -1,0 +1,10 @@
+name: delivery_marketplace_api
+description: Minimal Dart HTTP health service for the delivery marketplace.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.3
+
+dev_dependencies:
+  test: ^1.31.0
