@@ -18,6 +18,21 @@ Future<HttpServer> startServer({
 
 Future<void> _respond(HttpRequest request) async {
   final response = request.response;
+  if (request.method == 'GET' && request.uri.path == '/ws') {
+    try {
+      final webSocket = await WebSocketTransformer.upgrade(request);
+      webSocket.listen((_) {}, onError: (_) {});
+    } catch (_) {
+      try {
+        response.statusCode = HttpStatus.badRequest;
+        await response.close();
+      } catch (_) {
+        // The failed upgrade may already have closed the response.
+      }
+    }
+    return;
+  }
+
   if (request.method == 'GET' && request.uri.path == '/health') {
     response.statusCode = HttpStatus.ok;
     response.headers.contentType = ContentType.json;
