@@ -53,12 +53,53 @@ files = {path for path in tracked if is_public_scope(path) or is_example(path)}
 if (root / ".env.example").is_file():
     files.add(".env.example")
 
-credential_assignment = re.compile(
-    r"(?im)\b[A-Za-z0-9_.-]*(?:API[_-]?KEY|ACCESS[_-]?(?:KEY|TOKEN)|"
+credential_key = (
+    r"[A-Za-z0-9_.-]*(?:API[_-]?KEY|ACCESS[_-]?(?:KEY|TOKEN)|"
     r"CLIENT[_-]?SECRET|DATABASE[_-]?URL|DB[_-]?PASSWORD|PASSWORD|PASSWD|"
-    r"PRIVATE[_-]?KEY|SECRET(?:[_-]?KEY)?|TOKEN)[A-Za-z0-9_.-]*\b"
+    r"PRIVATE[_-]?KEY|SECRET(?:[_-]?KEY)?|TOKEN)[A-Za-z0-9_.-]*"
+)
+credential_assignment = re.compile(
+    rf"(?im)\b{credential_key}\b"
     r"\s*[:=]\s*(?:\"([^\"\r\n]*)\"|'([^'\r\n]*)'|([^\s,;#]+))"
 )
+identifier = r"[A-Za-z_$][A-Za-z0-9_$]*"
+source_reference_value = (
+    rf"(?:{identifier}(?:\.{identifier})*|"
+    rf"{identifier}\[\s*['\"][A-Za-z_][A-Za-z0-9_]*['\"]\s*\]|"
+    rf"_requiredSetting\(\s*{identifier}\s*,\s*['\"]PG[A-Z0-9_]+['\"]\s*\))"
+)
+source_reference_assignment = re.compile(
+    rf"(?im)\b{credential_key}\b\s*[:=]\s*{source_reference_value}!?"
+    r"\s*[,;]?\s*(?://[^\r\n]*)?$"
+)
+source_expression_assignment = re.compile(
+    rf"(?im)\b{credential_key}\b\s*[:=]\s*(?:await\s+)?"
+    rf"{identifier}(?:\.{identifier})*\s*\("
+)
+source_code_extensions = {
+    ".c",
+    ".cc",
+    ".cpp",
+    ".dart",
+    ".go",
+    ".h",
+    ".hh",
+    ".hpp",
+    ".java",
+    ".js",
+    ".jsx",
+    ".kt",
+    ".kts",
+    ".m",
+    ".mm",
+    ".php",
+    ".py",
+    ".rb",
+    ".rs",
+    ".swift",
+    ".ts",
+    ".tsx",
+}
 private_key_material = re.compile(
     r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----"
 )
@@ -99,7 +140,7 @@ def is_placeholder(value: str) -> bool:
         or any(marker in normalized for marker in placeholder_markers)
     )
 
-def categories_for(content: str) -> set[str]:
+def categories_for(content: str, relative: str) -> set[str]:
     categories: set[str] = set()
     if private_key_material.search(content):
         categories.add("private-key-material")
@@ -107,7 +148,17 @@ def categories_for(content: str) -> set[str]:
         categories.add("provider-token")
     if url_credentials.search(content):
         categories.add("credential-url")
+    source_reference_spans = []
+    if PurePosixPath(relative).suffix.casefold() in source_code_extensions:
+        source_reference_spans = [
+            match.span() for match in source_reference_assignment.finditer(content)
+        ]
+        source_reference_spans.extend(
+            match.span() for match in source_expression_assignment.finditer(content)
+        )
     for match in credential_assignment.finditer(content):
+        if any(start <= match.start() < end for start, end in source_reference_spans):
+            continue
         value = next((group for group in match.groups()[-3:] if group is not None), "")
         if not is_placeholder(value):
             categories.add("credential-assignment")
@@ -129,7 +180,7 @@ for relative in sorted(files):
         continue
     content = data.decode("utf-8", errors="replace")
     scanned += 1
-    for category in sorted(categories_for(content)):
+    for category in sorted(categories_for(content, relative)):
         findings.append((relative, category))
 
 if findings:

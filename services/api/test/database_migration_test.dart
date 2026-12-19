@@ -1,0 +1,197 @@
+import 'dart:io';
+
+import 'package:delivery_marketplace_api/database/migrations/runner.dart';
+import 'package:delivery_marketplace_api/database/postgres.dart';
+import 'package:postgres/postgres.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test('migration CLI names missing settings without echoing values', () async {
+    const host = 'fixture-host-value';
+    const database = 'fixture-database-value';
+    const username = 'fixture-username-value';
+    final missingHost = await _runMigrationCli({});
+    final missingHostOutput = '${missingHost.stdout}\n${missingHost.stderr}';
+    expect(missingHost.exitCode, isNot(0));
+    expect(missingHostOutput, contains('PGHOST'));
+
+    final missingPassword = await _runMigrationCli({
+      'PGHOST': host,
+      'PGDATABASE': database,
+      'PGUSER': username,
+      'PGPORT': '5432',
+    });
+    final missingPasswordOutput =
+        '${missingPassword.stdout}\n${missingPassword.stderr}';
+
+    expect(missingPassword.exitCode, isNot(0));
+    expect(missingPasswordOutput, contains('PGPASSWORD'));
+    expect(missingPasswordOutput, isNot(contains(host)));
+    expect(missingPasswordOutput, isNot(contains(database)));
+    expect(missingPasswordOutput, isNot(contains(username)));
+  });
+
+  test(
+    'concurrent first run records baseline once and is idempotent',
+    () async {
+      final settings = _connectionSettingsFromEnvironment({
+        ...Platform.environment,
+        'PGSSLMODE': 'disable',
+      });
+      final firstConnection = await _connectOrFail(settings);
+      Connection? secondConnection;
+      final schema =
+          't015_migrations_${pid}_${DateTime.now().microsecondsSinceEpoch}';
+      var schemaCreated = false;
+
+      try {
+        secondConnection = await _connectOrFail(settings);
+        await firstConnection.execute('CREATE SCHEMA "$schema"');
+        schemaCreated = true;
+        await firstConnection.execute('SET search_path TO "$schema"');
+        await secondConnection.execute('SET search_path TO "$schema"');
+
+        final migrationsDirectory = Directory('lib/database/migrations');
+        await Future.wait([
+          applyMigrations(
+            connection: firstConnection,
+            migrationsDirectory: migrationsDirectory,
+          ),
+          applyMigrations(
+            connection: secondConnection,
+            migrationsDirectory: migrationsDirectory,
+          ),
+        ]);
+
+        final firstRunVersions = await _readVersions(firstConnection);
+        expect(firstRunVersions, ['0001_baseline.sql']);
+
+        final tablesAfterFirstRun = await _readCurrentSchemaTables(
+          firstConnection,
+        );
+        expect(tablesAfterFirstRun, ['schema_migrations']);
+
+        await applyMigrations(
+          connection: firstConnection,
+          migrationsDirectory: migrationsDirectory,
+        );
+
+        final secondRunVersions = await _readVersions(firstConnection);
+        expect(secondRunVersions, ['0001_baseline.sql']);
+        expect(await _readCurrentSchemaTables(firstConnection), [
+          'schema_migrations',
+        ]);
+      } finally {
+        try {
+          if (schemaCreated) {
+            await firstConnection.execute('DROP SCHEMA "$schema" CASCADE');
+          }
+        } finally {
+          await closePostgresConnection(firstConnection);
+          if (secondConnection != null) {
+            await closePostgresConnection(secondConnection);
+          }
+        }
+      }
+    },
+  );
+}
+
+class _ConnectionSettings {
+  const _ConnectionSettings({
+    required this.host,
+    required this.port,
+    required this.database,
+    required this.username,
+    required this.password,
+    required this.sslMode,
+  });
+
+  final String host;
+  final int port;
+  final String database;
+  final String username;
+  final String password;
+  final SslMode sslMode;
+}
+
+_ConnectionSettings _connectionSettingsFromEnvironment(
+  Map<String, String> environment,
+) {
+  const requiredNames = ['PGHOST', 'PGDATABASE', 'PGUSER', 'PGPASSWORD'];
+  final missingNames = requiredNames.where((name) {
+    return !environment.containsKey(name) || environment[name]!.trim().isEmpty;
+  }).toList();
+  if (missingNames.isNotEmpty) {
+    throw FormatException(
+      'Missing required PostgreSQL settings: ${missingNames.join(', ')}.',
+    );
+  }
+
+  const defaultPort = 5432;
+  final rawPort = environment['PGPORT'];
+  final port = rawPort == null ? defaultPort : int.tryParse(rawPort);
+  if (port == null || port < 1 || port > 65535) {
+    throw const FormatException('PGPORT must be an integer from 1 to 65535.');
+  }
+
+  final sslMode = switch (environment['PGSSLMODE']) {
+    null || 'require' => SslMode.require,
+    'disable' => SslMode.disable,
+    _ => throw const FormatException('PGSSLMODE must be require or disable.'),
+  };
+
+  return _ConnectionSettings(
+    host: environment['PGHOST']!.trim(),
+    port: port,
+    database: environment['PGDATABASE']!.trim(),
+    username: environment['PGUSER']!.trim(),
+    password: environment['PGPASSWORD']!,
+    sslMode: sslMode,
+  );
+}
+
+Future<ProcessResult> _runMigrationCli(Map<String, String> environment) {
+  return Process.run(
+    Platform.resolvedExecutable,
+    ['run', 'bin/migrate.dart'],
+    workingDirectory: Directory.current.path,
+    environment: environment,
+    includeParentEnvironment: false,
+  );
+}
+
+Future<Connection> _connectOrFail(_ConnectionSettings settings) async {
+  try {
+    return await openPostgresConnection(
+      host: settings.host,
+      port: settings.port,
+      database: settings.database,
+      username: settings.username,
+      password: settings.password,
+      sslMode: settings.sslMode,
+    );
+  } catch (_) {
+    throw StateError(
+      'PostgreSQL connection failed; verify PGHOST, PGPORT, PGDATABASE, '
+      'PGUSER, and PGPASSWORD. Connection values are redacted.',
+    );
+  }
+}
+
+Future<List<String>> _readVersions(Connection connection) async {
+  final rows = await connection.execute(
+    'SELECT version FROM schema_migrations ORDER BY version',
+  );
+  return rows.map((row) => row[0] as String).toList();
+}
+
+Future<List<String>> _readCurrentSchemaTables(Connection connection) async {
+  final rows = await connection.execute('''
+    SELECT table_name
+    FROM information_schema.tables
+    WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'
+    ORDER BY table_name
+  ''');
+  return rows.map((row) => row[0] as String).toList();
+}
