@@ -74,3 +74,33 @@ jobs:
             --entrypoint sh \
             dart:3.14.3 \
             -euc 'dart pub get --enforce-lockfile && dart analyze && dart test test/database_migration_test.dart --reporter expanded'
+
+  redis-connectivity-tests:
+    name: Redis connectivity integration
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7.4.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: "6379"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Run Redis connectivity integration test
+        run: |
+          docker run --rm --network host \
+            --volume "$GITHUB_WORKSPACE/services/api:/workspace" \
+            --workdir /workspace \
+            --env REDIS_HOST \
+            --env REDIS_PORT \
+            --entrypoint sh \
+            dart:3.14.3 \
+            -euc 'dart pub get --enforce-lockfile && dart analyze && dart test test/redis_connectivity_test.dart --reporter expanded'
