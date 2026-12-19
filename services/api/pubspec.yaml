@@ -7,8 +7,10 @@ environment:
   sdk: ^3.14.3
 
 dependencies:
+  http: ^1.6.0
   postgres: ^3.7.2
   redis: ^4.1.0
+  s3_client: ^1.1.0
 
 dev_dependencies:
   test: ^1.31.0
