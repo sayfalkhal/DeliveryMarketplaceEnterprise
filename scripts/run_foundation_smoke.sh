@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+
+set -Eeuo pipefail
+
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+repo_root="$(cd -- "$script_dir/.." && pwd -P)"
+compose_file="$repo_root/infra/foundation-smoke/compose.yaml"
+compose_project="delivery-t020-foundation-smoke"
+
+export PGHOST=127.0.0.1
+export PGPORT=25432
+export PGDATABASE=delivery_t020_test
+export PGUSER=delivery_t020_test
+export PGPASSWORD=placeholder-t020-db-password
+export PGSSLMODE=disable
+
+export REDIS_HOST=127.0.0.1
+export REDIS_PORT=26379
+
+export S3_ENDPOINT=http://127.0.0.1:29090
+export S3_ACCESS_KEY_ID=placeholder-t020-access-key
+export S3_SECRET_ACCESS_KEY=placeholder-t020-secret-key
+export S3_BUCKET=delivery-t020-test
+export S3_REGION=us-east-1
+export S3_USE_PATH_STYLE=true
+export NO_PROXY=localhost,127.0.0.1
+
+run_stage() {
+  local label="$1"
+  shift
+
+  printf '==> %s\n' "$label"
+  if "$@"; then
+    printf 'PASS: %s\n' "$label"
+  else
+    local status=$?
+    printf 'FAIL: %s (exit %s)\n' "$label" "$status" >&2
+    return "$status"
+  fi
+}
+
+cleanup() {
+  local status=$?
+  trap - EXIT INT TERM
+
+  printf '==> Cleanup test services\n'
+  if docker compose -p "$compose_project" -f "$compose_file" down \
+    --volumes --remove-orphans; then
+    printf 'PASS: Cleanup test services\n'
+  else
+    printf 'FAIL: Cleanup test services\n' >&2
+    if [[ "$status" -eq 0 ]]; then
+      status=1
+    fi
+  fi
+
+  exit "$status"
+}
+
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+run_stage 'Start isolated PostgreSQL, Redis, and S3Mock services' \
+  docker compose -p "$compose_project" -f "$compose_file" up --detach --wait
+
+run_stage 'Confirm all service readiness states' \
+  docker compose -p "$compose_project" -f "$compose_file" ps
+
+run_stage 'Flutter integration smoke test' \
+  bash -c 'cd -- "$1" && flutter pub get --enforce-lockfile && flutter test test/foundation_smoke_runner_test.dart --reporter expanded --dart-define=INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=false' \
+  _ "$repo_root/apps/client"
+
+run_stage 'Dart API analysis' \
+  bash -c 'cd -- "$1" && dart pub get --enforce-lockfile && dart analyze' \
+  _ "$repo_root/services/api"
+
+run_stage 'Dart API integration smoke test' \
+  bash -c 'cd -- "$1" && dart test test/integration/foundation_smoke_test.dart --reporter expanded' \
+  _ "$repo_root/services/api"
