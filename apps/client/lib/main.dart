@@ -1,4 +1,5 @@
 import 'package:delivery_marketplace_client/config/environment.dart';
+import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
 import 'package:delivery_marketplace_client/theme/app_theme.dart';
 
 // ignore: deprecated_member_use
@@ -9,9 +10,14 @@ void main() {
 }
 
 class DeliveryMarketplaceApp extends StatelessWidget {
-  const DeliveryMarketplaceApp({super.key, this.environmentConfig});
+  const DeliveryMarketplaceApp({
+    super.key,
+    this.environmentConfig,
+    this.locale,
+  });
 
   final EnvironmentConfig? environmentConfig;
+  final Locale? locale;
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +25,15 @@ class DeliveryMarketplaceApp extends StatelessWidget {
       title: 'Delivery Marketplace',
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
-      home: const Scaffold(body: SizedBox.shrink()),
+      locale: locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: Center(child: Text(AppLocalizations.of(context)!.appTitle)),
+        ),
+      ),
     );
   }
 }
