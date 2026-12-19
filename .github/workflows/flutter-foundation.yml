@@ -3,7 +3,6 @@ name: Flutter foundation
 on:
   push:
     branches:
-      - 'task/T012-*'
       - 'batch/B02'
   pull_request:
     branches:
@@ -47,6 +46,7 @@ jobs:
             --org com.example \
             --platforms=android,ios,windows \
             "$RUNNER_TEMP/delivery_marketplace_client"
+          rm -f "$RUNNER_TEMP/delivery_marketplace_client/test/widget_test.dart"
           if [[ -f apps/client/pubspec.yaml && -f apps/client/lib/main.dart ]]; then
             cp -a apps/client/. "$RUNNER_TEMP/delivery_marketplace_client/"
           else
@@ -56,7 +56,11 @@ jobs:
           flutter pub get
           flutter analyze
           flutter test
-          rm -rf .dart_tool build
+          rm -rf .dart_tool build .idea .pub .pub-cache
+          rm -f .packages .flutter-plugins .flutter-plugins-dependencies
+          rm -f android/local.properties android/*.iml *.iml
+          rm -f ios/Flutter/Generated.xcconfig ios/Flutter/flutter_export_environment.sh
+          rm -rf ios/Flutter/ephemeral
       - name: Upload generated Flutter app scaffold
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -95,7 +99,11 @@ jobs:
           flutter test
       - name: Accept Android SDK licenses
         shell: bash
-        run: yes | flutter doctor --android-licenses
+        run: |
+          set +o pipefail
+          yes | flutter doctor --android-licenses
+      - name: Ensure Gradle wrapper is executable
+        run: chmod +x apps/client/android/gradlew
       - name: Build Android debug APK
         working-directory: apps/client
         run: flutter build apk --debug
