@@ -26,7 +26,7 @@
 
 - **Dependencies:** T011.
 - **Scope:** خدمة Backend صغيرة بـDart تقدم فحص صحة REST فقط، مع حاوية Docker قابلة للبناء؛ لا نطاقات API للمنتج.
-- **W1 — ملكية الملفات:** `services/api/bin/server.dart`.
+- **W1 — ملكية الملفات:** `services/api/pubspec.yaml` و`services/api/bin/server.dart`.
 - **W2 — ملكية الملفات:** `services/api/test/health_test.dart`.
 - **W3 — ملكية الملفات:** `services/api/Dockerfile`.
 - **معيار القبول:** تبدأ الخدمة في بيئة الاختبار، ويعيد فحص الصحة النتيجة المتوقعة؛ ويمكن بناء صورة Docker للخدمة.
@@ -46,7 +46,7 @@
 
 - **Dependencies:** T011 وT013 وT014.
 - **Scope:** وصلة قاعدة PostgreSQL وإطار migrations مرتب مع migration أساس فارغ، دون جداول أعمال أو قواعد منتج.
-- **W1 — ملكية الملفات:** `services/api/lib/database/postgres.dart`.
+- **W1 — ملكية الملفات:** `services/api/lib/database/postgres.dart` وإضافة اعتماد PostgreSQL إلى `services/api/pubspec.yaml`.
 - **W2 — ملكية الملفات:** `services/api/lib/database/migrations/` ومشغل migrations.
 - **W3 — ملكية الملفات:** `services/api/test/database_migration_test.dart`.
 - **معيار القبول:** يتصل الاختبار بقاعدة PostgreSQL مؤقتة؛ يطبق migration الأساس ويسجل نسخته؛ وإعادة تشغيل المشغل لا تنشئ تطبيقاً مكرراً لها.
@@ -56,7 +56,7 @@
 
 - **Dependencies:** T011 وT013 وT014.
 - **Scope:** إضافة عميل Redis وفحص اتصال تأسيسي؛ لا cache لبيانات أو قرارات منتج.
-- **W1 — ملكية الملفات:** `services/api/lib/cache/redis_client.dart`.
+- **W1 — ملكية الملفات:** `services/api/lib/cache/redis_client.dart` وإضافة اعتماد Redis إلى `services/api/pubspec.yaml`.
 - **W2 — ملكية الملفات:** `services/api/test/redis_connectivity_test.dart`.
 - **W3 — ملكية الملفات:** `infra/redis/compose.yaml`.
 - **معيار القبول:** يتصل الاختبار بخدمة Redis اختبارية وينجح فحص اتصال وكتابة/قراءة قيمة مؤقتة.
@@ -66,7 +66,7 @@
 
 - **Dependencies:** T011 وT013 وT014.
 - **Scope:** واجهة تخزين ملفات متوافقة مع S3 وإعداد endpoint من البيئة؛ لا مزود بعينه ولا سياسات احتفاظ أو ملفات منتج.
-- **W1 — ملكية الملفات:** `services/api/lib/storage/object_storage.dart`.
+- **W1 — ملكية الملفات:** `services/api/lib/storage/object_storage.dart` وإضافة اعتماد S3-compatible إلى `services/api/pubspec.yaml`.
 - **W2 — ملكية الملفات:** `services/api/test/object_storage_smoke_test.dart`.
 - **W3 — ملكية الملفات:** `docs/operations/object-storage-test.md`.
 - **معيار القبول:** باستخدام خدمة اختبار متوافقة مع S3 معدة للبيئة، يرفع الاختبار ملفاً ويسترجع المحتوى المطابق للملف الأصلي.
@@ -77,7 +77,7 @@
 - **Dependencies:** T012.
 - **Scope:** إنشاء أساس tokens للألوان والطباعة والمسافات وربطه بموضوع Material 3؛ لا إنشاء شاشات أو قرارات تصميم لميزة منتج.
 - **W1 — ملكية الملفات:** `apps/client/lib/theme/design_tokens.dart`.
-- **W2 — ملكية الملفات:** `apps/client/lib/theme/app_theme.dart`.
+- **W2 — ملكية الملفات:** `apps/client/lib/theme/app_theme.dart` و`apps/client/lib/main.dart` لربط الموضوع في Flutter shell.
 - **W3 — ملكية الملفات:** `apps/client/test/theme/design_tokens_test.dart`.
 - **معيار القبول:** يستخدم موضوع التطبيق tokens المعرفة، وينجح اختبار يثبت إتاحتها للوضعين الفاتح والداكن.
 - **الأدلة التي تجمع:** نتيجة اختبار Flutter للموضوع ولقطة مراجعة للشاشة الأساسية عند الحاجة، دون إعلان اكتمال تصميم ميزات المنتج.
@@ -87,7 +87,7 @@
 - **Dependencies:** T012 وT018.
 - **Scope:** موارد ترجمة للتطبيق الأساسي وتبديل locale واتجاه تخطيط الواجهة؛ لا ترجمة محتوى ميزات لم يبدأ تنفيذها.
 - **W1 — ملكية الملفات:** مورد الترجمة الإنكليزي `apps/client/l10n/app_en.arb`.
-- **W2 — ملكية الملفات:** مورد الترجمة العربي `apps/client/l10n/app_ar.arb`.
+- **W2 — ملكية الملفات:** مورد الترجمة العربي `apps/client/l10n/app_ar.arb` و`apps/client/lib/main.dart` لربط locale وموارد الترجمة في Flutter shell.
 - **W3 — ملكية الملفات:** إعداد التوليد واختبار الاتجاه `apps/client/l10n.yaml` و`apps/client/test/l10n/locale_direction_test.dart`.
 - **معيار القبول:** ينجح اختبار تبديل النص الأساسي بين العربية والإنكليزية، ويصبح اتجاه التطبيق RTL للعربية وLTR للإنكليزية.
 - **الأدلة التي تجمع:** نتيجة اختبار locale/direction و`flutter analyze` على تطبيق الأساس.
