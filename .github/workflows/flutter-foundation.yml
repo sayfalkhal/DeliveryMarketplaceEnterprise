@@ -20,66 +20,14 @@ env:
   FLUTTER_VERSION: 3.50.3
 
 jobs:
-  generate-scaffold:
-    name: Generate reviewed platform scaffold
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Download and verify Flutter SDK
-        shell: bash
-        run: |
-          set -euo pipefail
-          archive="$RUNNER_TEMP/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz"
-          curl --fail --location --retry 3 --output "$archive" \
-            "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz"
-          echo '2e33e549e2dc61593bad95296ca55da2bae072c2d84e9c010d80a982037364ce  '"$archive" | sha256sum --check --status
-          tar -xJf "$archive" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
-      - name: Generate platform projects with Flutter
-        shell: bash
-        run: |
-          set -euo pipefail
-          flutter --version
-          flutter create \
-            --project-name delivery_marketplace_client \
-            --org com.example \
-            --platforms=android,ios,windows \
-            "$RUNNER_TEMP/delivery_marketplace_client"
-          rm -f "$RUNNER_TEMP/delivery_marketplace_client/test/widget_test.dart"
-          if [[ -f apps/client/pubspec.yaml && -f apps/client/lib/main.dart ]]; then
-            cp -a apps/client/. "$RUNNER_TEMP/delivery_marketplace_client/"
-          else
-            echo 'Client root files are not present yet; validating the generated Flutter shell.'
-          fi
-          cd "$RUNNER_TEMP/delivery_marketplace_client"
-          flutter pub get
-          flutter analyze
-          flutter test
-          rm -rf .dart_tool build .idea .pub .pub-cache
-          rm -f .packages .flutter-plugins .flutter-plugins-dependencies
-          rm -f android/local.properties android/*.iml *.iml
-          rm -f ios/Flutter/Generated.xcconfig ios/Flutter/flutter_export_environment.sh
-          rm -rf ios/Flutter/ephemeral
-      - name: Upload generated Flutter app scaffold
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: flutter-app-scaffold
-          path: ${{ runner.temp }}/delivery_marketplace_client/
-          if-no-files-found: error
-          compression-level: 0
-          include-hidden-files: true
-
   android:
     name: Analyze, test, and build Android
-    needs: generate-scaffold
     runs-on: ubuntu-latest
     steps:
-      - name: Download generated platform scaffold
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - name: Check out pull request source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          name: flutter-app-scaffold
-          path: apps/client
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Download and verify Flutter SDK
         shell: bash
         run: |
@@ -110,14 +58,12 @@ jobs:
 
   ios:
     name: Build iOS without code signing
-    needs: generate-scaffold
     runs-on: macos-latest
     steps:
-      - name: Download generated platform scaffold
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - name: Check out pull request source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          name: flutter-app-scaffold
-          path: apps/client
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Download and verify Flutter SDK
         shell: bash
         run: |
@@ -144,14 +90,12 @@ jobs:
 
   windows:
     name: Build Windows
-    needs: generate-scaffold
     runs-on: windows-latest
     steps:
-      - name: Download generated platform scaffold
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - name: Check out pull request source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          name: flutter-app-scaffold
-          path: apps/client
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Download and verify Flutter SDK
         shell: pwsh
         run: |
