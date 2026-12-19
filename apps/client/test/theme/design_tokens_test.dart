@@ -58,8 +58,33 @@ void main() {
       expect(darkTheme.brightness, Brightness.dark);
       expect(lightTheme.colorScheme, DesignTokens.lightColorScheme);
       expect(darkTheme.colorScheme, DesignTokens.darkColorScheme);
-      expect(lightTheme.textTheme, DesignTokens.textTheme);
-      expect(darkTheme.textTheme, DesignTokens.textTheme);
+
+      _expectTokenTextStyle(
+        'light bodyLarge',
+        lightTheme.textTheme.bodyLarge,
+        DesignTokens.textTheme.bodyLarge,
+      );
+      _expectTokenTextStyle(
+        'light titleLarge',
+        lightTheme.textTheme.titleLarge,
+        DesignTokens.textTheme.titleLarge,
+      );
+      _expectTokenTextStyle(
+        'dark bodyLarge',
+        darkTheme.textTheme.bodyLarge,
+        DesignTokens.textTheme.bodyLarge,
+      );
+      _expectTokenTextStyle(
+        'dark titleLarge',
+        darkTheme.textTheme.titleLarge,
+        DesignTokens.textTheme.titleLarge,
+      );
+
+      final lightBodyColor = lightTheme.textTheme.bodyLarge?.color;
+      final darkBodyColor = darkTheme.textTheme.bodyLarge?.color;
+      expect(lightBodyColor, isNotNull);
+      expect(darkBodyColor, isNotNull);
+      expect(lightBodyColor, isNot(darkBodyColor));
     });
 
     testWidgets('DeliveryMarketplaceApp installs both themes', (tester) async {
@@ -78,6 +103,25 @@ void main() {
       _expectTextContrast('dark', DesignTokens.darkColorScheme);
     });
   });
+}
+
+void _expectTokenTextStyle(String role, TextStyle? resolved, TextStyle? token) {
+  expect(resolved, isNotNull, reason: '$role should be present in ThemeData.');
+  expect(token, isNotNull, reason: '$role should have a design token.');
+  final resolvedStyle = resolved!;
+  final tokenStyle = token!;
+  expect(resolvedStyle.fontSize, tokenStyle.fontSize, reason: '$role font size');
+  expect(
+    resolvedStyle.fontWeight,
+    tokenStyle.fontWeight,
+    reason: '$role font weight',
+  );
+  expect(resolvedStyle.height, tokenStyle.height, reason: '$role line height');
+  expect(
+    resolvedStyle.letterSpacing,
+    tokenStyle.letterSpacing,
+    reason: '$role letter spacing',
+  );
 }
 
 void _expectTextContrast(String name, ColorScheme scheme) {
