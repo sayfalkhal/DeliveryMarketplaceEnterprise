@@ -1,0 +1,7 @@
+# Keep Flutter's analyzer focused on the application source.
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+    - windows/**
