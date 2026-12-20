@@ -42,7 +42,7 @@ jobs:
         working-directory: apps/client
         run: |
           flutter --version
-          flutter pub get
+          flutter pub get --enforce-lockfile
           flutter analyze
           flutter test
       - name: Accept Android SDK licenses
@@ -85,7 +85,7 @@ jobs:
         working-directory: apps/client
         run: |
           flutter --version
-          flutter pub get
+          flutter pub get --enforce-lockfile
           flutter build ios --release --no-codesign
 
   windows:
@@ -112,5 +112,5 @@ jobs:
         working-directory: apps/client
         run: |
           flutter --version
-          flutter pub get
+          flutter pub get --enforce-lockfile
           flutter build windows

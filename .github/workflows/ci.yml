@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Run repository checks
         run: bash scripts/ci_checks.sh
@@ -59,7 +59,7 @@ jobs:
       PGSSLMODE: disable
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Run PostgreSQL migration integration test
         run: |
           docker run --rm --network host \
@@ -93,7 +93,7 @@ jobs:
       REDIS_PORT: "6379"
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Run Redis connectivity integration test
         run: |
           docker run --rm --network host \
@@ -131,7 +131,7 @@ jobs:
       NO_PROXY: localhost,127.0.0.1
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Run object storage integration test
         run: |
           docker run --rm --network host \
