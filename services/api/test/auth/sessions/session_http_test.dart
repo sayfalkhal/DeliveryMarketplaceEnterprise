@@ -178,10 +178,51 @@ void main() {
         expect(ownerOtpResponse, isNot(contains('234567')));
         expect(ownerOtpResponse, isNot(contains('code_hmac')));
         expect(ownerOtpResponse, isNot(contains('HMAC')));
-        final ownerLogin = await _verifyOtp(
+
+        await _setAccountStatus(connection, owner.accountId, 'test-ineligible');
+        final deniedVerification = await _verifyOtp(
           httpClient,
           baseUri,
           challengeId: ownerOtpRequest.jsonBody['challengeId'] as int,
+          code: otpTransport.sentCodes.last,
+          deviceId: 'owner-device',
+        );
+        expect(deniedVerification.statusCode, HttpStatus.unauthorized);
+        expect(deniedVerification.jsonBody, {'error': 'unauthorized'});
+        expect(
+          jsonEncode(deniedVerification.jsonBody),
+          isNot(contains(otpTransport.sentCodes.last)),
+        );
+        expect(jsonEncode(deniedVerification.jsonBody), isNot(contains('HMAC')));
+        final sessionsAfterDeniedVerification = await connection.execute(
+          Sql.named('''
+            SELECT COUNT(*)
+            FROM account_sessions
+            WHERE account_id = @account_id:int8
+          '''),
+          parameters: {'account_id': owner.accountId},
+        );
+        expect(sessionsAfterDeniedVerification.single[0], 0);
+
+        await _setAccountStatus(connection, owner.accountId, 'test-eligible');
+        final freshOwnerOtpRequest = await _requestOtp(
+          httpClient,
+          baseUri,
+          '+15550000021',
+        );
+        expect(freshOwnerOtpRequest.statusCode, HttpStatus.ok);
+        expect(
+          jsonEncode(freshOwnerOtpRequest.jsonBody),
+          isNot(contains(otpTransport.sentCodes.last)),
+        );
+        expect(
+          jsonEncode(freshOwnerOtpRequest.jsonBody),
+          isNot(contains('code_hmac')),
+        );
+        final ownerLogin = await _verifyOtp(
+          httpClient,
+          baseUri,
+          challengeId: freshOwnerOtpRequest.jsonBody['challengeId'] as int,
           code: otpTransport.sentCodes.last,
           deviceId: 'owner-device',
         );
@@ -396,6 +437,21 @@ void main() {
         }
       }
     },
+  );
+}
+
+Future<void> _setAccountStatus(
+  Connection connection,
+  int accountId,
+  String status,
+) {
+  return connection.execute(
+    Sql.named('''
+      UPDATE accounts
+      SET status = @status:text
+      WHERE account_id = @account_id:int8
+    '''),
+    parameters: {'status': status, 'account_id': accountId},
   );
 }
 
