@@ -115,7 +115,7 @@ void main() {
             'OTP_MAX_ATTEMPTS': '3',
             'OTP_CODE_LENGTH': '6',
             'OTP_RESEND_WINDOW_SECONDS': '600',
-            'OTP_RESEND_MAX_REQUESTS': '3',
+            'OTP_RESEND_MAX_REQUESTS': '5',
           }),
           codeGenerator: _SequenceCodeGenerator([
             '123456',
