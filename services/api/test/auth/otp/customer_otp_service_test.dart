@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:delivery_marketplace_api/accounts/account_repository.dart';
+import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
 import 'package:delivery_marketplace_api/auth/otp/customer_otp_challenges.dart';
 import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
 import 'package:delivery_marketplace_api/auth/otp_transport/otp_transport.dart';
@@ -22,6 +23,8 @@ void main() {
           'OTP_VALIDITY_SECONDS': '120',
           'OTP_MAX_ATTEMPTS': '3',
           'OTP_CODE_LENGTH': '6',
+        'OTP_RESEND_WINDOW_SECONDS': '10',
+        'OTP_RESEND_MAX_REQUESTS': '2',
         }),
         returnsNormally,
       );
@@ -30,11 +33,15 @@ void main() {
         'OTP_VALIDITY_SECONDS',
         'OTP_MAX_ATTEMPTS',
         'OTP_CODE_LENGTH',
+        'OTP_RESEND_WINDOW_SECONDS',
+        'OTP_RESEND_MAX_REQUESTS',
       ]) {
         final values = <String, String>{
           'OTP_VALIDITY_SECONDS': '120',
           'OTP_MAX_ATTEMPTS': '3',
           'OTP_CODE_LENGTH': '6',
+        'OTP_RESEND_WINDOW_SECONDS': '10',
+        'OTP_RESEND_MAX_REQUESTS': '2',
         }..remove(missingName);
         expect(
           () => OtpPolicy.fromEnvironment(values),
@@ -48,6 +55,8 @@ void main() {
           'OTP_VALIDITY_SECONDS': '0',
           'OTP_MAX_ATTEMPTS': '3',
           'OTP_CODE_LENGTH': '6',
+        'OTP_RESEND_WINDOW_SECONDS': '10',
+        'OTP_RESEND_MAX_REQUESTS': '2',
         }),
         throwsA(isA<FormatException>()),
       );
@@ -94,7 +103,7 @@ void main() {
         final accounts = AccountRepository(firstConnection);
         final account = await accounts.createAccount(
           roleKey: 'customer',
-          status: 'active',
+          status: 'test-eligible',
         );
         await firstConnection.execute(
           Sql.named('''
@@ -112,11 +121,13 @@ void main() {
         final firstChallenges = CustomerOtpChallenges(
           connection: firstConnection,
           hmacKey: utf8.encode(_hmacKey),
+          eligibilityPolicy: _testEligibilityPolicy(),
           now: () => now,
         );
         final secondChallenges = CustomerOtpChallenges(
           connection: secondConnection,
           hmacKey: utf8.encode(_hmacKey),
+          eligibilityPolicy: _testEligibilityPolicy(),
           now: () => now,
         );
         final transport = _RecordingOtpTransport();
@@ -124,6 +135,8 @@ void main() {
           'OTP_VALIDITY_SECONDS': '120',
           'OTP_MAX_ATTEMPTS': '2',
           'OTP_CODE_LENGTH': '6',
+        'OTP_RESEND_WINDOW_SECONDS': '10',
+        'OTP_RESEND_MAX_REQUESTS': '2',
         });
         final firstService = CustomerOtpService(
           challenges: firstChallenges,
@@ -260,6 +273,257 @@ void main() {
           }
         }
       }
+    },
+  );
+}
+
+  test(
+    'eligibility and resend policy fail closed and serialize concurrent requests',
+    () async {
+      final settings = _connectionSettings(Platform.environment);
+      final firstConnection = await _connectOrFail(settings);
+      Connection? secondConnection;
+      final schema =
+          't023_policy_${pid}_${DateTime.now().microsecondsSinceEpoch}';
+      var schemaCreated = false;
+
+      try {
+        await firstConnection.execute('CREATE SCHEMA "$schema"');
+        schemaCreated = true;
+        await firstConnection.execute('SET search_path TO "$schema"');
+        secondConnection = await _connectOrFail(settings);
+        await secondConnection.execute('SET search_path TO "$schema"');
+        await applyMigrations(
+          connection: firstConnection,
+          migrationsDirectory: Directory('lib/database/migrations'),
+        );
+
+        final accounts = AccountRepository(firstConnection);
+        final eligible = await accounts.createAccount(
+          roleKey: 'customer',
+          status: 'test-eligible',
+        );
+        final ineligible = await accounts.createAccount(
+          roleKey: 'customer',
+          status: 'test-ineligible',
+        );
+        await _setOtpAccount(
+          firstConnection,
+          eligible.accountId,
+          '+15550000011',
+          'test-eligible',
+        );
+        await _setOtpAccount(
+          firstConnection,
+          ineligible.accountId,
+          '+15550000012',
+          'test-ineligible',
+        );
+
+        final eligibility = _testEligibilityPolicy();
+        final throttlePolicy = OtpPolicy.fromEnvironment(const {
+          'OTP_VALIDITY_SECONDS': '120',
+          'OTP_MAX_ATTEMPTS': '3',
+          'OTP_CODE_LENGTH': '6',
+          'OTP_RESEND_WINDOW_SECONDS': '10',
+          'OTP_RESEND_MAX_REQUESTS': '2',
+        });
+        var now = DateTime.utc(2030, 1, 2, 3, 4, 5);
+        final start = now;
+        final transport = _RecordingOtpTransport();
+        final firstService = CustomerOtpService(
+          challenges: CustomerOtpChallenges(
+            connection: firstConnection,
+            hmacKey: utf8.encode(_hmacKey),
+            eligibilityPolicy: eligibility,
+            now: () => now,
+          ),
+          transport: transport,
+          policy: throttlePolicy,
+          codeGenerator: _SequenceCodeGenerator([
+            '111111',
+            '222222',
+            '333333',
+            '444444',
+            '555555',
+          ]),
+        );
+        final secondService = CustomerOtpService(
+          challenges: CustomerOtpChallenges(
+            connection: secondConnection,
+            hmacKey: utf8.encode(_hmacKey),
+            eligibilityPolicy: eligibility,
+            now: () => now,
+          ),
+          transport: transport,
+          policy: throttlePolicy,
+          codeGenerator: _SequenceCodeGenerator(['777777']),
+        );
+
+        final firstReceipt = await firstService.request(
+          phoneNumber: '+15550000011',
+        );
+        expect(firstReceipt, isNotNull);
+        final serializedReceipt = jsonEncode({
+          'challengeId': firstReceipt!.challengeId,
+          'expiresAt': firstReceipt.expiresAt.toIso8601String(),
+        });
+        expect(serializedReceipt, isNot(contains('111111')));
+        expect(serializedReceipt, isNot(contains('code_hmac')));
+        final firstDigest = await _readDigest(
+          firstConnection,
+          firstReceipt.challengeId,
+        );
+        expect(firstDigest, hasLength(32));
+        expect(firstDigest, isNot(utf8.encode('111111')));
+
+        now = start.add(const Duration(seconds: 3));
+        final secondReceipt = await firstService.request(
+          phoneNumber: '+15550000011',
+        );
+        expect(secondReceipt, isNotNull);
+        final sentBeforeLimit = transport.sentCodes.length;
+
+        now = start.add(const Duration(seconds: 4));
+        expect(
+          await firstService.request(phoneNumber: '+15550000011'),
+          isNull,
+          reason: 'A request at the configured maximum must be rejected.',
+        );
+        expect(transport.sentCodes, hasLength(sentBeforeLimit));
+
+        now = start.add(const Duration(seconds: 10));
+        final boundaryReceipt = await firstService.request(
+          phoneNumber: '+15550000011',
+        );
+        expect(
+          boundaryReceipt,
+          isNotNull,
+          reason:
+              'The request exactly at the window boundary is excluded from the count.',
+        );
+
+        now = start.add(const Duration(seconds: 21));
+        final afterWindowReceipt = await firstService.request(
+          phoneNumber: '+15550000011',
+        );
+        expect(
+          afterWindowReceipt,
+          isNotNull,
+          reason: 'A new request is allowed after prior requests leave the window.',
+        );
+
+        await _setOtpAccount(
+          firstConnection,
+          eligible.accountId,
+          '+15550000011',
+          'test-ineligible',
+        );
+        expect(
+          await firstService.verify(
+            challengeId: afterWindowReceipt!.challengeId,
+            code: '555555',
+          ),
+          isNull,
+          reason: 'Eligibility is checked again during verification.',
+        );
+        final sentBeforeEligibilityDenial = transport.sentCodes.length;
+        expect(
+          await firstService.request(phoneNumber: '+15550000011'),
+          isNull,
+        );
+        expect(
+          await firstService.request(phoneNumber: '+15550000012'),
+          isNull,
+        );
+        expect(transport.sentCodes, hasLength(sentBeforeEligibilityDenial));
+
+        await _setOtpAccount(
+          firstConnection,
+          eligible.accountId,
+          '+15550000011',
+          'test-eligible',
+        );
+        now = start.add(const Duration(seconds: 40));
+        final oneRequestPolicy = OtpPolicy.fromEnvironment(const {
+          'OTP_VALIDITY_SECONDS': '120',
+          'OTP_MAX_ATTEMPTS': '3',
+          'OTP_CODE_LENGTH': '6',
+          'OTP_RESEND_WINDOW_SECONDS': '10',
+          'OTP_RESEND_MAX_REQUESTS': '1',
+        });
+        final concurrentFirstService = CustomerOtpService(
+          challenges: CustomerOtpChallenges(
+            connection: firstConnection,
+            hmacKey: utf8.encode(_hmacKey),
+            eligibilityPolicy: eligibility,
+            now: () => now,
+          ),
+          transport: transport,
+          policy: oneRequestPolicy,
+          codeGenerator: _SequenceCodeGenerator(['888888']),
+        );
+        final concurrentSecondService = CustomerOtpService(
+          challenges: CustomerOtpChallenges(
+            connection: secondConnection,
+            hmacKey: utf8.encode(_hmacKey),
+            eligibilityPolicy: eligibility,
+            now: () => now,
+          ),
+          transport: transport,
+          policy: oneRequestPolicy,
+          codeGenerator: _SequenceCodeGenerator(['999999']),
+        );
+        final sentBeforeConcurrentRequests = transport.sentCodes.length;
+        final concurrentResults = await Future.wait([
+          concurrentFirstService.request(phoneNumber: '+15550000011'),
+          concurrentSecondService.request(phoneNumber: '+15550000011'),
+        ]);
+        expect(
+          concurrentResults.where((receipt) => receipt != null),
+          hasLength(1),
+        );
+        expect(transport.sentCodes.length, sentBeforeConcurrentRequests + 1);
+        expect(await _countOpenChallenges(firstConnection, eligible.accountId), 1);
+      } finally {
+        try {
+          if (schemaCreated) {
+            await firstConnection.execute('DROP SCHEMA "$schema" CASCADE');
+          }
+        } finally {
+          await closePostgresConnection(firstConnection);
+          if (secondConnection != null) {
+            await closePostgresConnection(secondConnection);
+          }
+        }
+      }
+    },
+  );
+}
+
+AccountEligibilityPolicy _testEligibilityPolicy() {
+  return AccountEligibilityPolicy.fromEnvironment(const {
+    'CUSTOMER_ELIGIBLE_STATUS_KEYS': 'test-eligible',
+  });
+}
+
+Future<void> _setOtpAccount(
+  Connection connection,
+  int accountId,
+  String phoneNumber,
+  String status,
+) {
+  return connection.execute(
+    Sql.named('''
+      UPDATE accounts
+      SET phone_number = @phone_number:text,
+          status = @status:text
+      WHERE account_id = @account_id:int8
+    '''),
+    parameters: {
+      'phone_number': phoneNumber,
+      'status': status,
+      'account_id': accountId,
     },
   );
 }
