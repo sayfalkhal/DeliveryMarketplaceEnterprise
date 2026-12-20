@@ -200,10 +200,10 @@ final class SessionService {
     return rows.isNotEmpty;
   }
 
-  Future<SessionTokenReceipt?> rotateSession(
-    int sessionId,
-    int accountId,
-  ) {
+  Future<SessionTokenReceipt?> rotateSession({
+    required int sessionId,
+    required int accountId,
+  }) {
     final now = _clock().toUtc();
     final token = _newToken();
     final tokenHash = Uint8List.fromList(
