@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
 import 'package:delivery_marketplace_api/auth/otp/customer_otp_challenges.dart';
 import 'package:postgres/postgres.dart';
 
@@ -58,10 +59,12 @@ final class SessionService {
   SessionService({
     required Connection connection,
     required SessionPolicy policy,
+    required AccountEligibilityPolicy eligibilityPolicy,
     DateTime Function()? clock,
     Random? random,
   }) : _connection = connection,
        _policy = policy,
+       _eligibilityPolicy = eligibilityPolicy,
        _clock = clock ?? DateTime.now,
        _random = random ?? Random.secure() {
     if (_policy.ttl <= Duration.zero) {
@@ -71,10 +74,11 @@ final class SessionService {
 
   final Connection _connection;
   final SessionPolicy _policy;
+  final AccountEligibilityPolicy _eligibilityPolicy;
   final DateTime Function() _clock;
   final Random _random;
 
-  Future<SessionTokenReceipt> createSession({
+  Future<SessionTokenReceipt?> createSession({
     required VerifiedCustomerPhone customer,
     String? deviceId,
   }) async {
@@ -82,35 +86,55 @@ final class SessionService {
       throw ArgumentError('deviceId must be nonblank when provided.');
     }
 
-    final token = _newToken();
-    final tokenHash = Uint8List.fromList(
-      sha256.convert(utf8.encode(token)).bytes,
-    );
-    final createdAt = _clock().toUtc();
-    final expiresAt = createdAt.add(_policy.ttl);
+    return _connection.runTx<SessionTokenReceipt?>((transaction) async {
+      final accountRows = await transaction.execute(
+        Sql.named('''
+          SELECT a.phone_number, a.status, r.role_key
+          FROM accounts AS a
+          JOIN roles AS r ON r.role_id = a.role_id
+          WHERE a.account_id = @accountId
+          FOR UPDATE OF a
+        '''),
+        parameters: {'accountId': customer.accountId},
+      );
+      if (accountRows.isEmpty) return null;
 
-    final rows = await _connection.execute(
-      Sql.named('''
-        INSERT INTO account_sessions
-          (account_id, device_id, token_hash, created_at, expires_at)
-        VALUES
-          (@accountId, @deviceId, @tokenHash, @createdAt, @expiresAt)
-        RETURNING session_id
-      '''),
-      parameters: {
-        'accountId': customer.accountId,
-        'deviceId': deviceId,
-        'tokenHash': tokenHash,
-        'createdAt': createdAt,
-        'expiresAt': expiresAt,
-      },
-    );
+      final account = accountRows.single;
+      if (account[2] != 'customer' ||
+          !_eligibilityPolicy.isEligibleStatus(account[1] as String) ||
+          account[0] != customer.phoneNumber) {
+        return null;
+      }
 
-    return SessionTokenReceipt(
-      token: token,
-      sessionId: rows.first[0] as int,
-      expiresAt: expiresAt,
-    );
+      final token = _newToken();
+      final tokenHash = Uint8List.fromList(
+        sha256.convert(utf8.encode(token)).bytes,
+      );
+      final createdAt = _clock().toUtc();
+      final expiresAt = createdAt.add(_policy.ttl);
+      final rows = await transaction.execute(
+        Sql.named('''
+          INSERT INTO account_sessions
+            (account_id, device_id, token_hash, created_at, expires_at)
+          VALUES
+            (@accountId, @deviceId, @tokenHash, @createdAt, @expiresAt)
+          RETURNING session_id
+        '''),
+        parameters: {
+          'accountId': customer.accountId,
+          'deviceId': deviceId,
+          'tokenHash': tokenHash,
+          'createdAt': createdAt,
+          'expiresAt': expiresAt,
+        },
+      );
+
+      return SessionTokenReceipt(
+        token: token,
+        sessionId: rows.first[0] as int,
+        expiresAt: expiresAt,
+      );
+    });
   }
 
   /// Returns null for a missing, unknown, expired, or revoked token.
@@ -127,11 +151,14 @@ final class SessionService {
     );
     final rows = await _connection.execute(
       Sql.named('''
-        SELECT session_id, account_id, device_id, expires_at
-        FROM account_sessions
-        WHERE token_hash = @tokenHash
-          AND revoked_at IS NULL
-          AND expires_at > @now
+        SELECT s.session_id, s.account_id, s.device_id, s.expires_at,
+               a.status, r.role_key
+        FROM account_sessions AS s
+        INNER JOIN accounts AS a ON a.account_id = s.account_id
+        INNER JOIN roles AS r ON r.role_id = a.role_id
+        WHERE s.token_hash = @tokenHash
+          AND s.revoked_at IS NULL
+          AND s.expires_at > @now
         LIMIT 1
       '''),
       parameters: {
@@ -143,6 +170,11 @@ final class SessionService {
     if (rows.isEmpty) return null;
 
     final row = rows.first;
+    if (row[5] != 'customer' ||
+        !_eligibilityPolicy.isEligibleStatus(row[4] as String)) {
+      return null;
+    }
+
     return SessionClaims(
       sessionId: row[0] as int,
       accountId: row[1] as int,
@@ -204,14 +236,39 @@ final class SessionService {
     required int sessionId,
     required int accountId,
   }) {
-    final now = _clock().toUtc();
-    final token = _newToken();
-    final tokenHash = Uint8List.fromList(
-      sha256.convert(utf8.encode(token)).bytes,
-    );
-    final expiresAt = now.add(_policy.ttl);
-
     return _connection.runTx<SessionTokenReceipt?>((transaction) async {
+      final sessionAccountRows = await transaction.execute(
+        Sql.named('''
+          SELECT account_id
+          FROM account_sessions
+          WHERE session_id = @sessionId
+        '''),
+        parameters: {'sessionId': sessionId},
+      );
+      if (sessionAccountRows.isEmpty ||
+          sessionAccountRows.first[0] != accountId) {
+        return null;
+      }
+
+      final accountRows = await transaction.execute(
+        Sql.named('''
+          SELECT a.status, r.role_key
+          FROM accounts AS a
+          INNER JOIN roles AS r ON r.role_id = a.role_id
+          WHERE a.account_id = @accountId
+          FOR UPDATE OF a
+        '''),
+        parameters: {'accountId': accountId},
+      );
+      if (accountRows.isEmpty ||
+          accountRows.first[1] != 'customer' ||
+          !_eligibilityPolicy.isEligibleStatus(
+            accountRows.first[0] as String,
+          )) {
+        return null;
+      }
+
+      final now = _clock().toUtc();
       final currentRows = await transaction.execute(
         Sql.named('''
           SELECT device_id
@@ -228,10 +285,14 @@ final class SessionService {
           'now': now,
         },
       );
-
       if (currentRows.isEmpty) return null;
 
       final deviceId = currentRows.first[0] as String?;
+      final token = _newToken();
+      final tokenHash = Uint8List.fromList(
+        sha256.convert(utf8.encode(token)).bytes,
+      );
+      final expiresAt = now.add(_policy.ttl);
 
       await transaction.execute(
         Sql.named('''

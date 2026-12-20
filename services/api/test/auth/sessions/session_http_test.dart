@@ -131,6 +131,7 @@ void main() {
           policy: SessionPolicy.fromEnvironment(const {
             'SESSION_TTL_SECONDS': '60',
           }),
+          eligibilityPolicy: eligibilityPolicy,
           clock: () => now,
         );
 
@@ -284,6 +285,67 @@ void main() {
         );
         expect(changedDeviceMetadata.statusCode, HttpStatus.ok);
 
+        await _setAccountStatus(connection, owner.accountId, 'test-ineligible');
+        final originalSessionCount = await _sessionCount(
+          connection,
+          owner.accountId,
+        );
+        final staleOtpSession = await sessions.createSession(
+          customer: VerifiedCustomerPhone(
+            accountId: owner.accountId,
+            phoneNumber: '+15550000021',
+          ),
+          deviceId: 'stale-otp-device',
+        );
+        expect(staleOtpSession, isNull);
+        expect(
+          await _sessionCount(connection, owner.accountId),
+          originalSessionCount,
+          reason: 'An ineligible account must not receive another session.',
+        );
+
+        final deniedDirectRotation = await sessions.rotateSession(
+          sessionId: ownerSessionId,
+          accountId: owner.accountId,
+        );
+        expect(deniedDirectRotation, isNull);
+        expect(
+          await _sessionCount(connection, owner.accountId),
+          originalSessionCount,
+          reason: 'A denied rotation must not insert a replacement session.',
+        );
+
+        final ineligibleMe = await _send(
+          httpClient,
+          baseUri,
+          'GET',
+          '/api/me',
+          bearerToken: ownerToken,
+        );
+        expect(ineligibleMe.statusCode, HttpStatus.unauthorized);
+        final ineligibleRotation = await _send(
+          httpClient,
+          baseUri,
+          'POST',
+          '/api/sessions/current/rotate',
+          bearerToken: ownerToken,
+        );
+        expect(ineligibleRotation.statusCode, HttpStatus.unauthorized);
+        expect(
+          await _sessionCount(connection, owner.accountId),
+          originalSessionCount,
+        );
+
+        await _setAccountStatus(connection, owner.accountId, 'test-eligible');
+        final restoredOwnerAccess = await _send(
+          httpClient,
+          baseUri,
+          'GET',
+          '/api/me',
+          bearerToken: ownerToken,
+        );
+        expect(restoredOwnerAccess.statusCode, HttpStatus.ok);
+
         final initialRotate = await _send(
           httpClient,
           baseUri,
@@ -381,6 +443,31 @@ void main() {
         );
         expect(crossAccountRevoke.statusCode, HttpStatus.forbidden);
 
+        final adminRoleRows = await connection.execute(
+          Sql.named('SELECT role_id FROM roles WHERE role_key = @role_key'),
+          parameters: {'role_key': 'admin'},
+        );
+        expect(adminRoleRows, hasLength(1));
+        await connection.execute(
+          Sql.named('''
+            UPDATE accounts
+            SET role_id = @role_id:int8
+            WHERE account_id = @account_id:int8
+          '''),
+          parameters: {
+            'role_id': adminRoleRows.single[0] as int,
+            'account_id': otherCustomer.accountId,
+          },
+        );
+        final roleChangedAccess = await _send(
+          httpClient,
+          baseUri,
+          'GET',
+          '/api/me',
+          bearerToken: otherToken,
+        );
+        expect(roleChangedAccess.statusCode, HttpStatus.unauthorized);
+
         final ownerRevoke = await _send(
           httpClient,
           baseUri,
@@ -456,6 +543,18 @@ void main() {
       }
     },
   );
+}
+
+Future<int> _sessionCount(Connection connection, int accountId) async {
+  final rows = await connection.execute(
+    Sql.named('''
+      SELECT COUNT(*)
+      FROM account_sessions
+      WHERE account_id = @account_id:int8
+    '''),
+    parameters: {'account_id': accountId},
+  );
+  return rows.single[0] as int;
 }
 
 Future<void> _setAccountStatus(

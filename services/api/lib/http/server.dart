@@ -239,6 +239,13 @@ Future<void> _verifyOtpAndCreateSession(
     customer: verified,
     deviceId: request.headers.value('X-Device-Id'),
   );
+  if (receipt == null) {
+    await _respond(request.response, HttpStatus.unauthorized, {
+      'error': 'unauthorized',
+    });
+    return;
+  }
+
   await _respond(request.response, HttpStatus.ok, {
     'token': receipt.token,
     'sessionId': receipt.sessionId,
