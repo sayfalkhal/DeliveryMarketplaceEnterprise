@@ -46,6 +46,12 @@ Future<void> _handleRequest(
       return;
     }
 
+    if (request.method == 'POST' &&
+        request.uri.path == '/api/auth/request-otp') {
+      await _requestOtp(request, customerOtpService);
+      return;
+    }
+
     if (request.method == 'POST' && request.uri.path == '/api/auth/verify') {
       await _verifyOtpAndCreateSession(
         request,
@@ -153,6 +159,45 @@ Future<void> _handleRequest(
       'error': 'internal_server_error',
     });
   }
+}
+
+Future<void> _requestOtp(
+  HttpRequest request,
+  CustomerOtpService customerOtpService,
+) async {
+  final Object? decodedBody;
+  try {
+    decodedBody = jsonDecode(await utf8.decoder.bind(request).join());
+  } catch (_) {
+    await _respond(request.response, HttpStatus.badRequest, {
+      'error': 'invalid_request',
+    });
+    return;
+  }
+
+  if (decodedBody is! Map<String, dynamic> ||
+      decodedBody['phoneNumber'] is! String ||
+      (decodedBody['phoneNumber'] as String).trim().isEmpty) {
+    await _respond(request.response, HttpStatus.badRequest, {
+      'error': 'invalid_request',
+    });
+    return;
+  }
+
+  final receipt = await customerOtpService.request(
+    phoneNumber: decodedBody['phoneNumber'] as String,
+  );
+  if (receipt == null) {
+    await _respond(request.response, HttpStatus.unauthorized, {
+      'error': 'unauthorized',
+    });
+    return;
+  }
+
+  await _respond(request.response, HttpStatus.ok, {
+    'challengeId': receipt.challengeId,
+    'expiresAt': receipt.expiresAt.toUtc().toIso8601String(),
+  });
 }
 
 Future<void> _verifyOtpAndCreateSession(
