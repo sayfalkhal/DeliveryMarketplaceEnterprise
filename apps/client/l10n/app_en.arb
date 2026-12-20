@@ -1,0 +1,7 @@
+{
+  "@@locale": "en",
+  "appTitle": "Delivery Marketplace",
+  "@appTitle": {
+    "description": "Application title displayed to users."
+  }
+}

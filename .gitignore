@@ -1,0 +1,43 @@
+# Local workspace data; keep any local shared/ directory in place, but out of Git
+/shared/
+
+# Environment files and local secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+/secrets/
+*.secret
+*.key
+*.pem
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+
+# Generated build and test output
+/build/
+**/build/
+/dist/
+/out/
+/release/
+coverage/
+*.log
+
+# Dart and Flutter generated state
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Platform-local generated settings and caches
+.gradle/
+**/.gradle/
+android/local.properties
+ios/Flutter/Generated.xcconfig
+ios/Flutter/flutter_export_environment.sh
+
+# Editor and operating system files
+.idea/
+.DS_Store
+Thumbs.db

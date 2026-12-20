@@ -1,0 +1,151 @@
+name: Repository CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'batch/**'
+      - 'task/**'
+  pull_request:
+    branches:
+      - main
+      - 'batch/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repository-checks:
+    name: Repository checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Run repository checks
+        run: bash scripts/ci_checks.sh
+
+      - name: Verify invalid-fixture rejection and cleanup
+        run: bash scripts/ci_checks.sh --self-test
+
+  postgres-migration-tests:
+    name: PostgreSQL migration integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.5-alpine
+        env:
+          POSTGRES_DB: delivery_t015_test
+          POSTGRES_USER: delivery_t015_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U delivery_t015_test -d delivery_t015_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGDATABASE: delivery_t015_test
+      PGUSER: delivery_t015_test
+      PGPASSWORD: "${{ github.run_id }}"
+      PGSSLMODE: disable
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Run PostgreSQL migration integration test
+        run: |
+          docker run --rm --network host \
+            --volume "$GITHUB_WORKSPACE/services/api:/workspace" \
+            --workdir /workspace \
+            --env PGHOST \
+            --env PGPORT \
+            --env PGDATABASE \
+            --env PGUSER \
+            --env PGPASSWORD \
+            --env PGSSLMODE \
+            --entrypoint sh \
+            dart:3.14.3 \
+            -euc 'dart pub get --enforce-lockfile && dart analyze && dart test test/database_migration_test.dart --reporter expanded'
+
+  redis-connectivity-tests:
+    name: Redis connectivity integration
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7.4.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: "6379"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Run Redis connectivity integration test
+        run: |
+          docker run --rm --network host \
+            --volume "$GITHUB_WORKSPACE/services/api:/workspace" \
+            --workdir /workspace \
+            --env REDIS_HOST \
+            --env REDIS_PORT \
+            --entrypoint sh \
+            dart:3.14.3 \
+            -euc 'dart pub get --enforce-lockfile && dart analyze && dart test test/redis_connectivity_test.dart --reporter expanded'
+
+  object-storage-smoke-tests:
+    name: S3-compatible object storage integration
+    runs-on: ubuntu-latest
+    services:
+      s3mock:
+        image: adobe/s3mock:3.12.0
+        env:
+          initialBuckets: delivery-t017-test
+        ports:
+          - 9090:9090
+        options: >-
+          --health-cmd "wget -Y off -q -O- --header='Accept: application/json' http://localhost:9090/actuator/health | grep -q '\"status\":\"UP\"'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+          --health-start-period 10s
+    env:
+      S3_ENDPOINT: http://127.0.0.1:9090
+      S3_ACCESS_KEY_ID: placeholder-t017-access-key
+      S3_SECRET_ACCESS_KEY: "${{ github.run_id }}"
+      S3_BUCKET: delivery-t017-test
+      S3_REGION: us-east-1
+      S3_USE_PATH_STYLE: "true"
+      NO_PROXY: localhost,127.0.0.1
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Run object storage integration test
+        run: |
+          docker run --rm --network host \
+            --volume "$GITHUB_WORKSPACE/services/api:/workspace" \
+            --workdir /workspace \
+            --env S3_ENDPOINT \
+            --env S3_ACCESS_KEY_ID \
+            --env S3_SECRET_ACCESS_KEY \
+            --env S3_BUCKET \
+            --env S3_REGION \
+            --env S3_USE_PATH_STYLE \
+            --env HTTP_PROXY \
+            --env HTTPS_PROXY \
+            --env NO_PROXY \
+            --entrypoint sh \
+            dart:3.14.3 \
+            -euc 'dart pub get --enforce-lockfile && dart analyze && dart test test/object_storage_smoke_test.dart --reporter expanded'

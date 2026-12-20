@@ -1,0 +1,20 @@
+# Flutter and Dart generated files
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Local IDE configuration
+.idea/
+*.iml
+
+# Local platform configuration
+**/local.properties
+.fvm/flutter_sdk/
+.fvm/.cache/
+
+# Common local files
+.DS_Store
+*.log
