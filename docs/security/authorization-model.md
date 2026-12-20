@@ -26,8 +26,8 @@ erDiagram
 
     PERMISSIONS {
         bigint permission_id PK
-        text screen_key UK
-        text action_key UK
+        text screen_key
+        text action_key
     }
 
     ROLE_PERMISSION_GRANTS {
