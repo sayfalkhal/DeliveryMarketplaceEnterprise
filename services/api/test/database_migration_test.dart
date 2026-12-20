@@ -68,6 +68,7 @@ void main() {
           '0001_baseline.sql',
           '0002_accounts_and_roles.sql',
           '0003_permissions_and_grants.sql',
+          '0004_customer_otp_challenges.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -76,6 +77,7 @@ void main() {
         expect(tablesAfterFirstRun, [
           'account_resource_scopes',
           'accounts',
+          'customer_otp_challenges',
           'permissions',
           'role_permission_grants',
           'roles',
@@ -92,10 +94,12 @@ void main() {
           '0001_baseline.sql',
           '0002_accounts_and_roles.sql',
           '0003_permissions_and_grants.sql',
+          '0004_customer_otp_challenges.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_resource_scopes',
           'accounts',
+          'customer_otp_challenges',
           'permissions',
           'role_permission_grants',
           'roles',

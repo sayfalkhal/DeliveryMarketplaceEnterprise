@@ -1,0 +1,405 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:delivery_marketplace_api/accounts/account_repository.dart';
+import 'package:delivery_marketplace_api/auth/otp/customer_otp_challenges.dart';
+import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
+import 'package:delivery_marketplace_api/auth/otp_transport/otp_transport.dart';
+import 'package:delivery_marketplace_api/database/migrations/runner.dart';
+import 'package:delivery_marketplace_api/database/postgres.dart';
+import 'package:postgres/postgres.dart';
+import 'package:test/test.dart';
+
+const _hmacKey = 't023-test-only-hmac-key-at-least-32-bytes';
+const _phoneNumber = '+15550000001';
+
+void main() {
+  group('OTP policy', () {
+    test('requires positive validity, attempt count, and code length', () {
+      expect(
+        () => OtpPolicy.fromEnvironment(const {
+          'OTP_VALIDITY_SECONDS': '120',
+          'OTP_MAX_ATTEMPTS': '3',
+          'OTP_CODE_LENGTH': '6',
+        }),
+        returnsNormally,
+      );
+
+      for (final missingName in [
+        'OTP_VALIDITY_SECONDS',
+        'OTP_MAX_ATTEMPTS',
+        'OTP_CODE_LENGTH',
+      ]) {
+        final values = <String, String>{
+          'OTP_VALIDITY_SECONDS': '120',
+          'OTP_MAX_ATTEMPTS': '3',
+          'OTP_CODE_LENGTH': '6',
+        }..remove(missingName);
+        expect(
+          () => OtpPolicy.fromEnvironment(values),
+          throwsA(isA<FormatException>()),
+          reason: '$missingName is required.',
+        );
+      }
+
+      expect(
+        () => OtpPolicy.fromEnvironment(const {
+          'OTP_VALIDITY_SECONDS': '0',
+          'OTP_MAX_ATTEMPTS': '3',
+          'OTP_CODE_LENGTH': '6',
+        }),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('requires an HMAC key of at least 32 UTF-8 bytes', () {
+      expect(
+        () => otpHmacKeyFromEnvironment(const {'OTP_HMAC_KEY': 'short'}),
+        throwsA(isA<FormatException>()),
+      );
+
+      expect(
+        otpHmacKeyFromEnvironment(const {
+          'OTP_HMAC_KEY': _hmacKey,
+        }).length,
+        greaterThanOrEqualTo(32),
+      );
+    });
+  });
+
+  test(
+    'OTP challenge enforces one-time use, expiry, attempt limit, and concurrency',
+    () async {
+      final settings = _connectionSettings(Platform.environment);
+      final firstConnection = await _connectOrFail(settings);
+      Connection? secondConnection;
+      final schema =
+          't023_otp_${pid}_${DateTime.now().microsecondsSinceEpoch}';
+      var schemaCreated = false;
+
+      try {
+        await firstConnection.execute('CREATE SCHEMA "$schema"');
+        schemaCreated = true;
+        await firstConnection.execute('SET search_path TO "$schema"');
+
+        secondConnection = await _connectOrFail(settings);
+        await secondConnection.execute('SET search_path TO "$schema"');
+
+        await applyMigrations(
+          connection: firstConnection,
+          migrationsDirectory: Directory('lib/database/migrations'),
+        );
+
+        final accounts = AccountRepository(firstConnection);
+        final account = await accounts.createAccount(
+          roleKey: 'customer',
+          status: 'active',
+        );
+        await firstConnection.execute(
+          Sql.named('''
+            UPDATE accounts
+            SET phone_number = @phone_number:text
+            WHERE account_id = @account_id:int8
+          '''),
+          parameters: {
+            'phone_number': _phoneNumber,
+            'account_id': account.accountId,
+          },
+        );
+
+        var now = DateTime.utc(2030, 1, 2, 3, 4, 5);
+        final firstChallenges = CustomerOtpChallenges(
+          connection: firstConnection,
+          hmacKey: utf8.encode(_hmacKey),
+          now: () => now,
+        );
+        final secondChallenges = CustomerOtpChallenges(
+          connection: secondConnection,
+          hmacKey: utf8.encode(_hmacKey),
+          now: () => now,
+        );
+        final transport = _RecordingOtpTransport();
+        final policy = OtpPolicy.fromEnvironment(const {
+          'OTP_VALIDITY_SECONDS': '120',
+          'OTP_MAX_ATTEMPTS': '2',
+          'OTP_CODE_LENGTH': '6',
+        });
+        final firstService = CustomerOtpService(
+          challenges: firstChallenges,
+          transport: transport,
+          policy: policy,
+          codeGenerator: _SequenceCodeGenerator([
+            '111111',
+            '222222',
+            '333333',
+            '444444',
+            '555555',
+            '666666',
+          ]),
+        );
+        final secondService = CustomerOtpService(
+          challenges: secondChallenges,
+          transport: transport,
+          policy: policy,
+          codeGenerator: _SequenceCodeGenerator(['777777']),
+        );
+
+        final first = await firstService.request(phoneNumber: _phoneNumber);
+        expect(first, isNotNull);
+        expect(first!.expiresAt, now.add(const Duration(seconds: 120)));
+        expect(first.toString(), isNot(contains('111111')));
+        expect(transport.sentCodes, contains('111111'));
+
+        final storedDigest = await _readDigest(
+          firstConnection,
+          first.challengeId,
+        );
+        expect(storedDigest, hasLength(32));
+        expect(storedDigest, isNot(utf8.encode('111111')));
+        expect(
+          storedDigest,
+          Hmac(sha256, utf8.encode(_hmacKey))
+              .convert(
+                utf8.encode(
+                  jsonEncode([
+                    'customer-otp-v1',
+                    account.accountId,
+                    _phoneNumber,
+                    '111111',
+                  ]),
+                ),
+              )
+              .bytes,
+        );
+
+        final second = await firstService.request(phoneNumber: _phoneNumber);
+        expect(second, isNotNull);
+        expect(
+          await firstService.verify(
+            challengeId: first.challengeId,
+            code: '111111',
+          ),
+          isNull,
+        );
+
+        now = second!.expiresAt;
+        expect(
+          await firstService.verify(
+            challengeId: second.challengeId,
+            code: '222222',
+          ),
+          isNull,
+        );
+
+        now = DateTime.utc(2030, 1, 2, 3, 10);
+        final limited = await firstService.request(phoneNumber: _phoneNumber);
+        expect(limited, isNotNull);
+        expect(
+          await firstService.verify(
+            challengeId: limited!.challengeId,
+            code: '000000',
+          ),
+          isNull,
+        );
+        expect(
+          await firstService.verify(
+            challengeId: limited.challengeId,
+            code: '000000',
+          ),
+          isNull,
+        );
+        expect(
+          await firstService.verify(
+            challengeId: limited.challengeId,
+            code: '333333',
+          ),
+          isNull,
+        );
+        expect(await _readAttemptCount(firstConnection, limited.challengeId), 2);
+
+        now = DateTime.utc(2030, 1, 2, 3, 20);
+        final concurrentConsume = await firstService.request(
+          phoneNumber: _phoneNumber,
+        );
+        expect(concurrentConsume, isNotNull);
+        final consumeResults = await Future.wait([
+          firstService.verify(
+            challengeId: concurrentConsume!.challengeId,
+            code: '444444',
+          ),
+          secondService.verify(
+            challengeId: concurrentConsume.challengeId,
+            code: '444444',
+          ),
+        ]);
+        expect(consumeResults.where((result) => result != null), hasLength(1));
+        expect(
+          await firstService.verify(
+            challengeId: concurrentConsume.challengeId,
+            code: '444444',
+          ),
+          isNull,
+        );
+
+        now = DateTime.utc(2030, 1, 2, 3, 30);
+        await Future.wait([
+          firstService.request(phoneNumber: _phoneNumber),
+          secondService.request(phoneNumber: _phoneNumber),
+        ]);
+        expect(await _countOpenChallenges(firstConnection, account.accountId), 1);
+      } finally {
+        try {
+          if (schemaCreated) {
+            await firstConnection.execute('DROP SCHEMA "$schema" CASCADE');
+          }
+        } finally {
+          await closePostgresConnection(firstConnection);
+          if (secondConnection != null) {
+            await closePostgresConnection(secondConnection);
+          }
+        }
+      }
+    },
+  );
+}
+
+Future<List<int>> _readDigest(Connection connection, int challengeId) async {
+  final rows = await connection.execute(
+    Sql.named('''
+      SELECT code_hmac
+      FROM customer_otp_challenges
+      WHERE challenge_id = @challenge_id:int8
+    '''),
+    parameters: {'challenge_id': challengeId},
+  );
+  expect(rows, hasLength(1));
+  return List<int>.from(rows.single[0] as List);
+}
+
+Future<int> _readAttemptCount(Connection connection, int challengeId) async {
+  final rows = await connection.execute(
+    Sql.named('''
+      SELECT attempt_count
+      FROM customer_otp_challenges
+      WHERE challenge_id = @challenge_id:int8
+    '''),
+    parameters: {'challenge_id': challengeId},
+  );
+  expect(rows, hasLength(1));
+  return rows.single[0] as int;
+}
+
+Future<int> _countOpenChallenges(Connection connection, int accountId) async {
+  final rows = await connection.execute(
+    Sql.named('''
+      SELECT COUNT(*)
+      FROM customer_otp_challenges
+      WHERE account_id = @account_id:int8
+        AND consumed_at IS NULL
+        AND invalidated_at IS NULL
+    '''),
+    parameters: {'account_id': accountId},
+  );
+  return rows.single[0] as int;
+}
+
+_ConnectionSettings _connectionSettings(Map<String, String> environment) {
+  const requiredNames = ['PGHOST', 'PGDATABASE', 'PGUSER', 'PGPASSWORD'];
+  final missingNames = requiredNames.where((name) {
+    final value = environment[name];
+    return value == null || value.trim().isEmpty;
+  });
+  if (missingNames.isNotEmpty) {
+    throw FormatException(
+      'Missing required PostgreSQL settings: ${missingNames.join(', ')}.',
+    );
+  }
+
+  final rawPort = environment['PGPORT'];
+  final port = rawPort == null ? 5432 : int.tryParse(rawPort);
+  if (port == null || port < 1 || port > 65535) {
+    throw const FormatException('PGPORT must be an integer from 1 to 65535.');
+  }
+
+  final sslMode = switch (environment['PGSSLMODE']) {
+    null || 'require' => SslMode.require,
+    'disable' => SslMode.disable,
+    _ => throw const FormatException('PGSSLMODE must be require or disable.'),
+  };
+
+  return _ConnectionSettings(
+    host: environment['PGHOST']!.trim(),
+    port: port,
+    database: environment['PGDATABASE']!.trim(),
+    username: environment['PGUSER']!.trim(),
+    password: environment['PGPASSWORD']!,
+    sslMode: sslMode,
+  );
+}
+
+Future<Connection> _connectOrFail(_ConnectionSettings settings) async {
+  try {
+    return await openPostgresConnection(
+      host: settings.host,
+      port: settings.port,
+      database: settings.database,
+      username: settings.username,
+      password: settings.password,
+      sslMode: settings.sslMode,
+    );
+  } catch (_) {
+    throw StateError('PostgreSQL connection failed; verify PG* settings.');
+  }
+}
+
+class _ConnectionSettings {
+  const _ConnectionSettings({
+    required this.host,
+    required this.port,
+    required this.database,
+    required this.username,
+    required this.password,
+    required this.sslMode,
+  });
+
+  final String host;
+  final int port;
+  final String database;
+  final String username;
+  final String password;
+  final SslMode sslMode;
+}
+
+final class _SequenceCodeGenerator implements OtpCodeGenerator {
+  _SequenceCodeGenerator(this._codes);
+
+  final List<String> _codes;
+  var _nextIndex = 0;
+
+  @override
+  String generate({required int length}) {
+    if (_nextIndex >= _codes.length) {
+      throw StateError('Test OTP code sequence was exhausted.');
+    }
+    final code = _codes[_nextIndex++];
+    if (code.length != length) {
+      throw StateError('Test OTP code has an unexpected length.');
+    }
+    return code;
+  }
+}
+
+final class _RecordingOtpTransport implements OtpTransport {
+  final List<String> sentCodes = [];
+  final List<String> sentPhoneNumbers = [];
+
+  @override
+  Future<void> sendCode({
+    required String phoneNumber,
+    required String code,
+  }) async {
+    sentPhoneNumbers.add(phoneNumber);
+    sentCodes.add(code);
+  }
+}
