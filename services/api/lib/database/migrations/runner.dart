@@ -26,7 +26,10 @@ Future<void> applyMigrations({
       if (appliedVersions.contains(migration.version)) continue;
 
       if (migration.sql.trim().isNotEmpty) {
-        await transaction.execute(migration.sql);
+        await transaction.execute(
+          migration.sql,
+          queryMode: QueryMode.simple,
+        );
       }
       await transaction.execute(
         Sql.named('INSERT INTO schema_migrations (version) VALUES (@version)'),

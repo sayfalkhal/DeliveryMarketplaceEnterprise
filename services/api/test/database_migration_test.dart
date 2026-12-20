@@ -64,12 +64,15 @@ void main() {
         ]);
 
         final firstRunVersions = await _readVersions(firstConnection);
-        expect(firstRunVersions, ['0001_baseline.sql']);
+        expect(firstRunVersions, [
+          '0001_baseline.sql',
+          '0002_accounts_and_roles.sql',
+        ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
           firstConnection,
         );
-        expect(tablesAfterFirstRun, ['schema_migrations']);
+        expect(tablesAfterFirstRun, ['accounts', 'roles', 'schema_migrations']);
 
         await applyMigrations(
           connection: firstConnection,
@@ -77,8 +80,13 @@ void main() {
         );
 
         final secondRunVersions = await _readVersions(firstConnection);
-        expect(secondRunVersions, ['0001_baseline.sql']);
+        expect(secondRunVersions, [
+          '0001_baseline.sql',
+          '0002_accounts_and_roles.sql',
+        ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
+          'accounts',
+          'roles',
           'schema_migrations',
         ]);
       } finally {
