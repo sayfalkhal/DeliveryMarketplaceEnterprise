@@ -1,0 +1,213 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
+import 'package:delivery_marketplace_api/auth/sessions/session_service.dart';
+
+import 'authentication/bearer_token_middleware.dart';
+
+Future<HttpServer> startApiServer({
+  required CustomerOtpService customerOtpService,
+  required SessionService sessionService,
+  int port = 8080,
+  InternetAddress? address,
+}) async {
+  final authentication = BearerTokenMiddleware(
+    verifySession: sessionService.authenticate,
+  );
+  final server = await HttpServer.bind(
+    address ?? InternetAddress.anyIPv4,
+    port,
+  );
+
+  server.listen((request) {
+    unawaited(
+      _handleRequest(
+        request,
+        customerOtpService,
+        sessionService,
+        authentication,
+      ),
+    );
+  });
+  return server;
+}
+
+Future<void> _handleRequest(
+  HttpRequest request,
+  CustomerOtpService customerOtpService,
+  SessionService sessionService,
+  BearerTokenMiddleware authentication,
+) async {
+  try {
+    if (request.method == 'GET' && request.uri.path == '/health') {
+      await _respond(request.response, HttpStatus.ok, {'status': 'ok'});
+      return;
+    }
+
+    if (request.method == 'POST' && request.uri.path == '/api/auth/verify') {
+      await _verifyOtpAndCreateSession(
+        request,
+        customerOtpService,
+        sessionService,
+      );
+      return;
+    }
+
+    final path = request.uri.path;
+    final isProtectedRoute =
+        (request.method == 'GET' &&
+            (path == '/api/me' || path == '/api/sessions')) ||
+        (request.method == 'POST' &&
+            (path == '/api/sessions/current/rotate' ||
+                RegExp(r'^/api/sessions/[0-9]+/revoke$').hasMatch(path)));
+
+    if (!isProtectedRoute) {
+      await _respond(request.response, HttpStatus.notFound, {
+        'error': 'not_found',
+      });
+      return;
+    }
+
+    final claims = await authentication.authenticate(request);
+    if (claims == null) {
+      await _respond(request.response, HttpStatus.unauthorized, {
+        'error': 'unauthorized',
+      });
+      return;
+    }
+
+    if (request.method == 'GET' && path == '/api/me') {
+      await _respond(request.response, HttpStatus.ok, {
+        'accountId': claims.accountId,
+        'sessionId': claims.sessionId,
+        'expiresAt': claims.expiresAt.toUtc().toIso8601String(),
+      });
+      return;
+    }
+
+    if (request.method == 'GET' && path == '/api/sessions') {
+      final sessions = await sessionService.listOwnedSessions(
+        accountId: claims.accountId,
+      );
+      await _respond(request.response, HttpStatus.ok, {
+        'sessions': [
+          for (final session in sessions)
+            {
+              'sessionId': session.sessionId,
+              'deviceId': session.deviceId,
+              'createdAt': session.createdAt.toUtc().toIso8601String(),
+              'expiresAt': session.expiresAt.toUtc().toIso8601String(),
+              'revokedAt': session.revokedAt?.toUtc().toIso8601String(),
+            },
+        ],
+      });
+      return;
+    }
+
+    if (request.method == 'POST' &&
+        path == '/api/sessions/current/rotate') {
+      final receipt = await sessionService.rotateSession(
+        sessionId: claims.sessionId,
+        accountId: claims.accountId,
+      );
+      if (receipt == null) {
+        await _respond(request.response, HttpStatus.unauthorized, {
+          'error': 'unauthorized',
+        });
+        return;
+      }
+
+      await _respond(request.response, HttpStatus.ok, {
+        'token': receipt.token,
+        'sessionId': receipt.sessionId,
+        'expiresAt': receipt.expiresAt.toUtc().toIso8601String(),
+      });
+      return;
+    }
+
+    final match = RegExp(r'^/api/sessions/([0-9]+)/revoke$').firstMatch(path);
+    final sessionId = match == null ? null : int.tryParse(match.group(1)!);
+    if (sessionId == null) {
+      await _respond(request.response, HttpStatus.notFound, {
+        'error': 'not_found',
+      });
+      return;
+    }
+
+    final revoked = await sessionService.revokeOwnedSession(
+      accountId: claims.accountId,
+      sessionId: sessionId,
+    );
+    if (!revoked) {
+      await _respond(request.response, HttpStatus.forbidden, {
+        'error': 'forbidden',
+      });
+      return;
+    }
+
+    await _respond(request.response, HttpStatus.ok, {'revoked': true});
+  } catch (_) {
+    await _respond(request.response, HttpStatus.internalServerError, {
+      'error': 'internal_server_error',
+    });
+  }
+}
+
+Future<void> _verifyOtpAndCreateSession(
+  HttpRequest request,
+  CustomerOtpService customerOtpService,
+  SessionService sessionService,
+) async {
+  final Object? decodedBody;
+  try {
+    decodedBody = jsonDecode(await utf8.decoder.bind(request).join());
+  } catch (_) {
+    await _respond(request.response, HttpStatus.badRequest, {
+      'error': 'invalid_request',
+    });
+    return;
+  }
+
+  if (decodedBody is! Map<String, dynamic> ||
+      decodedBody['challengeId'] is! int ||
+      decodedBody['code'] is! String) {
+    await _respond(request.response, HttpStatus.badRequest, {
+      'error': 'invalid_request',
+    });
+    return;
+  }
+
+  final verified = await customerOtpService.verify(
+    challengeId: decodedBody['challengeId'] as int,
+    code: decodedBody['code'] as String,
+  );
+  if (verified == null) {
+    await _respond(request.response, HttpStatus.unauthorized, {
+      'error': 'unauthorized',
+    });
+    return;
+  }
+
+  final receipt = await sessionService.createSession(
+    customer: verified,
+    deviceId: request.headers.value('X-Device-Id'),
+  );
+  await _respond(request.response, HttpStatus.ok, {
+    'token': receipt.token,
+    'sessionId': receipt.sessionId,
+    'expiresAt': receipt.expiresAt.toUtc().toIso8601String(),
+  });
+}
+
+Future<void> _respond(
+  HttpResponse response,
+  int statusCode,
+  Map<String, Object?> body,
+) async {
+  response.statusCode = statusCode;
+  response.headers.contentType = ContentType.json;
+  response.write(jsonEncode(body));
+  await response.close();
+}
