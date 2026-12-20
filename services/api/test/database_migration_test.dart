@@ -67,12 +67,20 @@ void main() {
         expect(firstRunVersions, [
           '0001_baseline.sql',
           '0002_accounts_and_roles.sql',
+          '0003_permissions_and_grants.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
           firstConnection,
         );
-        expect(tablesAfterFirstRun, ['accounts', 'roles', 'schema_migrations']);
+        expect(tablesAfterFirstRun, [
+          'account_resource_scopes',
+          'accounts',
+          'permissions',
+          'role_permission_grants',
+          'roles',
+          'schema_migrations',
+        ]);
 
         await applyMigrations(
           connection: firstConnection,
@@ -83,9 +91,13 @@ void main() {
         expect(secondRunVersions, [
           '0001_baseline.sql',
           '0002_accounts_and_roles.sql',
+          '0003_permissions_and_grants.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
+          'account_resource_scopes',
           'accounts',
+          'permissions',
+          'role_permission_grants',
           'roles',
           'schema_migrations',
         ]);
