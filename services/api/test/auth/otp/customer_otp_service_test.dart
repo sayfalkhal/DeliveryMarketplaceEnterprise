@@ -62,6 +62,30 @@ void main() {
       );
     });
 
+    test('eligibility configuration is required and rejects blank entries', () {
+      expect(
+        () => AccountEligibilityPolicy.fromEnvironment(const {}),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => AccountEligibilityPolicy.fromEnvironment(const {
+          'CUSTOMER_ELIGIBLE_STATUS_KEYS': '',
+        }),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => AccountEligibilityPolicy.fromEnvironment(const {
+          'CUSTOMER_ELIGIBLE_STATUS_KEYS': 'test-eligible,',
+        }),
+        throwsA(isA<FormatException>()),
+      );
+      final policy = AccountEligibilityPolicy.fromEnvironment(const {
+        'CUSTOMER_ELIGIBLE_STATUS_KEYS': 'test-eligible',
+      });
+      expect(policy.isEligibleStatus('test-eligible'), isTrue);
+      expect(policy.isEligibleStatus('test-ineligible'), isFalse);
+    });
+
     test('requires an HMAC key of at least 32 UTF-8 bytes', () {
       expect(
         () => otpHmacKeyFromEnvironment(const {'OTP_HMAC_KEY': 'short'}),
@@ -486,6 +510,46 @@ void main() {
         );
         expect(transport.sentCodes.length, sentBeforeConcurrentRequests + 1);
         expect(await _countOpenChallenges(firstConnection, eligible.accountId), 1);
+
+        const failingCode = '135790';
+        final failedTransportService = CustomerOtpService(
+          challenges: CustomerOtpChallenges(
+            connection: firstConnection,
+            hmacKey: utf8.encode(_hmacKey),
+            eligibilityPolicy: eligibility,
+            now: () => now,
+          ),
+          transport: _ThrowingOtpTransport(failingCode),
+          policy: OtpPolicy.fromEnvironment(const {
+            'OTP_VALIDITY_SECONDS': '120',
+            'OTP_MAX_ATTEMPTS': '3',
+            'OTP_CODE_LENGTH': '6',
+            'OTP_RESEND_WINDOW_SECONDS': '10',
+            'OTP_RESEND_MAX_REQUESTS': '20',
+          }),
+          codeGenerator: _SequenceCodeGenerator([failingCode]),
+        );
+        Object? deliveryFailure;
+        try {
+          await failedTransportService.request(phoneNumber: '+15550000011');
+        } catch (error) {
+          deliveryFailure = error;
+        }
+        expect(deliveryFailure, isA<OtpDeliveryException>());
+        expect(deliveryFailure.toString(), isNot(contains(failingCode)));
+        final failedChallengeRows = await firstConnection.execute(
+          Sql.named('''
+            SELECT code_hmac, invalidated_at
+            FROM customer_otp_challenges
+            WHERE account_id = @account_id:int8
+            ORDER BY challenge_id DESC
+            LIMIT 1
+          '''),
+          parameters: {'account_id': eligible.accountId},
+        );
+        expect(failedChallengeRows, hasLength(1));
+        expect(failedChallengeRows.single[0], isNot(utf8.encode(failingCode)));
+        expect(failedChallengeRows.single[1], isNotNull);
       } finally {
         try {
           if (schemaCreated) {
@@ -652,6 +716,20 @@ final class _SequenceCodeGenerator implements OtpCodeGenerator {
       throw StateError('Test OTP code has an unexpected length.');
     }
     return code;
+  }
+}
+
+final class _ThrowingOtpTransport implements OtpTransport {
+  const _ThrowingOtpTransport(this.fixtureCode);
+
+  final String fixtureCode;
+
+  @override
+  Future<void> sendCode({
+    required String phoneNumber,
+    required String code,
+  }) async {
+    throw StateError('test-only failure carrying $fixtureCode');
   }
 }
 
