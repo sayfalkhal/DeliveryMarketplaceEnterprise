@@ -200,6 +200,79 @@ final class SessionService {
     return rows.isNotEmpty;
   }
 
+  Future<SessionTokenReceipt?> rotateSession(
+    int sessionId,
+    int accountId,
+  ) {
+    final now = _clock().toUtc();
+    final token = _newToken();
+    final tokenHash = Uint8List.fromList(
+      sha256.convert(utf8.encode(token)).bytes,
+    );
+    final expiresAt = now.add(_policy.ttl);
+
+    return _connection.runTx<SessionTokenReceipt?>((transaction) async {
+      final currentRows = await transaction.execute(
+        Sql.named('''
+          SELECT device_id
+          FROM account_sessions
+          WHERE session_id = @sessionId
+            AND account_id = @accountId
+            AND revoked_at IS NULL
+            AND expires_at > @now
+          FOR UPDATE
+        '''),
+        parameters: {
+          'sessionId': sessionId,
+          'accountId': accountId,
+          'now': now,
+        },
+      );
+
+      if (currentRows.isEmpty) return null;
+
+      final deviceId = currentRows.first[0] as String?;
+
+      await transaction.execute(
+        Sql.named('''
+          UPDATE account_sessions
+          SET revoked_at = @revokedAt
+          WHERE session_id = @sessionId
+            AND account_id = @accountId
+            AND revoked_at IS NULL
+        '''),
+        parameters: {
+          'sessionId': sessionId,
+          'accountId': accountId,
+          'revokedAt': now,
+        },
+      );
+
+      final replacementRows = await transaction.execute(
+        Sql.named('''
+          INSERT INTO account_sessions
+            (account_id, device_id, token_hash, created_at, expires_at)
+          VALUES
+            (@accountId, @deviceId, @tokenHash, @createdAt, @expiresAt)
+          RETURNING session_id
+        '''),
+        parameters: {
+          'accountId': accountId,
+          'deviceId': deviceId,
+          'tokenHash': tokenHash,
+          'createdAt': now,
+          'expiresAt': expiresAt,
+        },
+      );
+
+      return SessionTokenReceipt(
+        token: token,
+        sessionId: replacementRows.first[0] as int,
+        expiresAt: expiresAt,
+      );
+    });
+  }
+
   String _newToken() {
     final bytes = List<int>.generate(32, (_) => _random.nextInt(256));
     return base64UrlEncode(bytes).replaceAll('=', '');
