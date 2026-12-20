@@ -60,7 +60,8 @@ Future<void> _handleRequest(
         (request.method == 'GET' &&
             (path == '/api/me' || path == '/api/sessions')) ||
         (request.method == 'POST' &&
-            RegExp(r'^/api/sessions/[0-9]+/revoke$').hasMatch(path));
+            (path == '/api/sessions/current/rotate' ||
+                RegExp(r'^/api/sessions/[0-9]+/revoke$').hasMatch(path)));
 
     if (!isProtectedRoute) {
       await _respond(request.response, HttpStatus.notFound, {
@@ -101,6 +102,27 @@ Future<void> _handleRequest(
               'revokedAt': session.revokedAt?.toUtc().toIso8601String(),
             },
         ],
+      });
+      return;
+    }
+
+    if (request.method == 'POST' &&
+        path == '/api/sessions/current/rotate') {
+      final receipt = await sessionService.rotateSession(
+        sessionId: claims.sessionId,
+        accountId: claims.accountId,
+      );
+      if (receipt == null) {
+        await _respond(request.response, HttpStatus.unauthorized, {
+          'error': 'unauthorized',
+        });
+        return;
+      }
+
+      await _respond(request.response, HttpStatus.ok, {
+        'token': receipt.token,
+        'sessionId': receipt.sessionId,
+        'expiresAt': receipt.expiresAt.toUtc().toIso8601String(),
       });
       return;
     }
