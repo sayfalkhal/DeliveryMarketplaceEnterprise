@@ -160,6 +160,11 @@ void main() {
           reason: 'The schema must reject an unrecognized action key.',
         );
 
+        final secondViewAccount = await AccountRepository(connection).createAccount(
+          roleKey: 't022_role_view',
+          status: 'active',
+        );
+
         const resourceKey = 't022.test_resource';
         const recordKey = 'record-001';
         final viewAccountId = accountIds[AuthorizationAction.view]!;
@@ -205,6 +210,18 @@ void main() {
             recordKey: 'other-record',
           ),
           isFalse,
+        );
+        expect(
+          await authorization.allowsRecordAction(
+            accountId: secondViewAccount.accountId,
+            screenKey: screenKey,
+            action: AuthorizationAction.view,
+            resourceKey: resourceKey,
+            recordKey: recordKey,
+          ),
+          isFalse,
+          reason:
+              'A second account with the same view grant must still need its own record scope.',
         );
         expect(
           await authorization.allowsRecordAction(
