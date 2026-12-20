@@ -23,8 +23,8 @@ void main() {
           'OTP_VALIDITY_SECONDS': '120',
           'OTP_MAX_ATTEMPTS': '3',
           'OTP_CODE_LENGTH': '6',
-        'OTP_RESEND_WINDOW_SECONDS': '10',
-        'OTP_RESEND_MAX_REQUESTS': '2',
+          'OTP_RESEND_WINDOW_SECONDS': '10',
+          'OTP_RESEND_MAX_REQUESTS': '2',
         }),
         returnsNormally,
       );
@@ -40,8 +40,8 @@ void main() {
           'OTP_VALIDITY_SECONDS': '120',
           'OTP_MAX_ATTEMPTS': '3',
           'OTP_CODE_LENGTH': '6',
-        'OTP_RESEND_WINDOW_SECONDS': '10',
-        'OTP_RESEND_MAX_REQUESTS': '2',
+          'OTP_RESEND_WINDOW_SECONDS': '10',
+          'OTP_RESEND_MAX_REQUESTS': '2',
         }..remove(missingName);
         expect(
           () => OtpPolicy.fromEnvironment(values),
@@ -55,8 +55,8 @@ void main() {
           'OTP_VALIDITY_SECONDS': '0',
           'OTP_MAX_ATTEMPTS': '3',
           'OTP_CODE_LENGTH': '6',
-        'OTP_RESEND_WINDOW_SECONDS': '10',
-        'OTP_RESEND_MAX_REQUESTS': '2',
+          'OTP_RESEND_WINDOW_SECONDS': '10',
+          'OTP_RESEND_MAX_REQUESTS': '2',
         }),
         throwsA(isA<FormatException>()),
       );
@@ -135,8 +135,8 @@ void main() {
           'OTP_VALIDITY_SECONDS': '120',
           'OTP_MAX_ATTEMPTS': '2',
           'OTP_CODE_LENGTH': '6',
-        'OTP_RESEND_WINDOW_SECONDS': '10',
-        'OTP_RESEND_MAX_REQUESTS': '2',
+          'OTP_RESEND_WINDOW_SECONDS': '10',
+          'OTP_RESEND_MAX_REQUESTS': '2',
         });
         final firstService = CustomerOtpService(
           challenges: firstChallenges,
@@ -275,7 +275,6 @@ void main() {
       }
     },
   );
-}
 
   test(
     'eligibility and resend policy fail closed and serialize concurrent requests',
@@ -346,6 +345,8 @@ void main() {
             '333333',
             '444444',
             '555555',
+            '666666',
+            '888888',
           ]),
         );
         final secondService = CustomerOtpService(
