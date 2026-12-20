@@ -11,7 +11,7 @@ import 'package:test/test.dart';
 
 void main() {
   test(
-    'authorization requires an exact action grant and exact record scope',
+    'each exact action grant is independent and record scope is exact',
     () async {
       final settings = _connectionSettings(Platform.environment);
       final connection = await _connectOrFail(settings);
@@ -23,106 +23,98 @@ void main() {
         await connection.execute('CREATE SCHEMA "$schema"');
         schemaCreated = true;
         await connection.execute('SET search_path TO "$schema"');
-
         await applyMigrations(
           connection: connection,
           migrationsDirectory: Directory('lib/database/migrations'),
         );
 
-        const roleKey = 't022_dynamic_role';
-        final roleRows = await connection.execute(
+        const screenKey = 't022.test_screen';
+        final accountIds = <AuthorizationAction, int>{};
+        for (final action in AuthorizationAction.values) {
+          final roleKey = 't022_role_${action.name}';
+          final roleRows = await connection.execute(
+            Sql.named('''
+              INSERT INTO roles (role_key, display_name, is_system_role)
+              VALUES (@roleKey, @displayName, FALSE)
+              RETURNING role_id
+            '''),
+            parameters: {
+              'roleKey': roleKey,
+              'displayName': 'T022 ${action.name} Test Role',
+            },
+          );
+          expect(roleRows, hasLength(1));
+          final roleId = roleRows.first[0] as int;
+          final account = await AccountRepository(connection).createAccount(
+            roleKey: roleKey,
+            status: 'active',
+          );
+          accountIds[action] = account.accountId;
+
+          final permissionRows = await connection.execute(
+            Sql.named('''
+              INSERT INTO permissions (screen_key, action_key)
+              VALUES (@screenKey, @actionKey)
+              RETURNING permission_id
+            '''),
+            parameters: {'screenKey': screenKey, 'actionKey': action.name},
+          );
+          expect(permissionRows, hasLength(1));
+          await connection.execute(
+            Sql.named('''
+              INSERT INTO role_permission_grants (role_id, permission_id)
+              VALUES (@roleId, @permissionId)
+            '''),
+            parameters: {
+              'roleId': roleId,
+              'permissionId': permissionRows.first[0] as int,
+            },
+          );
+        }
+
+        final ungrantedRole = await connection.execute(
           Sql.named('''
             INSERT INTO roles (role_key, display_name, is_system_role)
             VALUES (@roleKey, @displayName, FALSE)
             RETURNING role_id
           '''),
           parameters: {
-            'roleKey': roleKey,
-            'displayName': 'T022 Dynamic Test Role',
+            'roleKey': 't022_role_without_grant',
+            'displayName': 'T022 Role Without Grant',
           },
         );
-        expect(roleRows, hasLength(1));
-        final roleId = roleRows.first[0] as int;
-
-        final accounts = AccountRepository(connection);
-        final account = await accounts.createAccount(
-          roleKey: roleKey,
-          status: 'active',
-        );
-        final otherAccount = await accounts.createAccount(
-          roleKey: roleKey,
-          status: 'active',
-        );
-
-        const screenKey = 't022.test_screen';
-        final permissionRows = await connection.execute(
+        final ungrantedAccount = await connection.execute(
           Sql.named('''
-            INSERT INTO permissions (screen_key, action_key)
-            VALUES (@screenKey, @actionKey)
-            RETURNING permission_id
+            INSERT INTO accounts (role_id, status)
+            VALUES (@roleId, 'active')
+            RETURNING account_id
           '''),
-          parameters: {
-            'screenKey': screenKey,
-            'actionKey': AuthorizationAction.view.name,
-          },
+          parameters: {'roleId': ungrantedRole.first[0] as int},
         );
-        expect(permissionRows, hasLength(1));
-        final permissionId = permissionRows.first[0] as int;
-
-        await connection.execute(
-          Sql.named('''
-            INSERT INTO role_permission_grants (role_id, permission_id)
-            VALUES (@roleId, @permissionId)
-          '''),
-          parameters: {'roleId': roleId, 'permissionId': permissionId},
-        );
-
-        const resourceKey = 't022.test_resource';
-        const recordKey = 'record-001';
-        await connection.execute(
-          Sql.named('''
-            INSERT INTO account_resource_scopes
-              (account_id, resource_key, record_key)
-            VALUES (@accountId, @resourceKey, @recordKey)
-          '''),
-          parameters: {
-            'accountId': account.accountId,
-            'resourceKey': resourceKey,
-            'recordKey': recordKey,
-          },
-        );
-
         final authorization = AuthorizationService(
           AuthorizationRepository(connection),
         );
 
-        expect(
-          await authorization.allowsAction(
-            accountId: account.accountId,
-            screenKey: screenKey,
-            action: AuthorizationAction.view,
-          ),
-          isTrue,
-        );
-
-        for (final action in AuthorizationAction.values.where(
-          (action) => action != AuthorizationAction.view,
-        )) {
-          expect(
-            await authorization.allowsAction(
-              accountId: account.accountId,
-              screenKey: screenKey,
-              action: action,
-            ),
-            isFalse,
-            reason: 'A view grant must not imply ${action.name}.',
-          );
+        for (final grantedAction in AuthorizationAction.values) {
+          for (final checkedAction in AuthorizationAction.values) {
+            expect(
+              await authorization.allowsAction(
+                accountId: accountIds[grantedAction]!,
+                screenKey: screenKey,
+                action: checkedAction,
+              ),
+              checkedAction == grantedAction,
+              reason:
+                  '${grantedAction.name} must only allow itself; '
+                  '${checkedAction.name} must be denied otherwise.',
+            );
+          }
         }
 
         expect(
           await authorization.allowsAction(
-            accountId: account.accountId,
-            screenKey: 't022.ungranted_screen',
+            accountId: ungrantedAccount.first[0] as int,
+            screenKey: screenKey,
             action: AuthorizationAction.view,
           ),
           isFalse,
@@ -137,16 +129,62 @@ void main() {
         );
         expect(
           await authorization.allowsAction(
-            accountId: account.accountId,
-            screenKey: '',
+            accountId: accountIds[AuthorizationAction.view]!,
+            screenKey: 't022.ungranted_screen',
             action: AuthorizationAction.view,
           ),
           isFalse,
         );
+        expect(
+          await authorization.allowsAction(
+            accountId: accountIds[AuthorizationAction.view]!,
+            screenKey: '',
+            action: AuthorizationAction.view,
+          ),
+          isFalse,
+          reason: 'A blank screen key must be denied.',
+        );
+
+        await expectLater(
+          connection.execute(
+            Sql.named('''
+              INSERT INTO permissions (screen_key, action_key)
+              VALUES (@screenKey, @actionKey)
+            '''),
+            parameters: {
+              'screenKey': screenKey,
+              'actionKey': 'unrecognized',
+            },
+          ),
+          throwsA(isA<Exception>()),
+          reason: 'The schema must reject an unrecognized action key.',
+        );
+
+        final secondViewAccount =
+            await AccountRepository(connection).createAccount(
+          roleKey: 't022_role_view',
+          status: 'active',
+        );
+
+        const resourceKey = 't022.test_resource';
+        const recordKey = 'record-001';
+        final viewAccountId = accountIds[AuthorizationAction.view]!;
+        await connection.execute(
+          Sql.named('''
+            INSERT INTO account_resource_scopes
+              (account_id, resource_key, record_key)
+            VALUES (@accountId, @resourceKey, @recordKey)
+          '''),
+          parameters: {
+            'accountId': viewAccountId,
+            'resourceKey': resourceKey,
+            'recordKey': recordKey,
+          },
+        );
 
         expect(
           await authorization.allowsRecordAction(
-            accountId: account.accountId,
+            accountId: viewAccountId,
             screenKey: screenKey,
             action: AuthorizationAction.view,
             resourceKey: resourceKey,
@@ -154,20 +192,9 @@ void main() {
           ),
           isTrue,
         );
-
         expect(
           await authorization.allowsRecordAction(
-            accountId: otherAccount.accountId,
-            screenKey: screenKey,
-            action: AuthorizationAction.view,
-            resourceKey: resourceKey,
-            recordKey: recordKey,
-          ),
-          isFalse,
-        );
-        expect(
-          await authorization.allowsRecordAction(
-            accountId: account.accountId,
+            accountId: viewAccountId,
             screenKey: screenKey,
             action: AuthorizationAction.view,
             resourceKey: 't022.other_resource',
@@ -177,7 +204,7 @@ void main() {
         );
         expect(
           await authorization.allowsRecordAction(
-            accountId: account.accountId,
+            accountId: viewAccountId,
             screenKey: screenKey,
             action: AuthorizationAction.view,
             resourceKey: resourceKey,
@@ -187,17 +214,30 @@ void main() {
         );
         expect(
           await authorization.allowsRecordAction(
-            accountId: account.accountId,
+            accountId: secondViewAccount.accountId,
+            screenKey: screenKey,
+            action: AuthorizationAction.view,
+            resourceKey: resourceKey,
+            recordKey: recordKey,
+          ),
+          isFalse,
+          reason:
+              'A second account with the same view grant must still need its own record scope.',
+        );
+        expect(
+          await authorization.allowsRecordAction(
+            accountId: accountIds[AuthorizationAction.add]!,
             screenKey: screenKey,
             action: AuthorizationAction.add,
             resourceKey: resourceKey,
             recordKey: recordKey,
           ),
           isFalse,
+          reason: 'Record scope is account-specific.',
         );
         expect(
           await authorization.allowsRecordAction(
-            accountId: account.accountId,
+            accountId: viewAccountId,
             screenKey: screenKey,
             action: AuthorizationAction.view,
             resourceKey: '',
@@ -207,7 +247,7 @@ void main() {
         );
         expect(
           await authorization.allowsRecordAction(
-            accountId: account.accountId,
+            accountId: viewAccountId,
             screenKey: screenKey,
             action: AuthorizationAction.view,
             resourceKey: resourceKey,
