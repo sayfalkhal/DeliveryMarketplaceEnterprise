@@ -123,6 +123,7 @@ void main() {
             '345678',
             '456789',
             '567890',
+            '678901',
           ]),
         );
         final sessions = SessionService(
@@ -168,6 +169,20 @@ void main() {
         expect(ineligibleResponse, isNot(contains('code_hmac')));
         expect(otpTransport.sentCodes.length, sentBeforeIneligibleRequest);
 
+        otpTransport.failOnCode = '234567';
+        final transportFailure = await _requestOtp(
+          httpClient,
+          baseUri,
+          '+15550000021',
+        );
+        expect(transportFailure.statusCode, HttpStatus.internalServerError);
+        expect(transportFailure.jsonBody, {'error': 'internal_server_error'});
+        final transportFailureText = jsonEncode(transportFailure.jsonBody);
+        expect(transportFailureText, isNot(contains('234567')));
+        expect(transportFailureText, isNot(contains('HMAC')));
+        expect(otpTransport.sentCodes.length, sentBeforeIneligibleRequest);
+        otpTransport.failOnCode = null;
+
         final ownerOtpRequest = await _requestOtp(
           httpClient,
           baseUri,
@@ -193,7 +208,10 @@ void main() {
           jsonEncode(deniedVerification.jsonBody),
           isNot(contains(otpTransport.sentCodes.last)),
         );
-        expect(jsonEncode(deniedVerification.jsonBody), isNot(contains('HMAC')));
+        expect(
+          jsonEncode(deniedVerification.jsonBody),
+          isNot(contains('HMAC')),
+        );
         final sessionsAfterDeniedVerification = await connection.execute(
           Sql.named('''
             SELECT COUNT(*)
@@ -630,12 +648,16 @@ final class _SequenceCodeGenerator implements OtpCodeGenerator {
 
 final class _RecordingOtpTransport implements OtpTransport {
   final List<String> sentCodes = [];
+  String? failOnCode;
 
   @override
   Future<void> sendCode({
     required String phoneNumber,
     required String code,
   }) async {
+    if (code == failOnCode) {
+      throw StateError('test-only delivery failure carrying $code');
+    }
     sentCodes.add(code);
   }
 }
