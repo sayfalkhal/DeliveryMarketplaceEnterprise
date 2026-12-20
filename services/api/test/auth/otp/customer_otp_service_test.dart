@@ -404,6 +404,14 @@ void main() {
           reason: 'A request at the configured maximum must be rejected.',
         );
         expect(transport.sentCodes, hasLength(sentBeforeLimit));
+        expect(
+          await firstService.verify(
+            challengeId: secondReceipt!.challengeId,
+            code: '222222',
+          ),
+          isNotNull,
+          reason: 'Rate-limit rejection must leave the prior challenge valid.',
+        );
 
         now = start.add(const Duration(seconds: 10));
         final boundaryReceipt = await firstService.request(
