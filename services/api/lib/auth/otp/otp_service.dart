@@ -10,8 +10,14 @@ final class OtpPolicy {
     required this.validFor,
     required this.maxAttempts,
     required this.codeLength,
+    required this.requestWindow,
+    required this.maxRequests,
   }) {
-    if (validFor <= Duration.zero || maxAttempts <= 0 || codeLength <= 0) {
+    if (validFor <= Duration.zero ||
+        maxAttempts <= 0 ||
+        codeLength <= 0 ||
+        requestWindow <= Duration.zero ||
+        maxRequests <= 0) {
       throw const FormatException('OTP policy values must be positive.');
     }
   }
@@ -19,6 +25,8 @@ final class OtpPolicy {
   final Duration validFor;
   final int maxAttempts;
   final int codeLength;
+  final Duration requestWindow;
+  final int maxRequests;
 
   factory OtpPolicy.fromEnvironment(Map<String, String> environment) {
     final validitySeconds = _requiredPositiveInteger(
@@ -29,6 +37,16 @@ final class OtpPolicy {
       validFor: Duration(seconds: validitySeconds),
       maxAttempts: _requiredPositiveInteger(environment, 'OTP_MAX_ATTEMPTS'),
       codeLength: _requiredPositiveInteger(environment, 'OTP_CODE_LENGTH'),
+      requestWindow: Duration(
+        seconds: _requiredPositiveInteger(
+          environment,
+          'OTP_RESEND_WINDOW_SECONDS',
+        ),
+      ),
+      maxRequests: _requiredPositiveInteger(
+        environment,
+        'OTP_RESEND_MAX_REQUESTS',
+      ),
     );
   }
 }
@@ -94,6 +112,8 @@ final class CustomerOtpService {
       code: code,
       validFor: _policy.validFor,
       maxAttempts: _policy.maxAttempts,
+      requestWindow: _policy.requestWindow,
+      maxRequests: _policy.maxRequests,
     );
     if (challenge == null) return null;
 
