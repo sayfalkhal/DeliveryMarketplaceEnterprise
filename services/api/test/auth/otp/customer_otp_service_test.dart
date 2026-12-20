@@ -373,18 +373,6 @@ void main() {
             '888888',
           ]),
         );
-        final secondService = CustomerOtpService(
-          challenges: CustomerOtpChallenges(
-            connection: secondConnection,
-            hmacKey: utf8.encode(_hmacKey),
-            eligibilityPolicy: eligibility,
-            now: () => now,
-          ),
-          transport: transport,
-          policy: throttlePolicy,
-          codeGenerator: _SequenceCodeGenerator(['777777']),
-        );
-
         final firstReceipt = await firstService.request(
           phoneNumber: '+15550000011',
         );
@@ -509,7 +497,10 @@ void main() {
           hasLength(1),
         );
         expect(transport.sentCodes.length, sentBeforeConcurrentRequests + 1);
-        expect(await _countOpenChallenges(firstConnection, eligible.accountId), 1);
+        expect(
+          await _countOpenChallenges(firstConnection, eligible.accountId),
+          1,
+        );
 
         const failingCode = '135790';
         final failedTransportService = CustomerOtpService(
