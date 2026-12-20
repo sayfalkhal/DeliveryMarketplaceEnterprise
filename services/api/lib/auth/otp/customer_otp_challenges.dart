@@ -2,15 +2,18 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
 import 'package:postgres/postgres.dart';
 
 final class CustomerOtpChallenges {
   CustomerOtpChallenges({
     required Connection connection,
     required List<int> hmacKey,
+    required AccountEligibilityPolicy eligibilityPolicy,
     required DateTime Function() now,
   }) : _connection = connection,
        _hmac = Hmac(sha256, hmacKey),
+       _eligibilityPolicy = eligibilityPolicy,
        _now = now {
     if (hmacKey.length < 32) {
       throw ArgumentError('OTP_HMAC_KEY must contain at least 32 bytes.');
@@ -19,6 +22,7 @@ final class CustomerOtpChallenges {
 
   final Connection _connection;
   final Hmac _hmac;
+  final AccountEligibilityPolicy _eligibilityPolicy;
   final DateTime Function() _now;
 
   Future<CustomerOtpChallenge?> create({
@@ -26,12 +30,17 @@ final class CustomerOtpChallenges {
     required String code,
     required Duration validFor,
     required int maxAttempts,
+    required Duration requestWindow,
+    required int maxRequests,
   }) async {
     if (phoneNumber.trim().isEmpty) {
       throw ArgumentError('Phone number is required.');
     }
-    if (validFor <= Duration.zero || maxAttempts <= 0) {
-      throw ArgumentError('OTP validity and maximum attempts must be positive.');
+    if (validFor <= Duration.zero ||
+        maxAttempts <= 0 ||
+        requestWindow <= Duration.zero ||
+        maxRequests <= 0) {
+      throw ArgumentError('OTP policy values must be positive.');
     }
 
     final issuedAt = _now().toUtc();
@@ -39,17 +48,38 @@ final class CustomerOtpChallenges {
     return _connection.runTx((transaction) async {
       final accountRows = await transaction.execute(
         Sql.named('''
-          SELECT a.account_id
+          SELECT a.account_id, a.status, r.role_key
           FROM accounts AS a
           JOIN roles AS r ON r.role_id = a.role_id
           WHERE a.phone_number = @phone_number:text
-            AND r.role_key = 'customer'
           FOR UPDATE OF a
         '''),
         parameters: {'phone_number': phoneNumber},
       );
       if (accountRows.isEmpty) return null;
-      final accountId = accountRows.single[0] as int;
+      final accountRow = accountRows.single;
+      if (accountRow[2] != 'customer' ||
+          !_eligibilityPolicy.isEligibleStatus(accountRow[1] as String)) {
+        return null;
+      }
+      final accountId = accountRow[0] as int;
+
+      final requestCountRows = await transaction.execute(
+        Sql.named('''
+          SELECT COUNT(*)
+          FROM customer_otp_challenges
+          WHERE account_id = @account_id:int8
+            AND requested_at > @window_start:timestamptz
+            AND requested_at <= @requested_at:timestamptz
+        '''),
+        parameters: {
+          'account_id': accountId,
+          'window_start': issuedAt.subtract(requestWindow),
+          'requested_at': issuedAt,
+        },
+      );
+      final requestCount = requestCountRows.single[0] as int;
+      if (requestCount >= maxRequests) return null;
 
       await transaction.execute(
         Sql.named('''
@@ -65,11 +95,12 @@ final class CustomerOtpChallenges {
       final rows = await transaction.execute(
         Sql.named('''
           INSERT INTO customer_otp_challenges
-            (account_id, phone_number, code_hmac, expires_at,
+            (account_id, phone_number, code_hmac, expires_at, requested_at,
              attempt_count, max_attempts)
           VALUES
             (@account_id:int8, @phone_number:text, @code_hmac:bytea,
-             @expires_at:timestamptz, 0, @max_attempts:int4)
+             @expires_at:timestamptz, @requested_at:timestamptz,
+             0, @max_attempts:int4)
           RETURNING challenge_id
         '''),
         parameters: {
@@ -77,6 +108,7 @@ final class CustomerOtpChallenges {
           'phone_number': phoneNumber,
           'code_hmac': Uint8List.fromList(_digest(accountId, phoneNumber, code)),
           'expires_at': expiresAt,
+          'requested_at': issuedAt,
           'max_attempts': maxAttempts,
         },
       );
@@ -138,7 +170,7 @@ final class CustomerOtpChallenges {
 
       final accountRows = await transaction.execute(
         Sql.named('''
-          SELECT a.phone_number, r.role_key
+          SELECT a.phone_number, a.status, r.role_key
           FROM accounts AS a
           JOIN roles AS r ON r.role_id = a.role_id
           WHERE a.account_id = @account_id:int8
@@ -146,7 +178,11 @@ final class CustomerOtpChallenges {
         '''),
         parameters: {'account_id': accountId},
       );
-      if (accountRows.isEmpty || accountRows.single[1] != 'customer') {
+      if (accountRows.isEmpty ||
+          accountRows.single[2] != 'customer' ||
+          !_eligibilityPolicy.isEligibleStatus(
+            accountRows.single[1] as String,
+          )) {
         return null;
       }
       final currentPhoneNumber = accountRows.single[0] as String?;

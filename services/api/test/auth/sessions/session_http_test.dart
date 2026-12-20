@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:delivery_marketplace_api/accounts/account_repository.dart';
+import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
 import 'package:delivery_marketplace_api/auth/otp/customer_otp_challenges.dart';
 import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
 import 'package:delivery_marketplace_api/auth/otp_transport/otp_transport.dart';
@@ -73,11 +74,15 @@ void main() {
         final accounts = AccountRepository(connection);
         final owner = await accounts.createAccount(
           roleKey: 'customer',
-          status: 'active',
+          status: 'test-eligible',
         );
         final otherCustomer = await accounts.createAccount(
           roleKey: 'customer',
-          status: 'active',
+          status: 'test-eligible',
+        );
+        final ineligibleCustomer = await accounts.createAccount(
+          roleKey: 'customer',
+          status: 'test-ineligible',
         );
 
         await _setPhoneNumber(connection, owner.accountId, '+15550000021');
@@ -86,13 +91,22 @@ void main() {
           otherCustomer.accountId,
           '+15550000022',
         );
+        await _setPhoneNumber(
+          connection,
+          ineligibleCustomer.accountId,
+          '+15550000023',
+        );
 
         var now = DateTime.utc(2030, 1, 2, 3, 4, 5);
         final otpTransport = _RecordingOtpTransport();
+        final eligibilityPolicy = AccountEligibilityPolicy.fromEnvironment(
+          const {'CUSTOMER_ELIGIBLE_STATUS_KEYS': 'test-eligible'},
+        );
         final otpService = CustomerOtpService(
           challenges: CustomerOtpChallenges(
             connection: connection,
             hmacKey: utf8.encode(_otpHmacKey),
+            eligibilityPolicy: eligibilityPolicy,
             now: () => now,
           ),
           transport: otpTransport,
@@ -100,11 +114,16 @@ void main() {
             'OTP_VALIDITY_SECONDS': '120',
             'OTP_MAX_ATTEMPTS': '3',
             'OTP_CODE_LENGTH': '6',
+            'OTP_RESEND_WINDOW_SECONDS': '600',
+            'OTP_RESEND_MAX_REQUESTS': '5',
           }),
           codeGenerator: _SequenceCodeGenerator([
             '123456',
             '234567',
             '345678',
+            '456789',
+            '567890',
+            '678901',
           ]),
         );
         final sessions = SessionService(
@@ -137,12 +156,91 @@ void main() {
         );
         expect(noBearer.statusCode, HttpStatus.unauthorized);
 
-        final ownerOtp = await otpService.request(phoneNumber: '+15550000021');
-        expect(ownerOtp, isNotNull);
+        final sentBeforeIneligibleRequest = otpTransport.sentCodes.length;
+        final ineligibleRequest = await _requestOtp(
+          httpClient,
+          baseUri,
+          '+15550000023',
+        );
+        expect(ineligibleRequest.statusCode, HttpStatus.unauthorized);
+        expect(ineligibleRequest.jsonBody, {'error': 'unauthorized'});
+        final ineligibleResponse = jsonEncode(ineligibleRequest.jsonBody);
+        expect(ineligibleResponse, isNot(contains('123456')));
+        expect(ineligibleResponse, isNot(contains('code_hmac')));
+        expect(otpTransport.sentCodes.length, sentBeforeIneligibleRequest);
+
+        otpTransport.failOnCode = '234567';
+        final transportFailure = await _requestOtp(
+          httpClient,
+          baseUri,
+          '+15550000021',
+        );
+        expect(transportFailure.statusCode, HttpStatus.internalServerError);
+        expect(transportFailure.jsonBody, {'error': 'internal_server_error'});
+        final transportFailureText = jsonEncode(transportFailure.jsonBody);
+        expect(transportFailureText, isNot(contains('234567')));
+        expect(transportFailureText, isNot(contains('HMAC')));
+        expect(otpTransport.sentCodes.length, sentBeforeIneligibleRequest);
+        otpTransport.failOnCode = null;
+
+        final ownerOtpRequest = await _requestOtp(
+          httpClient,
+          baseUri,
+          '+15550000021',
+        );
+        expect(ownerOtpRequest.statusCode, HttpStatus.ok);
+        final ownerOtpResponse = jsonEncode(ownerOtpRequest.jsonBody);
+        expect(ownerOtpResponse, isNot(contains('234567')));
+        expect(ownerOtpResponse, isNot(contains('code_hmac')));
+        expect(ownerOtpResponse, isNot(contains('HMAC')));
+
+        await _setAccountStatus(connection, owner.accountId, 'test-ineligible');
+        final deniedVerification = await _verifyOtp(
+          httpClient,
+          baseUri,
+          challengeId: ownerOtpRequest.jsonBody['challengeId'] as int,
+          code: otpTransport.sentCodes.last,
+          deviceId: 'owner-device',
+        );
+        expect(deniedVerification.statusCode, HttpStatus.unauthorized);
+        expect(deniedVerification.jsonBody, {'error': 'unauthorized'});
+        expect(
+          jsonEncode(deniedVerification.jsonBody),
+          isNot(contains(otpTransport.sentCodes.last)),
+        );
+        expect(
+          jsonEncode(deniedVerification.jsonBody),
+          isNot(contains('HMAC')),
+        );
+        final sessionsAfterDeniedVerification = await connection.execute(
+          Sql.named('''
+            SELECT COUNT(*)
+            FROM account_sessions
+            WHERE account_id = @account_id:int8
+          '''),
+          parameters: {'account_id': owner.accountId},
+        );
+        expect(sessionsAfterDeniedVerification.single[0], 0);
+
+        await _setAccountStatus(connection, owner.accountId, 'test-eligible');
+        final freshOwnerOtpRequest = await _requestOtp(
+          httpClient,
+          baseUri,
+          '+15550000021',
+        );
+        expect(freshOwnerOtpRequest.statusCode, HttpStatus.ok);
+        expect(
+          jsonEncode(freshOwnerOtpRequest.jsonBody),
+          isNot(contains(otpTransport.sentCodes.last)),
+        );
+        expect(
+          jsonEncode(freshOwnerOtpRequest.jsonBody),
+          isNot(contains('code_hmac')),
+        );
         final ownerLogin = await _verifyOtp(
           httpClient,
           baseUri,
-          challengeId: ownerOtp!.challengeId,
+          challengeId: freshOwnerOtpRequest.jsonBody['challengeId'] as int,
           code: otpTransport.sentCodes.last,
           deviceId: 'owner-device',
         );
@@ -237,12 +335,21 @@ void main() {
           contains(ownerSessionId),
         );
 
-        final otherOtp = await otpService.request(phoneNumber: '+15550000022');
-        expect(otherOtp, isNotNull);
+        final otherOtp = await _requestOtp(
+          httpClient,
+          baseUri,
+          '+15550000022',
+        );
+        expect(otherOtp.statusCode, HttpStatus.ok);
+        expect(
+          jsonEncode(otherOtp.jsonBody),
+          isNot(contains(otpTransport.sentCodes.last)),
+        );
+        expect(jsonEncode(otherOtp.jsonBody), isNot(contains('code_hmac')));
         final otherLogin = await _verifyOtp(
           httpClient,
           baseUri,
-          challengeId: otherOtp!.challengeId,
+          challengeId: otherOtp.jsonBody['challengeId'] as int,
           code: otpTransport.sentCodes.last,
         );
         expect(otherLogin.statusCode, HttpStatus.ok);
@@ -293,14 +400,20 @@ void main() {
         );
         expect(revokedTokenUse.statusCode, HttpStatus.unauthorized);
 
-        final expiryOtp = await otpService.request(
-          phoneNumber: '+15550000021',
+        final expiryOtp = await _requestOtp(
+          httpClient,
+          baseUri,
+          '+15550000021',
         );
-        expect(expiryOtp, isNotNull);
+        expect(expiryOtp.statusCode, HttpStatus.ok);
+        expect(
+          jsonEncode(expiryOtp.jsonBody),
+          isNot(contains(otpTransport.sentCodes.last)),
+        );
         final expiryLogin = await _verifyOtp(
           httpClient,
           baseUri,
-          challengeId: expiryOtp!.challengeId,
+          challengeId: expiryOtp.jsonBody['challengeId'] as int,
           code: otpTransport.sentCodes.last,
         );
         expect(expiryLogin.statusCode, HttpStatus.ok);
@@ -345,6 +458,21 @@ void main() {
   );
 }
 
+Future<void> _setAccountStatus(
+  Connection connection,
+  int accountId,
+  String status,
+) {
+  return connection.execute(
+    Sql.named('''
+      UPDATE accounts
+      SET status = @status:text
+      WHERE account_id = @account_id:int8
+    '''),
+    parameters: {'status': status, 'account_id': accountId},
+  );
+}
+
 Future<void> _setPhoneNumber(
   Connection connection,
   int accountId,
@@ -360,6 +488,20 @@ Future<void> _setPhoneNumber(
       'phone_number': phoneNumber,
       'account_id': accountId,
     },
+  );
+}
+
+Future<_HttpResult> _requestOtp(
+  HttpClient client,
+  Uri baseUri,
+  String phoneNumber,
+) {
+  return _send(
+    client,
+    baseUri,
+    'POST',
+    '/api/auth/request-otp',
+    body: {'phoneNumber': phoneNumber},
   );
 }
 
@@ -506,12 +648,16 @@ final class _SequenceCodeGenerator implements OtpCodeGenerator {
 
 final class _RecordingOtpTransport implements OtpTransport {
   final List<String> sentCodes = [];
+  String? failOnCode;
 
   @override
   Future<void> sendCode({
     required String phoneNumber,
     required String code,
   }) async {
+    if (code == failOnCode) {
+      throw StateError('test-only delivery failure carrying $code');
+    }
     sentCodes.add(code);
   }
 }
