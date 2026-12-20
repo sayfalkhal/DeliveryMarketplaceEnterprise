@@ -160,7 +160,8 @@ void main() {
           reason: 'The schema must reject an unrecognized action key.',
         );
 
-        final secondViewAccount = await AccountRepository(connection).createAccount(
+        final secondViewAccount =
+            await AccountRepository(connection).createAccount(
           roleKey: 't022_role_view',
           status: 'active',
         );
