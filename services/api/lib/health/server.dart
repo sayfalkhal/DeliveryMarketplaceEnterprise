@@ -14,12 +14,7 @@ Future<HttpServer> startServer({
   final HttpServer server;
   if (tlsConfig != null) {
     final context = tlsConfig.createSecurityContext();
-    server = await HttpServer.bindSecure(
-      bindAddress,
-      port,
-      context,
-      supportedProtocols: const ['http/1.1'],
-    );
+    server = await HttpServer.bindSecure(bindAddress, port, context);
   } else {
     if (!allowInsecureHttpForTests ||
         !bindAddress.isLoopback ||

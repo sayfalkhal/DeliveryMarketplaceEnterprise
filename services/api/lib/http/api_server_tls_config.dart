@@ -47,10 +47,10 @@ final class ApiServerTlsConfig {
 
     _validateCertificateAndKey();
 
-    final context = SecurityContext()
-      ..minimumTlsProtocolVersion = TlsProtocolVersion.tls1_2
-      ..useCertificateChain(certificateChainFile)
-      ..usePrivateKey(privateKeyFile);
+    final context = SecurityContext();
+    context.minimumTlsProtocolVersion = TlsProtocolVersion.tls1_2;
+    context.useCertificateChain(certificateChainFile);
+    context.usePrivateKey(privateKeyFile);
     return context;
   }
 

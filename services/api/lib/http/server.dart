@@ -44,12 +44,7 @@ Future<HttpServer> startApiServer({
   if (tlsConfig != null) {
     // Build and validate every external TLS input before opening a listener.
     final context = tlsConfig.createSecurityContext();
-    server = await HttpServer.bindSecure(
-      bindAddress,
-      port,
-      context,
-      supportedProtocols: const ['http/1.1'],
-    );
+    server = await HttpServer.bindSecure(bindAddress, port, context);
   } else {
     if (!allowInsecureHttpForTests ||
         !bindAddress.isLoopback ||
