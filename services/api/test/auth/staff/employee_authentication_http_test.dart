@@ -185,7 +185,8 @@ void main() {
           address: InternetAddress.loopbackIPv4,
         );
 
-        client = HttpClient();
+        final httpClient = HttpClient();
+        client = httpClient;
         final baseUri = Uri(
           scheme: 'http',
           host: server.address.address,
@@ -198,7 +199,7 @@ void main() {
         );
 
         final employeeLogin = await _send(
-          client,
+          httpClient,
           baseUri,
           'POST',
           '/api/admin/auth/login',
@@ -218,7 +219,7 @@ void main() {
         final employeeSessionId = employeeLogin.jsonBody['sessionId'] as int;
 
         final adminIdentity = await _send(
-          client,
+          httpClient,
           baseUri,
           'GET',
           '/api/admin/auth/me',
@@ -229,7 +230,7 @@ void main() {
         expect(adminIdentity.jsonBody['sessionId'], employeeSessionId);
 
         final employeeOnCustomerIdentity = await _send(
-          client,
+          httpClient,
           baseUri,
           'GET',
           '/api/me',
@@ -238,7 +239,7 @@ void main() {
         expect(employeeOnCustomerIdentity.statusCode, HttpStatus.unauthorized);
 
         final employeeSessions = await _send(
-          client,
+          httpClient,
           baseUri,
           'GET',
           '/api/sessions',
@@ -253,14 +254,14 @@ void main() {
         );
 
         final wrongPassword = await _send(
-          client,
+          httpClient,
           baseUri,
           'POST',
           '/api/admin/auth/login',
           body: {'username': staffUsername, 'password': 'wrong-test-password'},
         );
         final wrongCaseUsername = await _send(
-          client,
+          httpClient,
           baseUri,
           'POST',
           '/api/admin/auth/login',
@@ -281,7 +282,7 @@ void main() {
         }
 
         final ineligibleLogin = await _send(
-          client,
+          httpClient,
           baseUri,
           'POST',
           '/api/admin/auth/login',
@@ -295,7 +296,7 @@ void main() {
         expect(jsonEncode(ineligibleLogin.jsonBody), isNot(contains(ineligibleHash)));
 
         final customerOtp = await _send(
-          client,
+          httpClient,
           baseUri,
           'POST',
           '/api/auth/request-otp',
@@ -305,7 +306,7 @@ void main() {
         expect(jsonEncode(customerOtp.jsonBody), isNot(contains('123456')));
         expect(jsonEncode(customerOtp.jsonBody), isNot(contains('code_hmac')));
         final customerLogin = await _send(
-          client,
+          httpClient,
           baseUri,
           'POST',
           '/api/auth/verify',
@@ -317,7 +318,7 @@ void main() {
         expect(customerLogin.statusCode, HttpStatus.ok);
         final customerToken = customerLogin.jsonBody['token'] as String;
         final customerOnAdminIdentity = await _send(
-          client,
+          httpClient,
           baseUri,
           'GET',
           '/api/admin/auth/me',
@@ -325,7 +326,7 @@ void main() {
         );
         expect(customerOnAdminIdentity.statusCode, HttpStatus.unauthorized);
         final customerIdentity = await _send(
-          client,
+          httpClient,
           baseUri,
           'GET',
           '/api/me',
@@ -349,7 +350,7 @@ void main() {
           },
         );
         final changedCustomerOnAdminIdentity = await _send(
-          client,
+          httpClient,
           baseUri,
           'GET',
           '/api/admin/auth/me',
@@ -362,7 +363,7 @@ void main() {
 
         // No direct sensitive account-management mutation is enabled in T024.
         final directSensitiveMutation = await _send(
-          client,
+          httpClient,
           baseUri,
           'POST',
           '/api/admin/accounts/' + customer.accountId.toString() + '/status',
@@ -383,7 +384,7 @@ void main() {
           parameters: {'account_id': employee.accountId},
         );
         final ineligibleExistingSession = await _send(
-          client,
+          httpClient,
           baseUri,
           'GET',
           '/api/admin/auth/me',
@@ -399,7 +400,7 @@ void main() {
         );
 
         final revoke = await _send(
-          client,
+          httpClient,
           baseUri,
           'POST',
           '/api/sessions/' + employeeSessionId.toString() + '/revoke',
@@ -407,7 +408,7 @@ void main() {
         );
         expect(revoke.statusCode, HttpStatus.ok);
         final revokedEmployee = await _send(
-          client,
+          httpClient,
           baseUri,
           'GET',
           '/api/admin/auth/me',
@@ -436,7 +437,7 @@ void main() {
           List.generate(
             6,
             (index) => _send(
-              client,
+              httpClient,
               index.isEven ? baseUri : parallelBaseUri,
               'POST',
               '/api/admin/auth/login',
@@ -453,7 +454,7 @@ void main() {
           isTrue,
         );
         final blockedCorrectPassword = await _send(
-          client,
+          httpClient,
           baseUri,
           'POST',
           '/api/admin/auth/login',
@@ -483,7 +484,7 @@ void main() {
         }
 
         final expiryLogin = await _send(
-          client,
+          httpClient,
           baseUri,
           'POST',
           '/api/admin/auth/login',
@@ -495,7 +496,7 @@ void main() {
         );
         now = expiresAt;
         final expiredEmployee = await _send(
-          client,
+          httpClient,
           baseUri,
           'GET',
           '/api/admin/auth/me',
