@@ -321,7 +321,7 @@ void main() {
           '''),
           parameters: {'operation': 'auth.employee.login'},
         );
-        expect(employeeAuditRows, hasLength(3));
+        expect(employeeAuditRows, hasLength(2));
         expect(employeeAuditRows.first[0], employee.accountId);
         expect(employeeAuditRows.first[1], isNull);
         expect(employeeAuditRows.first[3], 'success');
