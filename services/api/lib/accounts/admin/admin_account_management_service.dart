@@ -475,6 +475,10 @@ class _AdminAccountRepository {
 
   Future<bool> deleteRole(int roleId) {
     return _connection.runTx<bool>((transaction) async {
+      // Match credential provisioning: grant-table lock precedes role-row lock.
+      await transaction.execute(
+        'LOCK TABLE role_permission_grants IN ROW EXCLUSIVE MODE',
+      );
       final roleRows = await transaction.execute(
         Sql.named('''
           SELECT is_system_role
@@ -601,6 +605,11 @@ class _AdminAccountRepository {
     required List<int> permissionIds,
   }) {
     return _connection.runTx<void>((transaction) async {
+      // Take the grants-table lock before the role row so all grant writers
+      // share one lock order with credential authority checks.
+      await transaction.execute(
+        'LOCK TABLE role_permission_grants IN ROW EXCLUSIVE MODE',
+      );
       final roleRows = await transaction.execute(
         Sql.named('''
           SELECT is_system_role
@@ -774,10 +783,13 @@ class _AdminAccountRepository {
       throw ArgumentError('Eligible employee statuses are required.');
     }
     return _connection.runTx<CredentialUpsertResult>((transaction) async {
-      // Scope rows are additive; block concurrent scope writes until the
-      // credential update commits so the exact-subset check remains valid.
+      // Lock order is scopes -> grants -> roles -> accounts. Scope and
+      // grant membership stay stable through the credential write.
       await transaction.execute(
         'LOCK TABLE account_resource_scopes IN SHARE MODE',
+      );
+      await transaction.execute(
+        'LOCK TABLE role_permission_grants IN SHARE MODE',
       );
 
       final accountIds = <int>{actorAccountId, targetAccountId}.toList()..sort();
@@ -812,13 +824,6 @@ class _AdminAccountRepository {
       if (lockedRoleRows.length != roleIds.length) {
         return CredentialUpsertResult.notEligible;
       }
-
-      // Keep grant membership stable until the credential write commits.
-      // This follows role locks so replaceRolePermissions cannot form a
-      // role/grant lock cycle with this transaction.
-      await transaction.execute(
-        'LOCK TABLE role_permission_grants IN SHARE MODE',
-      );
 
       final accountRows = await transaction.execute(
         Sql.named('''
