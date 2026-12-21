@@ -487,36 +487,34 @@ void main() {
       final lockConnection = await _connectOrFail(settings);
       await lockConnection.execute('SET search_path TO "$schema"');
       try {
-        final racedResponseFuture = lockConnection.runTx<_HttpResult>(
-          (transaction) async {
-            await transaction.execute(
-              Sql.named('''
-                SELECT role_id FROM roles
-                WHERE role_id = @role_id:int8
-                FOR UPDATE
-              '''),
-              parameters: {'role_id': raceRoleId},
-            );
-            final responseFuture = _send(
-              httpClient,
-              base,
-              'PUT',
-              '/api/admin/accounts/' + raceTarget.accountId.toString() + '/role',
-              bearerToken: adminToken,
-              body: {'roleId': raceRoleId},
-            );
-            await _waitForBlockedRoleShare(sessionConnection!, raceRoleId);
-            await transaction.execute(
-              Sql.named('''
-                DELETE FROM role_permission_grants
-                WHERE role_id = @role_id:int8
-              '''),
-              parameters: {'role_id': raceRoleId},
-            );
-            return responseFuture;
-          },
-        );
-        final racedResponse = await racedResponseFuture;
+        Future<_HttpResult>? racedResponseFuture;
+        await lockConnection.runTx<void>((transaction) async {
+          await transaction.execute(
+            Sql.named('''
+              SELECT role_id FROM roles
+              WHERE role_id = @role_id:int8
+              FOR UPDATE
+            '''),
+            parameters: {'role_id': raceRoleId},
+          );
+          racedResponseFuture = _send(
+            httpClient,
+            base,
+            'PUT',
+            '/api/admin/accounts/' + raceTarget.accountId.toString() + '/role',
+            bearerToken: adminToken,
+            body: {'roleId': raceRoleId},
+          );
+          await _waitForBlockedRoleShare(sessionConnection!);
+          await transaction.execute(
+            Sql.named('''
+              DELETE FROM role_permission_grants
+              WHERE role_id = @role_id:int8
+            '''),
+            parameters: {'role_id': raceRoleId},
+          );
+        });
+        final racedResponse = await racedResponseFuture!;
         expect(racedResponse.statusCode, HttpStatus.conflict);
         expect(
           await _roleIdForAccount(connection, raceTarget.accountId),
@@ -923,7 +921,7 @@ final class _TestOtpTransport implements OtpTransport {
   }
 }
 
-Future<void> _waitForBlockedRoleShare(Connection observer, int roleId) async {
+Future<void> _waitForBlockedRoleShare(Connection observer) async {
   for (var attempt = 0; attempt < 500; attempt++) {
     final rows = await observer.execute(
       Sql.named('''
