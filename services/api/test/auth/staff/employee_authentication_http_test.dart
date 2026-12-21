@@ -137,8 +137,10 @@ void main() {
 
         final otpTransport = _RecordingOtpTransport();
         final customerOtpService = CustomerOtpService(
+          auditEvents: AuditEventStore(connection),
           challenges: CustomerOtpChallenges(
             connection: connection,
+            auditEvents: AuditEventStore(connection),
             hmacKey: utf8.encode(_otpHmacKey),
             eligibilityPolicy: customerEligibility,
             now: () => now,
