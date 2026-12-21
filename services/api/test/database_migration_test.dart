@@ -87,7 +87,7 @@ void main() {
           'role_permission_grants',
           'roles',
           'schema_migrations',
-          'staff_login_failures',
+          'staff_login_attempts',
         ]);
 
         await applyMigrations(
@@ -115,7 +115,7 @@ void main() {
           'role_permission_grants',
           'roles',
           'schema_migrations',
-          'staff_login_failures',
+          'staff_login_attempts',
         ]);
       } finally {
         try {
