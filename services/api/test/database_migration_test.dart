@@ -73,6 +73,7 @@ void main() {
           '0006_customer_otp_request_time.sql',
           '0007_employee_authentication.sql',
           '0008_audit_events.sql',
+          '0009_sensitive_approval_requests.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -89,6 +90,7 @@ void main() {
           'role_permission_grants',
           'roles',
           'schema_migrations',
+          'sensitive_approval_requests',
           'staff_login_attempts',
         ]);
 
@@ -107,6 +109,7 @@ void main() {
           '0006_customer_otp_request_time.sql',
           '0007_employee_authentication.sql',
           '0008_audit_events.sql',
+          '0009_sensitive_approval_requests.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -119,6 +122,7 @@ void main() {
           'role_permission_grants',
           'roles',
           'schema_migrations',
+          'sensitive_approval_requests',
           'staff_login_attempts',
         ]);
       } finally {
