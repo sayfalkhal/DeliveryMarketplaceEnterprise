@@ -195,11 +195,11 @@ final class AdminAccountRoutes {
       });
       return true;
     } on EmployeeUsernameConflictException {
-      await _recordOutcomeOrFailClosed(
+      if (!await _recordOutcomeOrFailClosed(
         request,
         actorAccountId,
         'failure',
-      );
+      )) return true;
       await _respond(request.response, HttpStatus.conflict, {
         'error': 'conflict',
       });
@@ -215,11 +215,11 @@ final class AdminAccountRoutes {
       });
       return true;
     } on RoleManagementException {
-      await _recordOutcomeOrFailClosed(
+      if (!await _recordOutcomeOrFailClosed(
         request,
         actorAccountId,
         'failure',
-      );
+      )) return true;
       await _invalidRequest(request.response);
       return true;
     }
