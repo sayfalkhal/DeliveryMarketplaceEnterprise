@@ -909,6 +909,20 @@ class _AdminAccountRepository {
           'passwordHash': passwordHash,
         },
       );
+      // A credential change invalidates existing employee bearer sessions in
+      // the same transaction. Session authentication checks revoked_at on each
+      // request, so subsequent requests cannot reuse the old credential's
+      // sessions.
+      await transaction.execute(
+        Sql.named('''
+          UPDATE account_sessions
+          SET revoked_at = CURRENT_TIMESTAMP
+          WHERE account_id = @targetAccountId
+            AND principal_kind = 'employee'
+            AND revoked_at IS NULL
+        '''),
+        parameters: {'targetAccountId': targetAccountId},
+      );
       return result;
     });
   }
