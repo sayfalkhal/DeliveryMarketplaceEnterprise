@@ -380,6 +380,7 @@ void main() {
       );
       final sessions = SessionService(
         connection: sessionConnection,
+        auditEvents: AuditEventStore(sessionConnection),
         policy: SessionPolicy.fromEnvironment(const {'SESSION_TTL_SECONDS': '900'}),
         customerEligibilityPolicy: customerPolicy,
         employeeEligibilityPolicy: staffPolicy,
@@ -441,6 +442,7 @@ void main() {
       );
       final employeeAuth = EmployeeAuthenticationService(
         credentials: EmployeeCredentialsRepository(sessionConnection),
+        auditEvents: AuditEventStore(sessionConnection),
         passwordHasher: hasher,
         policy: staffPolicy,
         sessions: sessions,
@@ -1374,6 +1376,7 @@ Future<_CredentialSecurityFixture> _createCredentialSecurityFixture({
     );
     final sessions = SessionService(
       connection: sessionConnection,
+      auditEvents: AuditEventStore(sessionConnection),
       policy: SessionPolicy.fromEnvironment(const {'SESSION_TTL_SECONDS': '900'}),
       customerEligibilityPolicy: customerPolicy,
       employeeEligibilityPolicy: staffPolicy,
@@ -1415,6 +1418,7 @@ Future<_CredentialSecurityFixture> _createCredentialSecurityFixture({
     );
     final employeeAuth = EmployeeAuthenticationService(
       credentials: EmployeeCredentialsRepository(sessionConnection),
+      auditEvents: AuditEventStore(sessionConnection),
       passwordHasher: hasher,
       policy: staffPolicy,
       sessions: sessions,
