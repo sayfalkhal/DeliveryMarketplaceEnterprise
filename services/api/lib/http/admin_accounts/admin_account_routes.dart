@@ -185,25 +185,247 @@ final class AdminAccountRoutes {
         return true;
       }
     } on RoleManagementConflictException {
+      await _recordOutcomeOrFailClosed(
+        request,
+        actorAccountId,
+        'failure',
+      );
       await _respond(request.response, HttpStatus.conflict, {
         'error': 'conflict',
       });
       return true;
     } on EmployeeUsernameConflictException {
+      await _recordOutcomeOrFailClosed(
+        request,
+        actorAccountId,
+        'failure',
+      );
       await _respond(request.response, HttpStatus.conflict, {
         'error': 'conflict',
       });
       return true;
     } on AdminAuthorizationException {
+      await _recordOutcomeOrFailClosed(
+        request,
+        actorAccountId,
+        'denied',
+      );
       await _respond(request.response, HttpStatus.forbidden, {
         'error': 'forbidden',
       });
       return true;
     } on RoleManagementException {
+      await _recordOutcomeOrFailClosed(
+        request,
+        actorAccountId,
+        'failure',
+      );
       await _invalidRequest(request.response);
       return true;
     }
     return true;
+  }
+
+  Future<void> _recordOutcomeOrFailClosed(
+    HttpRequest request,
+    int actorAccountId,
+    String resultKey,
+  ) async {
+    final operationKey = _operationKey(request);
+    if (operationKey == null) return;
+    try {
+      await _service.recordOutcome(
+        actorAccountId: actorAccountId,
+        operationKey: operationKey,
+        resultKey: resultKey,
+      );
+    } catch (_) {
+      if (!request.response.headersSent) {
+        await _respond(request.response, HttpStatus.internalServerError, {
+          'error': 'service_unavailable',
+        });
+      }
+      throw const _AuditWriteFailed();
+    }
+  }
+
+  String? _operationKey(HttpRequest request) {
+    final path = request.uri.path;
+    if (path == '/api/admin/roles' && request.method == 'GET') {
+      return 'admin.role.list';
+    }
+    if (path == '/api/admin/roles' && request.method == 'POST') {
+      return 'admin.role.create';
+    }
+    if (RegExp(r'^/api/admin/roles/[0-9]+
+
+  Future<void> _noContent(HttpResponse response) async {
+    response.statusCode = HttpStatus.noContent;
+    await response.close();
+  }
+
+  Future<Map<String, dynamic>?> _readJsonObject(HttpRequest request) async {
+    try {
+      final decoded = jsonDecode(await utf8.decoder.bind(request).join());
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  int? _pathId(String path, String pattern) {
+    final match = RegExp(pattern).firstMatch(path);
+    return match == null ? null : int.tryParse(match.group(1)!);
+  }
+
+  Future<void> _invalidRequest(HttpResponse response) {
+    return _respond(response, HttpStatus.badRequest, {
+      'error': 'invalid_request',
+    });
+  }
+
+  Future<void> _respond(
+    HttpResponse response,
+    int statusCode,
+    Map<String, Object?> body,
+  ) async {
+    response.statusCode = statusCode;
+    response.headers.contentType = ContentType.json;
+    response.write(jsonEncode(body));
+    await response.close();
+  }
+}
+).hasMatch(path) &&
+        request.method == 'PATCH') {
+      return 'admin.role.rename';
+    }
+    if (RegExp(r'^/api/admin/roles/[0-9]+/permissions
+
+  Future<void> _noContent(HttpResponse response) async {
+    response.statusCode = HttpStatus.noContent;
+    await response.close();
+  }
+
+  Future<Map<String, dynamic>?> _readJsonObject(HttpRequest request) async {
+    try {
+      final decoded = jsonDecode(await utf8.decoder.bind(request).join());
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  int? _pathId(String path, String pattern) {
+    final match = RegExp(pattern).firstMatch(path);
+    return match == null ? null : int.tryParse(match.group(1)!);
+  }
+
+  Future<void> _invalidRequest(HttpResponse response) {
+    return _respond(response, HttpStatus.badRequest, {
+      'error': 'invalid_request',
+    });
+  }
+
+  Future<void> _respond(
+    HttpResponse response,
+    int statusCode,
+    Map<String, Object?> body,
+  ) async {
+    response.statusCode = statusCode;
+    response.headers.contentType = ContentType.json;
+    response.write(jsonEncode(body));
+    await response.close();
+  }
+}
+).hasMatch(path) &&
+        request.method == 'PUT') {
+      return 'admin.role.permissions.replace';
+    }
+    if (RegExp(r'^/api/admin/accounts/[0-9]+/role
+
+  Future<void> _noContent(HttpResponse response) async {
+    response.statusCode = HttpStatus.noContent;
+    await response.close();
+  }
+
+  Future<Map<String, dynamic>?> _readJsonObject(HttpRequest request) async {
+    try {
+      final decoded = jsonDecode(await utf8.decoder.bind(request).join());
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  int? _pathId(String path, String pattern) {
+    final match = RegExp(pattern).firstMatch(path);
+    return match == null ? null : int.tryParse(match.group(1)!);
+  }
+
+  Future<void> _invalidRequest(HttpResponse response) {
+    return _respond(response, HttpStatus.badRequest, {
+      'error': 'invalid_request',
+    });
+  }
+
+  Future<void> _respond(
+    HttpResponse response,
+    int statusCode,
+    Map<String, Object?> body,
+  ) async {
+    response.statusCode = statusCode;
+    response.headers.contentType = ContentType.json;
+    response.write(jsonEncode(body));
+    await response.close();
+  }
+}
+).hasMatch(path) &&
+        request.method == 'PUT') {
+      return 'admin.account.role.assign';
+    }
+    if (RegExp(r'^/api/admin/accounts/[0-9]+/credentials
+
+  Future<void> _noContent(HttpResponse response) async {
+    response.statusCode = HttpStatus.noContent;
+    await response.close();
+  }
+
+  Future<Map<String, dynamic>?> _readJsonObject(HttpRequest request) async {
+    try {
+      final decoded = jsonDecode(await utf8.decoder.bind(request).join());
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  int? _pathId(String path, String pattern) {
+    final match = RegExp(pattern).firstMatch(path);
+    return match == null ? null : int.tryParse(match.group(1)!);
+  }
+
+  Future<void> _invalidRequest(HttpResponse response) {
+    return _respond(response, HttpStatus.badRequest, {
+      'error': 'invalid_request',
+    });
+  }
+
+  Future<void> _respond(
+    HttpResponse response,
+    int statusCode,
+    Map<String, Object?> body,
+  ) async {
+    response.statusCode = statusCode;
+    response.headers.contentType = ContentType.json;
+    response.write(jsonEncode(body));
+    await response.close();
+  }
+}
+).hasMatch(path) &&
+        request.method == 'PUT') {
+      return 'admin.account.credentials.set';
+    }
+    return null;
   }
 
   Future<void> _noContent(HttpResponse response) async {
