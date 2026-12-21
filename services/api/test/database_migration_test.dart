@@ -63,6 +63,24 @@ void main() {
           ),
         ]);
 
+        final approvalPermission = await firstConnection.execute(
+          Sql.named('''
+            INSERT INTO permissions (screen_key, action_key)
+            VALUES (@screenKey, @actionKey)
+            RETURNING permission_id
+          '''),
+          parameters: {'screenKey': 'admin.approvals', 'actionKey': 'approve'},
+        );
+        final approvalPermissionGrants = await firstConnection.execute(
+          Sql.named('''
+            SELECT COUNT(*)
+            FROM role_permission_grants
+            WHERE permission_id = @permissionId
+          '''),
+          parameters: {'permissionId': approvalPermission.single[0]},
+        );
+        expect(approvalPermissionGrants.single[0], 0);
+
         final firstRunVersions = await _readVersions(firstConnection);
         expect(firstRunVersions, [
           '0001_baseline.sql',
@@ -74,6 +92,8 @@ void main() {
           '0007_employee_authentication.sql',
           '0008_audit_events.sql',
           '0009_sensitive_approval_requests.sql',
+          '0010_approval_permission_action.sql',
+          '0011_credential_versions.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -110,6 +130,8 @@ void main() {
           '0007_employee_authentication.sql',
           '0008_audit_events.sql',
           '0009_sensitive_approval_requests.sql',
+          '0010_approval_permission_action.sql',
+          '0011_credential_versions.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',

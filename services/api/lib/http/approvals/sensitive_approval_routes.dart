@@ -1,23 +1,28 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:delivery_marketplace_api/accounts/admin/admin_account_management_service.dart';
 import 'package:delivery_marketplace_api/approvals/sensitive_approval_service.dart';
 import 'package:delivery_marketplace_api/auth/sessions/session_service.dart';
 
-/// HTTP boundary for generic approval workflow requests.
-///
-/// It only stores/returns opaque operation and record references; there is no
-/// API here that applies an approved change to the target record.
+/// HTTP boundary for approval workflows and the employee credential flow.
+/// Credential approval requests store only the requested username and
+/// nonsecret account/credential version data; password material is accepted
+/// later by the authenticated execution route and never enters this service.
 final class SensitiveApprovalRoutes {
-  const SensitiveApprovalRoutes(this._service);
+  const SensitiveApprovalRoutes(this._service, this._adminAccounts);
 
   final SensitiveApprovalService _service;
+  final AdminAccountManagementService _adminAccounts;
 
   bool matches(HttpRequest request) {
     final path = request.uri.path;
     final method = request.method;
     return (path == '/api/admin/approvals' &&
             (method == 'GET' || method == 'POST')) ||
+        (method == 'POST' &&
+            RegExp(r'^/api/admin/accounts/[0-9]+/credentials/approval$')
+                .hasMatch(path)) ||
         (method == 'POST' &&
             RegExp(r'^/api/admin/approvals/[0-9]+/review$').hasMatch(path));
   }
@@ -55,6 +60,7 @@ final class SensitiveApprovalRoutes {
                 'operationKey': item.operationKey,
                 'targetResourceKey': item.targetResourceKey,
                 'targetRecordKey': item.targetRecordKey,
+                'operationParameters': item.operationParameters,
                 'requesterAccountId': item.requesterAccountId,
                 'requestedAt': item.requestedAt.toUtc().toIso8601String(),
               },
@@ -64,30 +70,63 @@ final class SensitiveApprovalRoutes {
       }
 
       if (request.method == 'POST' &&
+          RegExp(r'^/api/admin/accounts/[0-9]+/credentials/approval$')
+              .hasMatch(request.uri.path)) {
+        final body = await _readJsonObject(request);
+        final targetAccountId = _accountIdFromCredentialApprovalPath(
+          request.uri.path,
+        );
+        final username = body?['username'];
+        if (targetAccountId == null ||
+            body == null ||
+            body.keys.toSet().length != 1 ||
+            username is! String ||
+            username.trim().isEmpty) {
+          await _invalidRequest(request.response);
+          return true;
+        }
+        final approvalId = await _adminAccounts
+            .requestEmployeeCredentialApproval(
+              actorAccountId: claims.accountId,
+              targetAccountId: targetAccountId,
+              username: username,
+            );
+        await _respond(request.response, HttpStatus.created, {
+          'approvalId': approvalId,
+        });
+        return true;
+      }
+
+      if (request.method == 'POST' &&
           request.uri.path == '/api/admin/approvals') {
         final body = await _readJsonObject(request);
         if (body == null ||
-            body.keys.toSet().length != 3 ||
+            body.keys.toSet().length != 4 ||
             !body.keys.toSet().containsAll({
               'operationKey',
               'targetResourceKey',
               'targetRecordKey',
+              'operationParameters',
             }) ||
             body['operationKey'] is! String ||
             body['targetResourceKey'] is! String ||
             body['targetRecordKey'] is! String ||
+            body['operationParameters'] is! Map<String, dynamic> ||
             (body['operationKey'] as String).trim().isEmpty ||
             (body['targetResourceKey'] as String).trim().isEmpty ||
-            (body['targetRecordKey'] as String).trim().isEmpty) {
+            (body['targetRecordKey'] as String).trim().isEmpty ||
+            body['operationKey'] == 'admin.account.credentials.set') {
           await _invalidRequest(request.response);
           return true;
         }
-
+        final operationParameters =
+            body['operationParameters'] as Map<String, dynamic>;
         final approvalId = await _service.request(
           requesterAccountId: claims.accountId,
           operationKey: body['operationKey'] as String,
           targetResourceKey: body['targetResourceKey'] as String,
           targetRecordKey: body['targetRecordKey'] as String,
+          operationParameters: operationParameters,
         );
         await _respond(request.response, HttpStatus.created, {
           'approvalId': approvalId,
@@ -122,6 +161,10 @@ final class SensitiveApprovalRoutes {
       await _respond(request.response, HttpStatus.forbidden, {
         'error': 'forbidden',
       });
+    } on AdminAuthorizationException {
+      await _respond(request.response, HttpStatus.forbidden, {
+        'error': 'forbidden',
+      });
     } on ApprovalConflictException {
       await _respond(request.response, HttpStatus.conflict, {
         'error': 'conflict',
@@ -138,9 +181,17 @@ final class SensitiveApprovalRoutes {
 }
 
 int? _approvalIdFromReviewPath(String path) {
-  final match = RegExp(r'^/api/admin/approvals/([0-9]+)/review$').firstMatch(path);
+  final match = RegExp(r'^/api/admin/approvals/([0-9]+)/review$')
+      .firstMatch(path);
   final approvalId = match == null ? null : int.tryParse(match.group(1)!);
   return approvalId != null && approvalId > 0 ? approvalId : null;
+}
+
+int? _accountIdFromCredentialApprovalPath(String path) {
+  final match = RegExp(r'^/api/admin/accounts/([0-9]+)/credentials/approval$')
+      .firstMatch(path);
+  final accountId = match == null ? null : int.tryParse(match.group(1)!);
+  return accountId != null && accountId > 0 ? accountId : null;
 }
 
 Future<Map<String, dynamic>?> _readJsonObject(HttpRequest request) async {

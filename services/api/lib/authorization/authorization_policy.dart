@@ -1,1 +1,1 @@
-enum AuthorizationAction { view, add, edit, delete, print }
+enum AuthorizationAction { view, add, edit, delete, print, approve }

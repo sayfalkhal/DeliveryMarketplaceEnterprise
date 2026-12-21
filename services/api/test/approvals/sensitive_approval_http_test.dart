@@ -6,6 +6,7 @@ import 'package:delivery_marketplace_api/accounts/admin/admin_account_management
 import 'package:delivery_marketplace_api/accounts/employee_credentials_repository.dart';
 import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
 import 'package:delivery_marketplace_api/approvals/sensitive_approval_service.dart';
+import 'package:delivery_marketplace_api/approvals/database_approval_policy.dart';
 import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
 import 'package:delivery_marketplace_api/auth/otp/customer_otp_challenges.dart';
 import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
@@ -28,6 +29,8 @@ const _otpHmacKey = 't027-test-only-otp-hmac-key-at-least-32-bytes';
 const _staffRateKey = 't027-test-only-staff-rate-key-at-least-32-bytes';
 const _operationKey = 'test.approval.operation';
 const _resourceKey = 'test.approval.resource';
+const _credentialApprovalAccountScreen = 't027.unused.accounts';
+const _credentialApprovalResource = 't027.unused.account-resource';
 
 void main() {
   test(
@@ -103,17 +106,15 @@ void main() {
           },
         );
 
-        final customerPolicy = AccountEligibilityPolicy.fromEnvironment(
-          const {'CUSTOMER_ELIGIBLE_STATUS_KEYS': 't027-test-customer-active'},
-        );
-        final staffPolicy = EmployeeAuthenticationPolicy.fromEnvironment(
-          const {
-            'EMPLOYEE_ELIGIBLE_STATUS_KEYS': 't027-test-staff-active',
-            'STAFF_LOGIN_MAX_ATTEMPTS': '4',
-            'STAFF_LOGIN_WINDOW_SECONDS': '900',
-            'STAFF_LOGIN_RATE_LIMIT_KEY': _staffRateKey,
-          },
-        );
+        final customerPolicy = AccountEligibilityPolicy.fromEnvironment(const {
+          'CUSTOMER_ELIGIBLE_STATUS_KEYS': 't027-test-customer-active',
+        });
+        final staffPolicy = EmployeeAuthenticationPolicy.fromEnvironment(const {
+          'EMPLOYEE_ELIGIBLE_STATUS_KEYS': 't027-test-staff-active',
+          'STAFF_LOGIN_MAX_ATTEMPTS': '4',
+          'STAFF_LOGIN_WINDOW_SECONDS': '900',
+          'STAFF_LOGIN_RATE_LIMIT_KEY': _staffRateKey,
+        });
         final approvalPolicy = _SyntheticApprovalPolicy(
           requesterAccountIds: {requester.accountId},
           reviewerAccountIds: {reviewer.accountId},
@@ -246,6 +247,17 @@ void main() {
         );
         expect(firstRequest.statusCode, HttpStatus.created);
         final firstId = firstRequest.jsonBody['approvalId'] as int;
+        final pendingBeforeReview = await connection.execute(
+          Sql.named('''
+            SELECT status, execution_audit_event_id, executed_at
+            FROM sensitive_approval_requests
+            WHERE approval_id = @approvalId
+          '''),
+          parameters: {'approvalId': firstId},
+        );
+        expect(pendingBeforeReview.single[0], 'pending');
+        expect(pendingBeforeReview.single[1], isNull);
+        expect(pendingBeforeReview.single[2], isNull);
 
         final pendingList = await _send(
           client,
@@ -353,6 +365,17 @@ void main() {
           body: {'decision': 'approve'},
         );
         expect(approved.statusCode, HttpStatus.ok);
+        final approvedWithoutExecution = await connection.execute(
+          Sql.named('''
+            SELECT status, execution_audit_event_id, executed_at
+            FROM sensitive_approval_requests
+            WHERE approval_id = @approvalId
+          '''),
+          parameters: {'approvalId': secondId},
+        );
+        expect(approvedWithoutExecution.single[0], 'approved');
+        expect(approvedWithoutExecution.single[1], isNull);
+        expect(approvedWithoutExecution.single[2], isNull);
         final duplicateApprove = await _send(
           client,
           approvalServer.port,
@@ -389,10 +412,10 @@ void main() {
             body: {'decision': 'reject'},
           ),
         ]);
-        expect(
-          concurrentResults.map((result) => result.statusCode).toSet(),
-          {HttpStatus.ok, HttpStatus.conflict},
-        );
+        expect(concurrentResults.map((result) => result.statusCode).toSet(), {
+          HttpStatus.ok,
+          HttpStatus.conflict,
+        });
 
         final atomicityRequest = await _requestApproval(
           client,
@@ -525,22 +548,22 @@ void main() {
             AND table_name = 'sensitive_approval_requests'
           ORDER BY ordinal_position
         ''');
-        expect(
-          columns.map((row) => row[0] as String).toList(),
-          [
-            'approval_id',
-            'operation_key',
-            'target_resource_key',
-            'target_record_key',
-            'requester_account_id',
-            'requested_at',
-            'request_audit_event_id',
-            'status',
-            'reviewer_account_id',
-            'reviewed_at',
-            'review_audit_event_id',
-          ],
-        );
+        expect(columns.map((row) => row[0] as String).toList(), [
+          'approval_id',
+          'operation_key',
+          'target_resource_key',
+          'target_record_key',
+          'operation_parameters',
+          'requester_account_id',
+          'requested_at',
+          'request_audit_event_id',
+          'status',
+          'reviewer_account_id',
+          'reviewed_at',
+          'review_audit_event_id',
+          'execution_audit_event_id',
+          'executed_at',
+        ]);
       } finally {
         client?.close(force: true);
         await approvalServer?.close(force: true);
@@ -559,6 +582,1033 @@ void main() {
       }
     },
   );
+
+  test('credential approval is target-bound, single-use, fail-closed, and revokes sessions', () async {
+    final fixture = await _createCredentialApprovalFixture();
+    try {
+      final client = HttpClient();
+      final requestPath =
+          '/api/admin/accounts/${fixture.targetId}/credentials/approval';
+      final credentialsPath =
+          '/api/admin/accounts/${fixture.targetId}/credentials';
+
+      final noApproval = await _send(
+        client,
+        fixture.server.port,
+        'PUT',
+        credentialsPath,
+        fixture.requesterToken,
+        body: {
+          'username': 'fixture.t027.new-user',
+          'password': 't027-never-log-this-password',
+          'approvalId': 900001,
+        },
+      );
+      expect(noApproval.statusCode, HttpStatus.conflict);
+      expect(noApproval.body, isNot(contains('t027-never-log-this-password')));
+      await fixture.expectOriginalCredential();
+
+      final requested = await _send(
+        client,
+        fixture.server.port,
+        'POST',
+        requestPath,
+        fixture.requesterToken,
+        body: {'username': 'fixture.t027.new-user'},
+      );
+      expect(requested.statusCode, HttpStatus.created);
+      expect(requested.body, isNot(contains('t027-never-log-this-password')));
+      final approvalId = requested.jsonBody['approvalId'] as int;
+      final storedIntent = await fixture.connection.execute(
+        Sql.named('''
+            SELECT operation_parameters
+            FROM sensitive_approval_requests
+            WHERE approval_id = @approvalId
+          '''),
+        parameters: {'approvalId': approvalId},
+      );
+      final intentValue = storedIntent.single[0];
+      final intentText = intentValue is String
+          ? intentValue
+          : jsonEncode(intentValue);
+      expect(intentText, contains('fixture.t027.new-user'));
+      expect(intentText, isNot(contains('password')));
+      expect(intentText, isNot(contains('hash')));
+
+      final requesterSelfApproval = await _send(
+        client,
+        fixture.server.port,
+        'POST',
+        '$_approvalPath/$approvalId/review',
+        fixture.requesterToken,
+        body: {'decision': 'approve'},
+      );
+      expect(requesterSelfApproval.statusCode, HttpStatus.forbidden);
+      final targetApproval = await _send(
+        client,
+        fixture.server.port,
+        'POST',
+        '$_approvalPath/$approvalId/review',
+        fixture.targetToken,
+        body: {'decision': 'approve'},
+      );
+      expect(targetApproval.statusCode, HttpStatus.forbidden);
+      await fixture.expectOriginalCredential();
+
+      final approved = await _send(
+        client,
+        fixture.server.port,
+        'POST',
+        '$_approvalPath/$approvalId/review',
+        fixture.reviewerToken,
+        body: {'decision': 'approve'},
+      );
+      expect(approved.statusCode, HttpStatus.ok);
+      expect(approved.body, isNot(contains('t027-never-log-this-password')));
+
+      final mismatch = await _send(
+        client,
+        fixture.server.port,
+        'PUT',
+        credentialsPath,
+        fixture.requesterToken,
+        body: {
+          'username': 'fixture.t027.changed-after-approval',
+          'password': 't027-never-log-this-password',
+          'approvalId': approvalId,
+        },
+      );
+      expect(mismatch.statusCode, HttpStatus.conflict);
+      await fixture.expectOriginalCredential();
+
+      final executed = await _send(
+        client,
+        fixture.server.port,
+        'PUT',
+        credentialsPath,
+        fixture.requesterToken,
+        body: {
+          'username': 'fixture.t027.new-user',
+          'password': 't027-never-log-this-password',
+          'approvalId': approvalId,
+        },
+      );
+      expect(executed.statusCode, HttpStatus.noContent);
+      expect(executed.body, isNot(contains('t027-never-log-this-password')));
+
+      final stored = await fixture.connection.execute(
+        Sql.named('''
+            SELECT username, password_hash, credential_version
+            FROM account_credentials
+            WHERE account_id = @targetId
+          '''),
+        parameters: {'targetId': fixture.targetId},
+      );
+      expect(stored.single[0], 'fixture.t027.new-user');
+      expect(stored.single[1], isNot('t027-never-log-this-password'));
+      expect(stored.single[2], 2);
+
+      final consumed = await fixture.connection.execute(
+        Sql.named('''
+            SELECT status, execution_audit_event_id
+            FROM sensitive_approval_requests
+            WHERE approval_id = @approvalId
+          '''),
+        parameters: {'approvalId': approvalId},
+      );
+      expect(consumed.single[0], 'consumed');
+      expect(consumed.single[1], isA<int>());
+
+      final executionAudit = await fixture.connection.execute(
+        Sql.named('''
+            SELECT operation_key, result_key, to_jsonb(audit_events)::text
+            FROM audit_events
+            WHERE event_id = @eventId
+          '''),
+        parameters: {'eventId': consumed.single[1]},
+      );
+      expect(executionAudit.single[0], 'admin.account.credentials.set');
+      expect(executionAudit.single[1], 'success');
+      expect(
+        executionAudit.single[2],
+        isNot(contains('t027-never-log-this-password')),
+      );
+      final approvalStorage = await fixture.connection.execute(
+        Sql.named('''
+            SELECT to_jsonb(r)::text, to_jsonb(request_event)::text,
+                   to_jsonb(review_event)::text, to_jsonb(execution_event)::text
+            FROM sensitive_approval_requests AS r
+            INNER JOIN audit_events AS request_event
+              ON request_event.event_id = r.request_audit_event_id
+            INNER JOIN audit_events AS review_event
+              ON review_event.event_id = r.review_audit_event_id
+            INNER JOIN audit_events AS execution_event
+              ON execution_event.event_id = r.execution_audit_event_id
+            WHERE r.approval_id = @approvalId
+          '''),
+        parameters: {'approvalId': approvalId},
+      );
+      expect(approvalStorage.single, hasLength(4));
+      for (final storedValue in approvalStorage.single) {
+        expect(storedValue, isNot(contains('t027-never-log-this-password')));
+        expect(storedValue, isNot(contains('password_hash')));
+        expect(storedValue, isNot(contains(stored.single[1] as String)));
+      }
+      final allAuditStorage = await fixture.connection.execute(
+        'SELECT to_jsonb(event)::text FROM audit_events AS event',
+      );
+      for (final storedRow in allAuditStorage) {
+        expect(
+          storedRow.single,
+          isNot(contains('t027-never-log-this-password')),
+        );
+        expect(storedRow.single, isNot(contains('password_hash')));
+        expect(storedRow.single, isNot(contains(stored.single[1] as String)));
+      }
+
+      final retry = await _send(
+        client,
+        fixture.server.port,
+        'PUT',
+        credentialsPath,
+        fixture.requesterToken,
+        body: {
+          'username': 'fixture.t027.new-user',
+          'password': 't027-second-password',
+          'approvalId': approvalId,
+        },
+      );
+      expect(retry.statusCode, HttpStatus.conflict);
+      expect(retry.body, isNot(contains('t027-never-log-this-password')));
+      final targetAfterRevocation = await _send(
+        client,
+        fixture.server.port,
+        'GET',
+        '/api/admin/permissions',
+        fixture.targetToken,
+      );
+      expect(targetAfterRevocation.statusCode, HttpStatus.unauthorized);
+    } finally {
+      client.close(force: true);
+      await fixture.close();
+    }
+  });
+
+  test('credential approval is invalidated when privilege, scope, or reviewer authority changes', () async {
+    final fixture = await _createCredentialApprovalFixture();
+    try {
+      final client = HttpClient();
+      final requestPath =
+          '/api/admin/accounts/${fixture.targetId}/credentials/approval';
+      final credentialsPath =
+          '/api/admin/accounts/${fixture.targetId}/credentials';
+
+      await _insertScope(
+        fixture.connection,
+        fixture.targetId,
+        _credentialApprovalResource,
+        'region:all',
+      );
+      final widerTargetRejectedBeforeRequest = await _send(
+        client,
+        fixture.server.port,
+        'POST',
+        requestPath,
+        fixture.requesterToken,
+        body: {'username': 'fixture.t027.unapproved-wider-target'},
+      );
+      expect(widerTargetRejectedBeforeRequest.statusCode, HttpStatus.forbidden);
+      final noWiderTargetApproval = await fixture.connection.execute(
+        Sql.named('''
+            SELECT COUNT(*)
+            FROM sensitive_approval_requests
+            WHERE target_record_key = @targetKey
+              AND operation_key = 'admin.account.credentials.set'
+          '''),
+        parameters: {'targetKey': fixture.targetId.toString()},
+      );
+      expect(noWiderTargetApproval.single[0], 0);
+      await fixture.connection.execute(
+        Sql.named('''
+            DELETE FROM account_resource_scopes
+            WHERE account_id = @targetId
+              AND resource_key = @resourceKey AND record_key = 'region:all'
+          '''),
+        parameters: {
+          'targetId': fixture.targetId,
+          'resourceKey': _credentialApprovalResource,
+        },
+      );
+
+      final requesterScopeRequest = await fixture.requestApproval(
+        client,
+        username: 'fixture.t027.requester-scope-before-review',
+      );
+      await fixture.connection.execute(
+        Sql.named('''
+            DELETE FROM account_resource_scopes
+            WHERE account_id = @requesterId
+              AND resource_key = @resourceKey AND record_key = @targetKey
+          '''),
+        parameters: {
+          'requesterId': fixture.requesterId,
+          'resourceKey': _credentialApprovalResource,
+          'targetKey': fixture.targetId.toString(),
+        },
+      );
+      final requesterScopeApproval = await fixture.review(
+        client,
+        requesterScopeRequest,
+        fixture.reviewerToken,
+        approve: true,
+      );
+      expect(requesterScopeApproval.statusCode, HttpStatus.forbidden);
+      await fixture.expectOriginalCredential();
+      await _insertScope(
+        fixture.connection,
+        fixture.requesterId,
+        _credentialApprovalResource,
+        fixture.targetId,
+      );
+      final requesterScopeReject = await fixture.review(
+        client,
+        requesterScopeRequest,
+        fixture.reviewerToken,
+        approve: false,
+      );
+      expect(requesterScopeReject.statusCode, HttpStatus.ok);
+
+      final staleRoleRequest = await fixture.requestApproval(
+        client,
+        username: 'fixture.t027.stale-role',
+      );
+      await fixture.connection.execute(
+        Sql.named('''
+            UPDATE accounts SET role_id = @roleId
+            WHERE account_id = @targetId
+          '''),
+        parameters: {
+          'roleId': fixture.requesterRoleId,
+          'targetId': fixture.targetId,
+        },
+      );
+      final staleRoleReview = await fixture.review(
+        client,
+        staleRoleRequest,
+        fixture.reviewerToken,
+        approve: true,
+      );
+      expect(staleRoleReview.statusCode, HttpStatus.forbidden);
+      final staleRoleVisible = await _send(
+        client,
+        fixture.server.port,
+        'GET',
+        _approvalPath,
+        fixture.reviewerToken,
+      );
+      expect(
+        (staleRoleVisible.jsonBody['requests'] as List).where(
+          (row) => row['approvalId'] == staleRoleRequest,
+        ),
+        isNotEmpty,
+      );
+      final staleRoleRejected = await fixture.review(
+        client,
+        staleRoleRequest,
+        fixture.reviewerToken,
+        approve: false,
+      );
+      expect(staleRoleRejected.statusCode, HttpStatus.ok);
+      await fixture.connection.execute(
+        Sql.named('''
+            UPDATE accounts SET role_id = @roleId
+            WHERE account_id = @targetId
+          '''),
+        parameters: {
+          'roleId': fixture.targetRoleId,
+          'targetId': fixture.targetId,
+        },
+      );
+
+      final staleVersionRequest = await fixture.requestApproval(
+        client,
+        username: 'fixture.t027.stale-version',
+      );
+      await fixture.connection.execute(
+        Sql.named('''
+            UPDATE account_credentials SET credential_version = 2
+            WHERE account_id = @targetId
+          '''),
+        parameters: {'targetId': fixture.targetId},
+      );
+      final staleVersionReview = await fixture.review(
+        client,
+        staleVersionRequest,
+        fixture.reviewerToken,
+        approve: true,
+      );
+      expect(staleVersionReview.statusCode, HttpStatus.forbidden);
+      final staleVersionRejected = await fixture.review(
+        client,
+        staleVersionRequest,
+        fixture.reviewerToken,
+        approve: false,
+      );
+      expect(staleVersionRejected.statusCode, HttpStatus.ok);
+      await fixture.connection.execute(
+        Sql.named('''
+            UPDATE account_credentials SET credential_version = 1
+            WHERE account_id = @targetId
+          '''),
+        parameters: {'targetId': fixture.targetId},
+      );
+
+      final requestForReviewer = await fixture.requestApproval(
+        client,
+        username: 'fixture.t027.stale-reviewer',
+      );
+      final staleReviewerId = requestForReviewer;
+      final reviewerApprove = await fixture.review(
+        client,
+        staleReviewerId,
+        fixture.reviewerToken,
+        approve: true,
+      );
+      expect(reviewerApprove.statusCode, HttpStatus.ok);
+      await fixture.connection.execute(
+        Sql.named('''
+            DELETE FROM role_permission_grants
+            WHERE role_id = @roleId AND permission_id = @permissionId
+          '''),
+        parameters: {
+          'roleId': fixture.reviewerRoleId,
+          'permissionId': fixture.approvalPermissionId,
+        },
+      );
+      final noLongerAuthorized = await _send(
+        client,
+        fixture.server.port,
+        'PUT',
+        credentialsPath,
+        fixture.requesterToken,
+        body: {
+          'username': 'fixture.t027.stale-reviewer',
+          'password': 't027-test-only-stale-reviewer',
+          'approvalId': staleReviewerId,
+        },
+      );
+      expect(noLongerAuthorized.statusCode, HttpStatus.forbidden);
+      await fixture.expectOriginalCredential();
+      await _grant(
+        fixture.connection,
+        fixture.reviewerRoleId,
+        fixture.approvalPermissionId,
+      );
+
+      final requestForScope = await fixture.requestApproval(
+        client,
+        username: 'fixture.t027.stale-scope',
+      );
+      final approvedForScope = await fixture.review(
+        client,
+        requestForScope,
+        fixture.reviewerToken,
+        approve: true,
+      );
+      expect(approvedForScope.statusCode, HttpStatus.ok);
+      await fixture.connection.execute(
+        Sql.named('''
+            DELETE FROM account_resource_scopes
+            WHERE account_id = @reviewerId
+              AND resource_key = @resourceKey AND record_key = @targetKey
+          '''),
+        parameters: {
+          'reviewerId': fixture.reviewerId,
+          'resourceKey': _credentialApprovalResource,
+          'targetKey': fixture.targetId.toString(),
+        },
+      );
+      final noLongerScoped = await _send(
+        client,
+        fixture.server.port,
+        'PUT',
+        credentialsPath,
+        fixture.requesterToken,
+        body: {
+          'username': 'fixture.t027.stale-scope',
+          'password': 't027-test-only-stale-scope',
+          'approvalId': requestForScope,
+        },
+      );
+      expect(noLongerScoped.statusCode, HttpStatus.forbidden);
+      await fixture.expectOriginalCredential();
+      await _insertScope(
+        fixture.connection,
+        fixture.reviewerId,
+        _credentialApprovalResource,
+        fixture.targetId,
+      );
+
+      final requestForRequesterScope = await fixture.requestApproval(
+        client,
+        username: 'fixture.t027.stale-requester-scope',
+      );
+      final approvedForRequesterScope = await fixture.review(
+        client,
+        requestForRequesterScope,
+        fixture.reviewerToken,
+        approve: true,
+      );
+      expect(approvedForRequesterScope.statusCode, HttpStatus.ok);
+      await fixture.connection.execute(
+        Sql.named('''
+            DELETE FROM account_resource_scopes
+            WHERE account_id = @requesterId
+              AND resource_key = @resourceKey AND record_key = @targetKey
+          '''),
+        parameters: {
+          'requesterId': fixture.requesterId,
+          'resourceKey': _credentialApprovalResource,
+          'targetKey': fixture.targetId.toString(),
+        },
+      );
+      final requesterNoLongerScoped = await _send(
+        client,
+        fixture.server.port,
+        'PUT',
+        credentialsPath,
+        fixture.requesterToken,
+        body: {
+          'username': 'fixture.t027.stale-requester-scope',
+          'password': 't027-test-only-requester-scope',
+          'approvalId': requestForRequesterScope,
+        },
+      );
+      expect(requesterNoLongerScoped.statusCode, HttpStatus.forbidden);
+      await fixture.expectOriginalCredential();
+      await _insertScope(
+        fixture.connection,
+        fixture.requesterId,
+        _credentialApprovalResource,
+        fixture.targetId,
+      );
+
+      final highPrivilegeRequest = await fixture.requestApproval(
+        client,
+        username: 'fixture.t027.target-now-higher',
+      );
+      final highPrivilegeApproved = await fixture.review(
+        client,
+        highPrivilegeRequest,
+        fixture.reviewerToken,
+        approve: true,
+      );
+      expect(highPrivilegeApproved.statusCode, HttpStatus.ok);
+      final elevatedPermissionId = await _insertPermission(
+        fixture.connection,
+        't027.target.extra',
+        'view',
+      );
+      await _grant(
+        fixture.connection,
+        fixture.targetRoleId,
+        elevatedPermissionId,
+      );
+      final higherPrivilegeDenied = await _send(
+        client,
+        fixture.server.port,
+        'PUT',
+        credentialsPath,
+        fixture.requesterToken,
+        body: {
+          'username': 'fixture.t027.target-now-higher',
+          'password': 't027-test-only-privileged-target',
+          'approvalId': highPrivilegeRequest,
+        },
+      );
+      expect(higherPrivilegeDenied.statusCode, HttpStatus.forbidden);
+      await fixture.expectOriginalCredential();
+      await fixture.connection.execute(
+        Sql.named('''
+            DELETE FROM role_permission_grants
+            WHERE role_id = @roleId AND permission_id = @permissionId
+          '''),
+        parameters: {
+          'roleId': fixture.targetRoleId,
+          'permissionId': elevatedPermissionId,
+        },
+      );
+
+      final widerTargetRequest = await fixture.requestApproval(
+        client,
+        username: 'fixture.t027.target-wider-scope',
+      );
+      final widerTargetApproved = await fixture.review(
+        client,
+        widerTargetRequest,
+        fixture.reviewerToken,
+        approve: true,
+      );
+      expect(widerTargetApproved.statusCode, HttpStatus.ok);
+      await _insertScope(
+        fixture.connection,
+        fixture.targetId,
+        _credentialApprovalResource,
+        'region:all',
+      );
+      final widerTargetDenied = await _send(
+        client,
+        fixture.server.port,
+        'PUT',
+        credentialsPath,
+        fixture.requesterToken,
+        body: {
+          'username': 'fixture.t027.target-wider-scope',
+          'password': 't027-test-only-wider-scope',
+          'approvalId': widerTargetRequest,
+        },
+      );
+      expect(widerTargetDenied.statusCode, HttpStatus.forbidden);
+      await fixture.expectOriginalCredential();
+      await fixture.connection.execute(
+        Sql.named('''
+            DELETE FROM account_resource_scopes
+            WHERE account_id = @targetId
+              AND resource_key = @resourceKey AND record_key = 'region:all'
+          '''),
+        parameters: {
+          'targetId': fixture.targetId,
+          'resourceKey': _credentialApprovalResource,
+        },
+      );
+
+      final rejectedRequest = await fixture.requestApproval(
+        client,
+        username: 'fixture.t027.rejected',
+      );
+      final rejected = await fixture.review(
+        client,
+        rejectedRequest,
+        fixture.reviewerToken,
+        approve: false,
+      );
+      expect(rejected.statusCode, HttpStatus.ok);
+      final rejectedExecution = await _send(
+        client,
+        fixture.server.port,
+        'PUT',
+        credentialsPath,
+        fixture.requesterToken,
+        body: {
+          'username': 'fixture.t027.rejected',
+          'password': 't027-test-only-rejected',
+          'approvalId': rejectedRequest,
+        },
+      );
+      expect(rejectedExecution.statusCode, HttpStatus.conflict);
+      await fixture.expectOriginalCredential();
+      expect(requestPath, startsWith('/api/admin/accounts/'));
+
+      for (final inactiveAccountId in [
+        fixture.requesterId,
+        fixture.targetId,
+        fixture.reviewerId,
+      ]) {
+        final inactiveRequest = await fixture.requestApproval(
+          client,
+          username: 'fixture.t027.inactive-$inactiveAccountId',
+        );
+        final inactiveApproval = await fixture.review(
+          client,
+          inactiveRequest,
+          fixture.reviewerToken,
+          approve: true,
+        );
+        expect(inactiveApproval.statusCode, HttpStatus.ok);
+        await fixture.connection.execute(
+          Sql.named('''
+              UPDATE accounts SET status = 't027-test-staff-inactive'
+              WHERE account_id = @accountId
+            '''),
+          parameters: {'accountId': inactiveAccountId},
+        );
+        final blockedInactive = await _send(
+          client,
+          fixture.server.port,
+          'PUT',
+          credentialsPath,
+          fixture.requesterToken,
+          body: {
+            'username': 'fixture.t027.inactive-$inactiveAccountId',
+            'password': 't027-test-only-inactive',
+            'approvalId': inactiveRequest,
+          },
+        );
+        expect(blockedInactive.statusCode, isNot(HttpStatus.noContent));
+        await fixture.connection.execute(
+          Sql.named('''
+              UPDATE accounts SET status = 't027-test-staff-active'
+              WHERE account_id = @accountId
+            '''),
+          parameters: {'accountId': inactiveAccountId},
+        );
+        final currentCredential = await fixture.connection.execute(
+          Sql.named('''
+              SELECT username, password_hash
+              FROM account_credentials
+              WHERE account_id = @targetId
+            '''),
+          parameters: {'targetId': fixture.targetId},
+        );
+        expect(currentCredential.single[0], fixture.originalUsername);
+        expect(currentCredential.single[1], fixture.originalPasswordHash);
+      }
+    } finally {
+      client.close(force: true);
+      await fixture.close();
+    }
+  });
+
+  test(
+    'concurrent credential requests consume one approved intent once',
+    () async {
+      final fixture = await _createCredentialApprovalFixture();
+      try {
+        final client = HttpClient();
+        final approvalId = await fixture.requestApproval(
+          client,
+          username: 'fixture.t027.concurrent',
+        );
+        final review = await fixture.review(
+          client,
+          approvalId,
+          fixture.reviewerToken,
+          approve: true,
+        );
+        expect(review.statusCode, HttpStatus.ok);
+
+        final targetPath =
+            '/api/admin/accounts/${fixture.targetId}/credentials';
+        final first = _send(
+          client,
+          fixture.server.port,
+          'PUT',
+          targetPath,
+          fixture.requesterToken,
+          body: {
+            'username': 'fixture.t027.concurrent',
+            'password': 't027-first-concurrent-password',
+            'approvalId': approvalId,
+          },
+        );
+        final second = _send(
+          client,
+          fixture.secondServer.port,
+          'PUT',
+          targetPath,
+          fixture.requesterToken,
+          body: {
+            'username': 'fixture.t027.concurrent',
+            'password': 't027-second-concurrent-password',
+            'approvalId': approvalId,
+          },
+        );
+        final results = await Future.wait([first, second]);
+        expect(results.map((result) => result.statusCode).toSet(), {
+          HttpStatus.noContent,
+          HttpStatus.conflict,
+        });
+        final consumed = await fixture.connection.execute(
+          Sql.named('''
+          SELECT status, COUNT(*) OVER ()
+          FROM sensitive_approval_requests
+          WHERE approval_id = @approvalId
+        '''),
+          parameters: {'approvalId': approvalId},
+        );
+        expect(consumed.single[0], 'consumed');
+        final credential = await fixture.connection.execute(
+          Sql.named('''
+          SELECT username, credential_version
+          FROM account_credentials
+          WHERE account_id = @targetId
+        '''),
+          parameters: {'targetId': fixture.targetId},
+        );
+        expect(credential.single[0], 'fixture.t027.concurrent');
+        expect(credential.single[1], 2);
+      } finally {
+        client.close(force: true);
+        await fixture.close();
+      }
+    },
+  );
+}
+
+Future<_CredentialApprovalFixture> _createCredentialApprovalFixture() async {
+  final settings = _connectionSettings(Platform.environment);
+  final connection = await _connectOrFail(settings);
+  Connection? secondConnection;
+  HttpServer? server;
+  HttpServer? secondServer;
+  final schema =
+      't027_credential_${pid}_${DateTime.now().microsecondsSinceEpoch}';
+  var schemaCreated = false;
+
+  try {
+    await connection.execute('CREATE SCHEMA "$schema"');
+    schemaCreated = true;
+    await connection.execute('SET search_path TO "$schema"');
+    secondConnection = await _connectOrFail(settings);
+    await secondConnection.execute('SET search_path TO "$schema"');
+    await applyMigrations(
+      connection: connection,
+      migrationsDirectory: Directory('lib/database/migrations'),
+    );
+
+    final requesterRoleId = await _insertRole(
+      connection,
+      't027.requester.$pid',
+      'T027 Requester',
+      staff: true,
+    );
+    final targetRoleId = await _insertRole(
+      connection,
+      't027.target.$pid',
+      'T027 Target',
+      staff: true,
+    );
+    final reviewerRoleId = await _insertRole(
+      connection,
+      't027.reviewer.$pid',
+      'T027 Reviewer',
+      staff: true,
+    );
+    final requester = await AccountRepository(connection).createAccount(
+      roleKey: 't027.requester.$pid',
+      status: 't027-test-staff-active',
+    );
+    final target = await AccountRepository(connection).createAccount(
+      roleKey: 't027.target.$pid',
+      status: 't027-test-staff-active',
+    );
+    final reviewer = await AccountRepository(connection).createAccount(
+      roleKey: 't027.reviewer.$pid',
+      status: 't027-test-staff-active',
+    );
+
+    final accountEditPermissionId = await _insertPermission(
+      connection,
+      _credentialApprovalAccountScreen,
+      'edit',
+    );
+    final approvalPermissionId = await _insertPermission(
+      connection,
+      DatabaseApprovalPolicy.approvalScreenKey,
+      DatabaseApprovalPolicy.approvalActionKey,
+    );
+    await _grant(connection, requesterRoleId, accountEditPermissionId);
+    await _grant(connection, targetRoleId, accountEditPermissionId);
+    await _grant(connection, reviewerRoleId, approvalPermissionId);
+    await _insertScope(
+      connection,
+      requester.accountId,
+      _credentialApprovalResource,
+      target.accountId,
+    );
+    await _insertScope(
+      connection,
+      reviewer.accountId,
+      _credentialApprovalResource,
+      target.accountId,
+    );
+
+    final hasher = Argon2idPasswordHasher();
+    const originalUsername = 'fixture.t027.original';
+    const originalPassword = 't027-test-only-original-password';
+    final originalPasswordHash = await hasher.hash(originalPassword);
+    final credentials = EmployeeCredentialsRepository(connection);
+    expect(
+      await credentials.createForAccount(
+        accountId: target.accountId,
+        username: originalUsername,
+        passwordHash: originalPasswordHash,
+      ),
+      isTrue,
+    );
+
+    final customerPolicy = AccountEligibilityPolicy.fromEnvironment(const {
+      'CUSTOMER_ELIGIBLE_STATUS_KEYS': 't027-test-customer-active',
+    });
+    final staffPolicy = EmployeeAuthenticationPolicy.fromEnvironment(const {
+      'EMPLOYEE_ELIGIBLE_STATUS_KEYS': 't027-test-staff-active',
+      'STAFF_LOGIN_MAX_ATTEMPTS': '4',
+      'STAFF_LOGIN_WINDOW_SECONDS': '900',
+      'STAFF_LOGIN_RATE_LIMIT_KEY': _staffRateKey,
+    });
+    final requesterSession = await _createEmployeeSession(
+      connection,
+      requester.accountId,
+      customerPolicy,
+      staffPolicy,
+    );
+    final reviewerSession = await _createEmployeeSession(
+      connection,
+      reviewer.accountId,
+      customerPolicy,
+      staffPolicy,
+    );
+    final targetSession = await _createEmployeeSession(
+      connection,
+      target.accountId,
+      customerPolicy,
+      staffPolicy,
+    );
+
+    ApprovalPolicy policyFor(Connection db) => DatabaseApprovalPolicy(
+      connection: db,
+      eligibleStatusKeys: const {'t027-test-staff-active'},
+      accountResourceKey: _credentialApprovalResource,
+      accountScreenKey: _credentialApprovalAccountScreen,
+    );
+    server = await _startServer(
+      connection: connection,
+      customerPolicy: customerPolicy,
+      staffPolicy: staffPolicy,
+      approvalPolicy: policyFor(connection),
+    );
+    secondServer = await _startServer(
+      connection: secondConnection,
+      customerPolicy: customerPolicy,
+      staffPolicy: staffPolicy,
+      approvalPolicy: policyFor(secondConnection),
+    );
+
+    return _CredentialApprovalFixture(
+      connection: connection,
+      secondConnection: secondConnection,
+      schema: schema,
+      server: server,
+      secondServer: secondServer,
+      requesterId: requester.accountId,
+      targetId: target.accountId,
+      reviewerId: reviewer.accountId,
+      requesterRoleId: requesterRoleId,
+      targetRoleId: targetRoleId,
+      reviewerRoleId: reviewerRoleId,
+      approvalPermissionId: approvalPermissionId,
+      requesterToken: requesterSession.token,
+      reviewerToken: reviewerSession.token,
+      targetToken: targetSession.token,
+      originalUsername: originalUsername,
+      originalPasswordHash: originalPasswordHash,
+    );
+  } catch (_) {
+    await server?.close(force: true);
+    await secondServer?.close(force: true);
+    if (schemaCreated)
+      await connection.execute('DROP SCHEMA "$schema" CASCADE');
+    await closePostgresConnection(connection);
+    if (secondConnection != null)
+      await closePostgresConnection(secondConnection);
+    rethrow;
+  }
+}
+
+final class _CredentialApprovalFixture {
+  const _CredentialApprovalFixture({
+    required this.connection,
+    required this.secondConnection,
+    required this.schema,
+    required this.server,
+    required this.secondServer,
+    required this.requesterId,
+    required this.targetId,
+    required this.reviewerId,
+    required this.requesterRoleId,
+    required this.targetRoleId,
+    required this.reviewerRoleId,
+    required this.approvalPermissionId,
+    required this.requesterToken,
+    required this.reviewerToken,
+    required this.targetToken,
+    required this.originalUsername,
+    required this.originalPasswordHash,
+  });
+
+  final Connection connection;
+  final Connection secondConnection;
+  final String schema;
+  final HttpServer server;
+  final HttpServer secondServer;
+  final int requesterId;
+  final int targetId;
+  final int reviewerId;
+  final int requesterRoleId;
+  final int targetRoleId;
+  final int reviewerRoleId;
+  final int approvalPermissionId;
+  final String requesterToken;
+  final String reviewerToken;
+  final String targetToken;
+  final String originalUsername;
+  final String originalPasswordHash;
+
+  Future<int> requestApproval(
+    HttpClient client, {
+    required String username,
+  }) async {
+    final result = await _send(
+      client,
+      server.port,
+      'POST',
+      '/api/admin/accounts/$targetId/credentials/approval',
+      requesterToken,
+      body: {'username': username},
+    );
+    expect(result.statusCode, HttpStatus.created);
+    return result.jsonBody['approvalId'] as int;
+  }
+
+  Future<_HttpResult> review(
+    HttpClient client,
+    int approvalId,
+    String token, {
+    required bool approve,
+  }) => _send(
+    client,
+    server.port,
+    'POST',
+    '$_approvalPath/$approvalId/review',
+    token,
+    body: {'decision': approve ? 'approve' : 'reject'},
+  );
+
+  Future<void> expectOriginalCredential() async {
+    final rows = await connection.execute(
+      Sql.named('''
+        SELECT username, password_hash, credential_version
+        FROM account_credentials
+        WHERE account_id = @targetId
+      '''),
+      parameters: {'targetId': targetId},
+    );
+    expect(rows, hasLength(1));
+    expect(rows.single[0], originalUsername);
+    expect(rows.single[1], originalPasswordHash);
+    expect(rows.single[2], 1);
+  }
+
+  Future<void> close() async {
+    await server.close(force: true);
+    await secondServer.close(force: true);
+    try {
+      await connection.execute('DROP SCHEMA "$schema" CASCADE');
+    } finally {
+      await closePostgresConnection(connection);
+      await closePostgresConnection(secondConnection);
+    }
+  }
 }
 
 Future<HttpServer> _startServer({
@@ -568,12 +1618,17 @@ Future<HttpServer> _startServer({
   required ApprovalPolicy? approvalPolicy,
 }) async {
   final auditEvents = AuditEventStore(connection);
+  final approvals = approvalPolicy == null
+      ? null
+      : SensitiveApprovalService(
+          connection: connection,
+          policy: approvalPolicy,
+          auditEvents: auditEvents,
+        );
   final sessionService = SessionService(
     connection: connection,
     auditEvents: auditEvents,
-    policy: SessionPolicy.fromEnvironment(const {
-      'SESSION_TTL_SECONDS': '600',
-    }),
+    policy: SessionPolicy.fromEnvironment(const {'SESSION_TTL_SECONDS': '600'}),
     customerEligibilityPolicy: customerPolicy,
     employeeEligibilityPolicy: staffPolicy,
   );
@@ -608,9 +1663,7 @@ Future<HttpServer> _startServer({
   final adminService = AdminAccountManagementService(
     connection: connection,
     auditEventStore: auditEvents,
-    authorization: AuthorizationService(
-      AuthorizationRepository(connection),
-    ),
+    authorization: AuthorizationService(AuthorizationRepository(connection)),
     employeeCredentialsRepository: EmployeeCredentialsRepository(connection),
     employeeAuthenticationPolicy: staffPolicy,
     passwordHasher: passwordHasher,
@@ -618,14 +1671,8 @@ Future<HttpServer> _startServer({
     roleResourceKey: 't027.unused.role-resource',
     accountScreenKey: 't027.unused.accounts',
     accountResourceKey: 't027.unused.account-resource',
+    sensitiveApprovalService: approvals,
   );
-  final approvals = approvalPolicy == null
-      ? null
-      : SensitiveApprovalService(
-          connection: connection,
-          policy: approvalPolicy,
-          auditEvents: auditEvents,
-        );
   return startApiServer(
     customerOtpService: otpService,
     sessionService: sessionService,
@@ -646,9 +1693,7 @@ Future<SessionTokenReceipt> _createEmployeeSession(
   final sessions = SessionService(
     connection: connection,
     auditEvents: AuditEventStore(connection),
-    policy: SessionPolicy.fromEnvironment(const {
-      'SESSION_TTL_SECONDS': '600',
-    }),
+    policy: SessionPolicy.fromEnvironment(const {'SESSION_TTL_SECONDS': '600'}),
     customerEligibilityPolicy: customerPolicy,
     employeeEligibilityPolicy: staffPolicy,
   );
@@ -670,6 +1715,7 @@ Future<_HttpResult> _requestApproval(
     'operationKey': _operationKey,
     'targetResourceKey': _resourceKey,
     'targetRecordKey': recordKey,
+    'operationParameters': const <String, Object?>{},
   },
 );
 
@@ -694,7 +1740,9 @@ Future<_HttpResult> _send(
   }
   final response = await request.close();
   final responseText = await utf8.decoder.bind(response).join();
-  final Object? decoded = responseText.isEmpty ? null : jsonDecode(responseText);
+  final Object? decoded = responseText.isEmpty
+      ? null
+      : jsonDecode(responseText);
   return _HttpResult(
     response.statusCode,
     responseText,
@@ -709,7 +1757,9 @@ _ConnectionSettings _connectionSettings(Map<String, String> environment) {
     return value == null || value.trim().isEmpty;
   });
   if (missing.isNotEmpty) {
-    throw FormatException('Missing PostgreSQL settings: ${missing.join(', ')}.');
+    throw FormatException(
+      'Missing PostgreSQL settings: ${missing.join(', ')}.',
+    );
   }
   final rawPort = environment['PGPORT'];
   final port = rawPort == null ? 5432 : int.tryParse(rawPort);
@@ -783,6 +1833,8 @@ final class _SyntheticApprovalPolicy implements ApprovalPolicy {
     required String operationKey,
     required String targetResourceKey,
     required String targetRecordKey,
+    Map<String, Object?> operationParameters = const {},
+    TxSession? transaction,
   }) async =>
       requesterAccountIds.contains(requesterAccountId) &&
       operationKeys.contains(operationKey) &&
@@ -797,6 +1849,7 @@ final class _SyntheticApprovalPolicy implements ApprovalPolicy {
   Future<bool> canViewRequest({
     required int reviewerAccountId,
     required ApprovalRequest request,
+    TxSession? transaction,
   }) async =>
       reviewerAccountIds.contains(reviewerAccountId) &&
       operationKeys.contains(request.operationKey) &&
@@ -806,6 +1859,8 @@ final class _SyntheticApprovalPolicy implements ApprovalPolicy {
   Future<bool> canReview({
     required int reviewerAccountId,
     required ApprovalRequest request,
+    required bool approve,
+    TxSession? transaction,
   }) async =>
       reviewerAccountIds.contains(reviewerAccountId) &&
       operationKeys.contains(request.operationKey) &&

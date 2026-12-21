@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
 import 'package:postgres/postgres.dart';
 
@@ -9,6 +11,7 @@ final class ApprovalRequest {
     required this.operationKey,
     required this.targetResourceKey,
     required this.targetRecordKey,
+    required this.operationParameters,
     required this.requesterAccountId,
     required this.requestedAt,
     required this.status,
@@ -20,6 +23,7 @@ final class ApprovalRequest {
   final String operationKey;
   final String targetResourceKey;
   final String targetRecordKey;
+  final Map<String, Object?> operationParameters;
   final int requesterAccountId;
   final DateTime requestedAt;
   final String status;
@@ -35,6 +39,8 @@ abstract interface class ApprovalPolicy {
     required String operationKey,
     required String targetResourceKey,
     required String targetRecordKey,
+    Map<String, Object?> operationParameters = const {},
+    TxSession? transaction,
   });
 
   Future<bool> canListPending({required int reviewerAccountId});
@@ -42,11 +48,14 @@ abstract interface class ApprovalPolicy {
   Future<bool> canViewRequest({
     required int reviewerAccountId,
     required ApprovalRequest request,
+    TxSession? transaction,
   });
 
   Future<bool> canReview({
     required int reviewerAccountId,
     required ApprovalRequest request,
+    required bool approve,
+    TxSession? transaction,
   });
 }
 
@@ -62,9 +71,9 @@ final class ApprovalValidationException implements Exception {
   const ApprovalValidationException();
 }
 
-/// Stores and reviews approval requests. This service deliberately has no
-/// operation executor: an approved record cannot mutate account or business
-/// data until a separately approved policy and executor are added.
+/// Stores and reviews approval requests and offers one transaction boundary
+/// for executing an approved intent. Operation-specific authorization and
+/// mutations remain in the callback, which receives the same transaction.
 final class SensitiveApprovalService {
   SensitiveApprovalService({
     required Connection connection,
@@ -83,6 +92,7 @@ final class SensitiveApprovalService {
     required String operationKey,
     required String targetResourceKey,
     required String targetRecordKey,
+    Map<String, Object?> operationParameters = const {},
   }) async {
     if (requesterAccountId <= 0 ||
         operationKey.trim().isEmpty ||
@@ -90,16 +100,19 @@ final class SensitiveApprovalService {
         targetRecordKey.trim().isEmpty) {
       throw const ApprovalValidationException();
     }
+    _validateOperationParameters(operationParameters);
 
     final permitted = await _policy.canRequest(
       requesterAccountId: requesterAccountId,
       operationKey: operationKey,
       targetResourceKey: targetResourceKey,
       targetRecordKey: targetRecordKey,
+      operationParameters: operationParameters,
     );
     if (!permitted) {
       await _auditEvents.append(
         actorAccountId: requesterAccountId,
+        subjectAccountId: int.tryParse(targetRecordKey),
         operationKey: 'admin.approval.request',
         resultKey: 'denied',
       );
@@ -108,9 +121,20 @@ final class SensitiveApprovalService {
 
     try {
       return await _connection.runTx<int>((transaction) async {
+        if (!await _policy.canRequest(
+          requesterAccountId: requesterAccountId,
+          operationKey: operationKey,
+          targetResourceKey: targetResourceKey,
+          targetRecordKey: targetRecordKey,
+          operationParameters: operationParameters,
+          transaction: transaction,
+        )) {
+          throw const ApprovalAuthorizationException();
+        }
         final audit = await _auditEvents.appendInTransaction(
           transaction,
           actorAccountId: requesterAccountId,
+          subjectAccountId: int.tryParse(targetRecordKey),
           operationKey: 'admin.approval.request',
           resultKey: 'success',
         );
@@ -118,16 +142,19 @@ final class SensitiveApprovalService {
           Sql.named('''
             INSERT INTO sensitive_approval_requests
               (operation_key, target_resource_key, target_record_key,
-               requester_account_id, status, request_audit_event_id)
+               operation_parameters, requester_account_id, status,
+               request_audit_event_id)
             VALUES
               (@operationKey, @targetResourceKey, @targetRecordKey,
-               @requesterAccountId, 'pending', @auditEventId)
+               @operationParameters:jsonb, @requesterAccountId, 'pending',
+               @auditEventId)
             RETURNING approval_id
           '''),
           parameters: {
             'operationKey': operationKey,
             'targetResourceKey': targetResourceKey,
             'targetRecordKey': targetRecordKey,
+            'operationParameters': jsonEncode(operationParameters),
             'requesterAccountId': requesterAccountId,
             'auditEventId': audit.eventId,
           },
@@ -137,6 +164,7 @@ final class SensitiveApprovalService {
     } catch (_) {
       await _auditEvents.append(
         actorAccountId: requesterAccountId,
+        subjectAccountId: int.tryParse(targetRecordKey),
         operationKey: 'admin.approval.request',
         resultKey: 'failure',
       );
@@ -158,16 +186,15 @@ final class SensitiveApprovalService {
     }
 
     try {
-      final rows = await _connection.execute(
-        '''
+      final rows = await _connection.execute('''
           SELECT approval_id, operation_key, target_resource_key,
-                 target_record_key, requester_account_id, requested_at,
-                 status, reviewer_account_id, reviewed_at
+                 target_record_key, operation_parameters,
+                 requester_account_id, requested_at, status,
+                 reviewer_account_id, reviewed_at
           FROM sensitive_approval_requests
           WHERE status = 'pending'
           ORDER BY requested_at, approval_id
-        ''',
-      );
+        ''');
       final visible = <ApprovalRequest>[];
       for (final row in rows) {
         final request = _requestFromRow(row);
@@ -208,8 +235,9 @@ final class SensitiveApprovalService {
         final rows = await transaction.execute(
           Sql.named('''
             SELECT approval_id, operation_key, target_resource_key,
-                   target_record_key, requester_account_id, requested_at,
-                   status, reviewer_account_id, reviewed_at
+                 target_record_key, operation_parameters,
+                 requester_account_id, requested_at, status,
+                 reviewer_account_id, reviewed_at
             FROM sensitive_approval_requests
             WHERE approval_id = @approvalId
             FOR UPDATE
@@ -221,9 +249,16 @@ final class SensitiveApprovalService {
         if (request.status != 'pending') {
           throw const ApprovalConflictException();
         }
+        if (reviewerAccountId == request.requesterAccountId ||
+            (request.operationKey == 'admin.account.credentials.set' &&
+                reviewerAccountId.toString() == request.targetRecordKey)) {
+          throw const ApprovalAuthorizationException();
+        }
         if (!await _policy.canReview(
           reviewerAccountId: reviewerAccountId,
           request: request,
+          approve: approve,
+          transaction: transaction,
         )) {
           throw const ApprovalAuthorizationException();
         }
@@ -231,7 +266,7 @@ final class SensitiveApprovalService {
         final audit = await _auditEvents.appendInTransaction(
           transaction,
           actorAccountId: reviewerAccountId,
-          subjectAccountId: request.requesterAccountId,
+          subjectAccountId: int.tryParse(request.targetRecordKey),
           operationKey: 'admin.approval.review',
           resultKey: approve ? 'approved' : 'rejected',
         );
@@ -279,15 +314,164 @@ final class SensitiveApprovalService {
     }
   }
 
+  /// Executes an already approved intent exactly once. The operation callback
+  /// must recheck current actor/target eligibility and authorization, then
+  /// perform all mutations and their operation audit through [transaction].
+  /// Approval consumption and a credential-operation audit are committed in
+  /// the same transaction as the callback.
+  Future<T> executeApproved<T>({
+    required int executorAccountId,
+    required int approvalId,
+    required String operationKey,
+    required String targetResourceKey,
+    required String targetRecordKey,
+    required Map<String, Object?> expectedOperationParameters,
+    required Future<T> Function(TxSession transaction, ApprovalRequest request)
+    execute,
+  }) async {
+    if (executorAccountId <= 0 ||
+        approvalId <= 0 ||
+        operationKey.trim().isEmpty ||
+        targetResourceKey.trim().isEmpty ||
+        targetRecordKey.trim().isEmpty) {
+      throw const ApprovalValidationException();
+    }
+    _validateOperationParameters(expectedOperationParameters);
+
+    try {
+      return await _connection.runTx<T>((transaction) async {
+        final rows = await transaction.execute(
+          Sql.named('''
+            SELECT approval_id, operation_key, target_resource_key,
+                   target_record_key, operation_parameters,
+                   requester_account_id, requested_at, status,
+                   reviewer_account_id, reviewed_at
+            FROM sensitive_approval_requests
+            WHERE approval_id = @approvalId
+            FOR UPDATE
+          '''),
+          parameters: {'approvalId': approvalId},
+        );
+        if (rows.isEmpty) throw const ApprovalConflictException();
+        final request = _requestFromRow(rows.single);
+        if (request.status != 'approved' ||
+            request.operationKey != operationKey ||
+            request.targetResourceKey != targetResourceKey ||
+            request.targetRecordKey != targetRecordKey ||
+            !_sameParameters(
+              request.operationParameters,
+              expectedOperationParameters,
+            )) {
+          throw const ApprovalConflictException();
+        }
+
+        final reviewerAccountId = request.reviewerAccountId;
+        if (reviewerAccountId == null ||
+            reviewerAccountId == request.requesterAccountId ||
+            (request.operationKey == 'admin.account.credentials.set' &&
+                reviewerAccountId.toString() == request.targetRecordKey) ||
+            !await _policy.canReview(
+              reviewerAccountId: reviewerAccountId,
+              request: request,
+              approve: true,
+              transaction: transaction,
+            )) {
+          throw const ApprovalAuthorizationException();
+        }
+
+        final result = await execute(transaction, request);
+        final audit = await _auditEvents.appendInTransaction(
+          transaction,
+          actorAccountId: executorAccountId,
+          subjectAccountId: int.tryParse(request.targetRecordKey),
+          operationKey: operationKey,
+          resultKey: 'success',
+        );
+        final consumed = await transaction.execute(
+          Sql.named('''
+            UPDATE sensitive_approval_requests
+            SET status = 'consumed',
+                execution_audit_event_id = @auditEventId,
+                executed_at = CURRENT_TIMESTAMP
+            WHERE approval_id = @approvalId
+              AND status = 'approved'
+            RETURNING approval_id
+          '''),
+          parameters: {'approvalId': approvalId, 'auditEventId': audit.eventId},
+        );
+        if (consumed.isEmpty) throw const ApprovalConflictException();
+        return result;
+      });
+    } on ApprovalAuthorizationException {
+      await _auditEvents.append(
+        actorAccountId: executorAccountId,
+        operationKey: operationKey,
+        resultKey: 'denied',
+      );
+      rethrow;
+    } on ApprovalConflictException {
+      await _auditEvents.append(
+        actorAccountId: executorAccountId,
+        operationKey: operationKey,
+        resultKey: 'failure',
+      );
+      rethrow;
+    }
+  }
+
   ApprovalRequest _requestFromRow(List<Object?> row) => ApprovalRequest(
     approvalId: row[0] as int,
     operationKey: row[1] as String,
     targetResourceKey: row[2] as String,
     targetRecordKey: row[3] as String,
-    requesterAccountId: row[4] as int,
-    requestedAt: (row[5] as DateTime).toUtc(),
-    status: row[6] as String,
-    reviewerAccountId: row[7] as int?,
-    reviewedAt: (row[8] as DateTime?)?.toUtc(),
+    operationParameters: _parametersFromJson(row[4]),
+    requesterAccountId: row[5] as int,
+    requestedAt: (row[6] as DateTime).toUtc(),
+    status: row[7] as String,
+    reviewerAccountId: row[8] as int?,
+    reviewedAt: (row[9] as DateTime?)?.toUtc(),
   );
+
+  static Map<String, Object?> _parametersFromJson(Object? value) {
+    if (value is Map<String, dynamic>) return Map<String, Object?>.from(value);
+    if (value is String) {
+      final decoded = jsonDecode(value);
+      if (decoded is Map<String, dynamic>) {
+        return Map<String, Object?>.from(decoded);
+      }
+    }
+    throw const ApprovalValidationException();
+  }
+
+  static void _validateOperationParameters(Map<String, Object?> parameters) {
+    final forbiddenKey = RegExp(
+      r'(password|secret|token|hash)',
+      caseSensitive: false,
+    );
+    for (final entry in parameters.entries) {
+      if (entry.key.trim().isEmpty || forbiddenKey.hasMatch(entry.key)) {
+        throw const ApprovalValidationException();
+      }
+      final value = entry.value;
+      if (value != null &&
+          value is! String &&
+          value is! num &&
+          value is! bool) {
+        throw const ApprovalValidationException();
+      }
+    }
+  }
+
+  static bool _sameParameters(
+    Map<String, Object?> actual,
+    Map<String, Object?> expected,
+  ) {
+    if (actual.length != expected.length) return false;
+    for (final entry in expected.entries) {
+      if (!actual.containsKey(entry.key) || actual[entry.key] != entry.value) {
+        return false;
+      }
+    }
+    return true;
+  }
 }

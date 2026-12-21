@@ -31,7 +31,10 @@ Future<HttpServer> startApiServer({
   final adminAccountRoutes = AdminAccountRoutes(adminAccountManagementService);
   final approvalRoutes = sensitiveApprovalService == null
       ? null
-      : SensitiveApprovalRoutes(sensitiveApprovalService);
+      : SensitiveApprovalRoutes(
+          sensitiveApprovalService,
+          adminAccountManagementService,
+        );
   final server = await HttpServer.bind(
     address ?? InternetAddress.anyIPv4,
     port,
@@ -154,7 +157,8 @@ Future<void> _handleRequest(
       return;
     }
 
-    if (isAdminIdentityRoute || (request.method == 'GET' && path == '/api/me')) {
+    if (isAdminIdentityRoute ||
+        (request.method == 'GET' && path == '/api/me')) {
       await _respond(request.response, HttpStatus.ok, {
         'accountId': claims.accountId,
         'sessionId': claims.sessionId,
@@ -183,8 +187,7 @@ Future<void> _handleRequest(
       return;
     }
 
-    if (request.method == 'POST' &&
-        path == '/api/sessions/current/rotate') {
+    if (request.method == 'POST' && path == '/api/sessions/current/rotate') {
       final receipt = await sessionService.rotateSession(
         sessionId: claims.sessionId,
         accountId: claims.accountId,
