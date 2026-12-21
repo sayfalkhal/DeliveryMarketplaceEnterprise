@@ -120,11 +120,35 @@ final class SessionService {
         return null;
       }
 
-      return _insertSession(
-        transaction,
-        accountId: customer.accountId,
-        deviceId: deviceId,
-        principalKind: SessionPrincipalKind.customer,
+      final token = _newToken();
+      final tokenHash = Uint8List.fromList(
+        sha256.convert(utf8.encode(token)).bytes,
+      );
+      final createdAt = _clock().toUtc();
+      final expiresAt = createdAt.add(_policy.ttl);
+      final sessionRows = await transaction.execute(
+        Sql.named('''
+          INSERT INTO account_sessions
+            (account_id, device_id, token_hash, created_at, expires_at,
+             principal_kind)
+          VALUES
+            (@accountId, @deviceId, @tokenHash, @createdAt, @expiresAt,
+             @principalKind)
+          RETURNING session_id
+        '''),
+        parameters: {
+          'accountId': customer.accountId,
+          'deviceId': deviceId,
+          'tokenHash': tokenHash,
+          'createdAt': createdAt,
+          'expiresAt': expiresAt,
+          'principalKind': SessionPrincipalKind.customer.name,
+        },
+      );
+      return SessionTokenReceipt(
+        token: token,
+        sessionId: sessionRows.first[0] as int,
+        expiresAt: expiresAt,
       );
     });
   }
@@ -160,53 +184,39 @@ final class SessionService {
         return null;
       }
 
-      return _insertSession(
-        transaction,
-        accountId: accountId,
-        deviceId: deviceId,
-        principalKind: SessionPrincipalKind.employee,
+      final token = _newToken();
+      final tokenHash = Uint8List.fromList(
+        sha256.convert(utf8.encode(token)).bytes,
+      );
+      final createdAt = _clock().toUtc();
+      final expiresAt = createdAt.add(_policy.ttl);
+      final sessionRows = await transaction.execute(
+        Sql.named('''
+          INSERT INTO account_sessions
+            (account_id, device_id, token_hash, created_at, expires_at,
+             principal_kind)
+          VALUES
+            (@accountId, @deviceId, @tokenHash, @createdAt, @expiresAt,
+             @principalKind)
+          RETURNING session_id
+        '''),
+        parameters: {
+          'accountId': accountId,
+          'deviceId': deviceId,
+          'tokenHash': tokenHash,
+          'createdAt': createdAt,
+          'expiresAt': expiresAt,
+          'principalKind': SessionPrincipalKind.employee.name,
+        },
+      );
+      return SessionTokenReceipt(
+        token: token,
+        sessionId: sessionRows.first[0] as int,
+        expiresAt: expiresAt,
       );
     });
   }
 
-  Future<SessionTokenReceipt> _insertSession(
-    TxSession transaction, {
-    required int accountId,
-    required String? deviceId,
-    required SessionPrincipalKind principalKind,
-  }) async {
-    final token = _newToken();
-    final tokenHash = Uint8List.fromList(
-      sha256.convert(utf8.encode(token)).bytes,
-    );
-    final createdAt = _clock().toUtc();
-    final expiresAt = createdAt.add(_policy.ttl);
-    final rows = await transaction.execute(
-      Sql.named('''
-        INSERT INTO account_sessions
-          (account_id, device_id, token_hash, created_at, expires_at,
-           principal_kind)
-        VALUES
-          (@accountId, @deviceId, @tokenHash, @createdAt, @expiresAt,
-           @principalKind)
-        RETURNING session_id
-      '''),
-      parameters: {
-        'accountId': accountId,
-        'deviceId': deviceId,
-        'tokenHash': tokenHash,
-        'createdAt': createdAt,
-        'expiresAt': expiresAt,
-        'principalKind': principalKind.name,
-      },
-    );
-
-    return SessionTokenReceipt(
-      token: token,
-      sessionId: rows.first[0] as int,
-      expiresAt: expiresAt,
-    );
-  }
 
   /// Returns null for a missing, unknown, expired, revoked, or ineligible
   /// principal. A stored session kind never changes with the account role.
@@ -378,11 +388,29 @@ final class SessionService {
       );
       if (currentRows.isEmpty) return null;
 
-      final replacement = await _insertSession(
-        transaction,
-        accountId: accountId,
-        deviceId: currentRows.first[0] as String?,
-        principalKind: principalKind,
+      final token = _newToken();
+      final tokenHash = Uint8List.fromList(
+        sha256.convert(utf8.encode(token)).bytes,
+      );
+      final expiresAt = now.add(_policy.ttl);
+      final replacementRows = await transaction.execute(
+        Sql.named('''
+          INSERT INTO account_sessions
+            (account_id, device_id, token_hash, created_at, expires_at,
+             principal_kind)
+          VALUES
+            (@accountId, @deviceId, @tokenHash, @createdAt, @expiresAt,
+             @principalKind)
+          RETURNING session_id
+        '''),
+        parameters: {
+          'accountId': accountId,
+          'deviceId': currentRows.first[0] as String?,
+          'tokenHash': tokenHash,
+          'createdAt': now,
+          'expiresAt': expiresAt,
+          'principalKind': principalKind.name,
+        },
       );
 
       await transaction.execute(
@@ -401,7 +429,11 @@ final class SessionService {
           'revokedAt': now,
         },
       );
-      return replacement;
+      return SessionTokenReceipt(
+        token: token,
+        sessionId: replacementRows.first[0] as int,
+        expiresAt: expiresAt,
+      );
     });
   }
 
