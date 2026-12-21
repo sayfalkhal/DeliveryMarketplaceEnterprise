@@ -131,6 +131,12 @@ final class CustomerOtpService {
       await _transport.sendCode(phoneNumber: phoneNumber, code: code);
       if (!await _challenges.markSent(challenge.challengeId)) {
         await _challenges.invalidate(challenge.challengeId);
+        await _auditEvents.append(
+          actorAccountId: challenge.accountId,
+          subjectAccountId: challenge.accountId,
+          operationKey: 'auth.customer.otp.request',
+          resultKey: 'failure',
+        );
         return null;
       }
       await _auditEvents.append(
