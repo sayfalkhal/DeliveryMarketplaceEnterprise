@@ -221,8 +221,10 @@ void main() {
       expect(customerSession, isNotNull);
 
       final otpService = CustomerOtpService(
+        auditEvents: AuditEventStore(connection),
         challenges: CustomerOtpChallenges(
           connection: connection,
+          auditEvents: AuditEventStore(connection),
           hmacKey: utf8.encode(_otpHmacKey),
           eligibilityPolicy: customerPolicy,
           now: () => now,
