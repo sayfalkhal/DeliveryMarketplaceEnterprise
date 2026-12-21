@@ -492,7 +492,8 @@ void main() {
           failures.every(
             (response) =>
                 response.statusCode == HttpStatus.unauthorized &&
-                response.jsonBody == {'error': 'unauthorized'},
+                response.jsonBody.length == 1 &&
+                response.jsonBody['error'] == 'unauthorized',
           ),
           isTrue,
           reason:
