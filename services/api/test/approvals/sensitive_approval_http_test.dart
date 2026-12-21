@@ -1641,6 +1641,8 @@ Future<int> _insertPermission(
     Sql.named('''
       INSERT INTO permissions (screen_key, action_key)
       VALUES (@screenKey, @actionKey)
+      ON CONFLICT (screen_key, action_key)
+      DO UPDATE SET action_key = EXCLUDED.action_key
       RETURNING permission_id
     '''),
     parameters: {'screenKey': screenKey, 'actionKey': actionKey},
