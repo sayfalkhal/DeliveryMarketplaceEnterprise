@@ -34,8 +34,8 @@ void main() {
           final roleKey = 't022_role_${action.name}';
           final roleRows = await connection.execute(
             Sql.named('''
-              INSERT INTO roles (role_key, display_name, is_system_role)
-              VALUES (@roleKey, @displayName, FALSE)
+              INSERT INTO roles (role_key, display_name, is_system_role, is_staff_role)
+              VALUES (@roleKey, @displayName, FALSE, FALSE)
               RETURNING role_id
             '''),
             parameters: {
@@ -74,8 +74,8 @@ void main() {
 
         final ungrantedRole = await connection.execute(
           Sql.named('''
-            INSERT INTO roles (role_key, display_name, is_system_role)
-            VALUES (@roleKey, @displayName, FALSE)
+            INSERT INTO roles (role_key, display_name, is_system_role, is_staff_role)
+            VALUES (@roleKey, @displayName, FALSE, FALSE)
             RETURNING role_id
           '''),
           parameters: {
