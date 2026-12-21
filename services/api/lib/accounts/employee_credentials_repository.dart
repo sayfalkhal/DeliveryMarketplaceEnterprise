@@ -150,6 +150,30 @@ class EmployeeCredentialsRepository {
     );
   }
 
+  Future<bool> isEligibleStaffAccount({
+    required int accountId,
+    required Set<String> eligibleStatusKeys,
+  }) async {
+    if (eligibleStatusKeys.isEmpty) return false;
+    final rows = await _connection.execute(
+      Sql.named('''
+        SELECT EXISTS (
+          SELECT 1
+          FROM accounts AS a
+          INNER JOIN roles AS r ON r.role_id = a.role_id
+          WHERE a.account_id = @accountId
+            AND r.is_staff_role = TRUE
+            AND a.status = ANY(@eligibleStatusKeys)
+        )
+      '''),
+      parameters: {
+        'accountId': accountId,
+        'eligibleStatusKeys': eligibleStatusKeys.toList(growable: false),
+      },
+    );
+    return rows.isNotEmpty && rows.single[0] == true;
+  }
+
   /// Creates or replaces an encoded employee credential after rechecking
   /// staff role and eligible status while the account row is locked.
   Future<CredentialUpsertResult> upsertForAccount({
