@@ -268,6 +268,9 @@ final class AdminAccountManagementService {
       actorAccountId: actorAccountId,
       targetAccountId: targetAccountId,
       roleId: roleId,
+      expectedPermissionIds: rolePermissions
+          .map((permission) => permission.permissionId)
+          .toList(growable: false),
       accountScreenKey: _accountScreenKey,
       accountResourceKey: _accountResourceKey,
     );
@@ -744,6 +747,7 @@ class _AdminAccountRepository {
     required int actorAccountId,
     required int targetAccountId,
     required int roleId,
+    required List<int> expectedPermissionIds,
     required String accountScreenKey,
     required String accountResourceKey,
   }) {
@@ -819,6 +823,15 @@ class _AdminAccountRepository {
         '''),
         parameters: {'roleIds': roleIds},
       );
+      final currentTargetPermissionIds = permissionRows
+          .where((row) => row[0] == roleId)
+          .map((row) => row[1] as int)
+          .toSet();
+      if (currentTargetPermissionIds.length != expectedPermissionIds.length ||
+          !currentTargetPermissionIds.containsAll(expectedPermissionIds)) {
+        throw const RoleManagementConflictException();
+      }
+
       final scopeRows = await transaction.execute(
         Sql.named('''
           SELECT account_id, resource_key, record_key
