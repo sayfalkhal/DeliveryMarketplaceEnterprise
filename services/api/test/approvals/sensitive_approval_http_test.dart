@@ -407,7 +407,7 @@ void main() {
           CREATE FUNCTION t027_reject_approval_decision_audit()
           RETURNS TRIGGER
           LANGUAGE plpgsql
-          AS $t027$
+          AS \$t027\$
           BEGIN
             IF NEW.operation_key = 'admin.approval.review'
                AND NEW.result_key IN ('approved', 'rejected') THEN
@@ -415,7 +415,7 @@ void main() {
             END IF;
             RETURN NEW;
           END;
-          $t027$
+          \$t027\$
         ''');
         await connection.execute('''
           CREATE TRIGGER t027_reject_approval_decision_audit
@@ -831,22 +831,4 @@ class _HttpResult {
   final int statusCode;
   final String body;
   final Map<String, dynamic> jsonBody;
-}
-
-class _ConnectionSettings {
-  const _ConnectionSettings({
-    required this.host,
-    required this.port,
-    required this.database,
-    required this.username,
-    required this.password,
-    required this.sslMode,
-  });
-
-  final String host;
-  final int port;
-  final String database;
-  final String username;
-  final String password;
-  final SslMode sslMode;
 }
