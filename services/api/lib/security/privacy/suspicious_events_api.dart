@@ -96,14 +96,14 @@ final class SuspiciousEventsApi {
           AND EXISTS (
             SELECT 1
             FROM accounts AS reviewer
-            INNER JOIN roles AS role ON role.role_id = reviewer.role_id
-            INNER JOIN role_permission_grants AS grant
-              ON grant.role_id = role.role_id
-            INNER JOIN permissions AS permission
-              ON permission.permission_id = grant.permission_id
+            INNER JOIN roles AS r ON r.role_id = reviewer.role_id
+            INNER JOIN role_permission_grants AS g
+              ON g.role_id = r.role_id
+            INNER JOIN permissions AS p
+              ON p.permission_id = g.permission_id
             WHERE reviewer.account_id = @actorAccountId
-              AND permission.screen_key = @reviewScreenKey
-              AND permission.action_key = @viewAction
+              AND p.screen_key = @reviewScreenKey
+              AND p.action_key = @viewAction
           )
         ORDER BY e.occurred_at DESC, e.event_id DESC
       '''),
