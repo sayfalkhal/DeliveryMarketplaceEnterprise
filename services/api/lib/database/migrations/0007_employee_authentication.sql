@@ -51,11 +51,15 @@ BEGIN
 END
 $$;
 
-CREATE TABLE IF NOT EXISTS staff_login_failures (
+CREATE TABLE IF NOT EXISTS staff_login_attempts (
+  attempt_id BIGSERIAL PRIMARY KEY,
   username_hmac BYTEA NOT NULL
     CHECK (octet_length(username_hmac) = 32),
   attempted_at TIMESTAMPTZ NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS staff_login_failures_username_time_idx
-  ON staff_login_failures (username_hmac, attempted_at DESC);
+CREATE INDEX IF NOT EXISTS staff_login_attempts_username_time_idx
+  ON staff_login_attempts (username_hmac, attempted_at DESC);
+
+CREATE INDEX IF NOT EXISTS staff_login_attempts_time_idx
+  ON staff_login_attempts (attempted_at);
