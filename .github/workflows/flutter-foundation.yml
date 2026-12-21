@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - 'batch/B02'
+      - 'batch/B03'
   pull_request:
     branches:
       - 'batch/B02'
+      - 'batch/B03'
   workflow_dispatch:
 
 permissions:
