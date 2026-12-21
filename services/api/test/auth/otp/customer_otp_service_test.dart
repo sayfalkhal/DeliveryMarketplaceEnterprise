@@ -166,7 +166,7 @@ void main() {
           'OTP_RESEND_MAX_REQUESTS': '2',
         });
         final firstService = CustomerOtpService(
-          auditEvents: AuditEventStore(connection),
+          auditEvents: AuditEventStore(firstConnection),
           challenges: firstChallenges,
           transport: transport,
           policy: policy,
@@ -180,7 +180,7 @@ void main() {
           ]),
         );
         final secondService = CustomerOtpService(
-          auditEvents: AuditEventStore(connection),
+          auditEvents: AuditEventStore(firstConnection),
           challenges: secondChallenges,
           transport: transport,
           policy: policy,
@@ -360,7 +360,7 @@ void main() {
         final start = now;
         final transport = _RecordingOtpTransport();
         final firstService = CustomerOtpService(
-          auditEvents: AuditEventStore(connection),
+          auditEvents: AuditEventStore(firstConnection),
           challenges: CustomerOtpChallenges(
             connection: firstConnection,
             auditEvents: AuditEventStore(firstConnection),
@@ -481,7 +481,7 @@ void main() {
           'OTP_RESEND_MAX_REQUESTS': '1',
         });
         final concurrentFirstService = CustomerOtpService(
-          auditEvents: AuditEventStore(connection),
+          auditEvents: AuditEventStore(firstConnection),
           challenges: CustomerOtpChallenges(
             connection: firstConnection,
             auditEvents: AuditEventStore(firstConnection),
@@ -494,7 +494,7 @@ void main() {
           codeGenerator: _SequenceCodeGenerator(['888888']),
         );
         final concurrentSecondService = CustomerOtpService(
-          auditEvents: AuditEventStore(connection),
+          auditEvents: AuditEventStore(secondConnection),
           challenges: CustomerOtpChallenges(
             connection: secondConnection,
             auditEvents: AuditEventStore(secondConnection),
@@ -523,7 +523,7 @@ void main() {
 
         const failingCode = '135790';
         final failedTransportService = CustomerOtpService(
-          auditEvents: AuditEventStore(connection),
+          auditEvents: AuditEventStore(firstConnection),
           challenges: CustomerOtpChallenges(
             connection: firstConnection,
             auditEvents: AuditEventStore(firstConnection),
