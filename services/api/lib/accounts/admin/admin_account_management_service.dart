@@ -727,7 +727,6 @@ class _AdminAccountRepository {
       targetAccountId: targetAccountId,
       actorRoleId: actor[2] as int,
       targetRoleId: target[2] as int,
-      accountIds: accountIds,
       accountScreenKey: accountScreenKey,
       accountResourceKey: accountResourceKey,
       permissionRows: await _connection.execute(
@@ -852,12 +851,11 @@ class _AdminAccountRepository {
         '''),
         parameters: {'accountIds': accountIds},
       );
-      if (!await _credentialAuthorityFromRows(
+      if (!_credentialAuthorityFromRows(
         actorAccountId: actorAccountId,
         targetAccountId: targetAccountId,
         actorRoleId: actor[2] as int,
         targetRoleId: target[2] as int,
-        accountIds: accountIds,
         accountScreenKey: accountScreenKey,
         accountResourceKey: accountResourceKey,
         permissionRows: permissionRows,
@@ -920,12 +918,11 @@ class _AdminAccountRepository {
     required int targetAccountId,
     required int actorRoleId,
     required int targetRoleId,
-    required List<int> accountIds,
     required String accountScreenKey,
     required String accountResourceKey,
     required List<List<Object?>> permissionRows,
     required List<List<Object?>> scopeRows,
-  }) async {
+  }) {
     final actorPermissionIds = <int>{};
     final targetPermissionIds = <int>{};
     var actorCanEditAccounts = false;
