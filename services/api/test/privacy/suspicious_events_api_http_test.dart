@@ -87,6 +87,10 @@ void main() {
         status: 'test-staff-active',
       );
       final unprivileged = await accounts.createAccount(
+        roleKey: 'supervisor',
+        status: 'test-staff-active',
+      );
+      final emptyReviewer = await accounts.createAccount(
         roleKey: 'admin',
         status: 'test-staff-active',
       );
@@ -202,6 +206,9 @@ void main() {
       final unprivilegedSession = await sessions.createEmployeeSession(
         accountId: unprivileged.accountId,
       );
+      final emptyReviewerSession = await sessions.createEmployeeSession(
+        accountId: emptyReviewer.accountId,
+      );
       final customerSession = await sessions.createSession(
         customer: VerifiedCustomerPhone(
           accountId: customer.accountId,
@@ -210,6 +217,7 @@ void main() {
       );
       expect(reviewerSession, isNotNull);
       expect(unprivilegedSession, isNotNull);
+      expect(emptyReviewerSession, isNotNull);
       expect(customerSession, isNotNull);
 
       final otpService = CustomerOtpService(
@@ -271,6 +279,9 @@ void main() {
       );
       client = HttpClient();
 
+      final baselineRows = await connection.execute(
+        'SELECT event_id, result_key FROM audit_events ORDER BY event_id',
+      );
       final visible = await _request(
         client,
         server.port,
@@ -335,14 +346,23 @@ void main() {
       );
       expect(classifiedOutOfPolicy.statusCode, HttpStatus.notFound);
 
-      final empty = await _request(
+      final deniedView = await _request(
         client,
         server.port,
         'GET',
         _suspiciousPath,
         unprivilegedSession!.token,
       );
-      expect(empty.statusCode, HttpStatus.forbidden);
+      expect(deniedView.statusCode, HttpStatus.forbidden);
+      final empty = await _request(
+        client,
+        server.port,
+        'GET',
+        _suspiciousPath,
+        emptyReviewerSession!.token,
+      );
+      expect(empty.statusCode, HttpStatus.ok);
+      expect((jsonDecode(empty.body) as Map<String, dynamic>)['events'], isEmpty);
       final customerResponse = await _request(
         client,
         server.port,
@@ -371,12 +391,14 @@ void main() {
         expect(deniedMutation.statusCode, HttpStatus.methodNotAllowed);
       }
 
-      final before = await connection.execute(
+      final after = await connection.execute(
         'SELECT event_id, result_key FROM audit_events ORDER BY event_id',
       );
-      expect(before, hasLength(3));
-      expect(before.where((row) => row[0] == visibleEvent.eventId), hasLength(1));
-      expect(before.singleWhere((row) => row[0] == visibleEvent.eventId)[1], 'failure');
+      expect(after, baselineRows);
+      expect(
+        after.singleWhere((row) => row[0] == visibleEvent.eventId)[1],
+        'failure',
+      );
     } finally {
       client?.close(force: true);
       await server?.close(force: true);
