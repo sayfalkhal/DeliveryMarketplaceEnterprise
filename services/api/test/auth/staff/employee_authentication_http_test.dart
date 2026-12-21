@@ -492,9 +492,18 @@ void main() {
           failures.every(
             (response) =>
                 response.statusCode == HttpStatus.unauthorized &&
-                response.jsonBody == {'error': 'unauthorized'},
+                response.jsonBody.length == 1 &&
+                response.jsonBody['error'] == 'unauthorized',
           ),
           isTrue,
+          reason:
+              'Unexpected login responses: ' +
+              failures
+                  .map(
+                    (response) =>
+                        'statusCode=${response.statusCode}, jsonBody=${response.jsonBody}',
+                  )
+                  .join('; '),
         );
         final blockedCorrectPassword = await _send(
           httpClient,
