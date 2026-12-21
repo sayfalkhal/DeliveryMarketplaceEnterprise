@@ -101,6 +101,174 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delivery Marketplace'**
   String get appTitle;
+
+  /// No description provided for @authTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get authTitle;
+
+  /// No description provided for @authCustomer.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer'**
+  String get authCustomer;
+
+  /// No description provided for @authEmployee.
+  ///
+  /// In en, this message translates to:
+  /// **'Employee'**
+  String get authEmployee;
+
+  /// No description provided for @authPhoneNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone number'**
+  String get authPhoneNumber;
+
+  /// No description provided for @authVerificationCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification code'**
+  String get authVerificationCode;
+
+  /// No description provided for @authUsername.
+  ///
+  /// In en, this message translates to:
+  /// **'Username'**
+  String get authUsername;
+
+  /// No description provided for @authPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get authPassword;
+
+  /// No description provided for @authSendCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Send code'**
+  String get authSendCode;
+
+  /// No description provided for @authVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify and sign in'**
+  String get authVerify;
+
+  /// No description provided for @authUseAnotherNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Use another number'**
+  String get authUseAnotherNumber;
+
+  /// No description provided for @authEmployeeSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Employee sign in'**
+  String get authEmployeeSignIn;
+
+  /// No description provided for @authOtpChallengeReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the verification code when available.'**
+  String get authOtpChallengeReady;
+
+  /// No description provided for @authEnterPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid phone number.'**
+  String get authEnterPhone;
+
+  /// No description provided for @authEnterCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the verification code.'**
+  String get authEnterCode;
+
+  /// No description provided for @authEnterEmployeeCredentials.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your username and password.'**
+  String get authEnterEmployeeCredentials;
+
+  /// No description provided for @authSignInFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in failed. Check your details and try again.'**
+  String get authSignInFailed;
+
+  /// No description provided for @authInvalidResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'The server returned an invalid response.'**
+  String get authInvalidResponse;
+
+  /// No description provided for @authServiceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The service is unavailable. Try again.'**
+  String get authServiceUnavailable;
+
+  /// No description provided for @sessionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions'**
+  String get sessionTitle;
+
+  /// No description provided for @sessionCurrentDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'This device'**
+  String get sessionCurrentDevice;
+
+  /// No description provided for @sessionStartedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Started'**
+  String get sessionStartedAt;
+
+  /// No description provided for @sessionExpiresAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires'**
+  String get sessionExpiresAt;
+
+  /// No description provided for @sessionRevoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out this session'**
+  String get sessionRevoke;
+
+  /// No description provided for @sessionLogOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get sessionLogOut;
+
+  /// No description provided for @sessionEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions found.'**
+  String get sessionEmpty;
+
+  /// No description provided for @sessionRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'Session signed out.'**
+  String get sessionRevoked;
+
+  /// No description provided for @sessionLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load sessions. Try again.'**
+  String get sessionLoadFailed;
+
+  /// No description provided for @sessionRevoking.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing out session…'**
+  String get sessionRevoking;
 }
 
 class _AppLocalizationsDelegate

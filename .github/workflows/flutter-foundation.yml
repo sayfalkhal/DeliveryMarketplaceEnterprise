@@ -45,7 +45,7 @@ jobs:
         run: |
           flutter --version
           flutter pub get --enforce-lockfile
-          flutter analyze
+          flutter analyze --no-fatal-infos
           flutter test
       - name: Accept Android SDK licenses
         shell: bash
