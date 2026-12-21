@@ -30,6 +30,130 @@ const _accountScreen = 't025.fixture.accounts';
 const _accountResource = 't025.fixture.account-record';
 
 void main() {
+
+  test('credential API denies a higher-privilege target without changing credentials', () async {
+    final fixture = await _createCredentialSecurityFixture(
+      targetHasExtraPermission: true,
+      targetHasWiderScope: false,
+    );
+    try {
+      final response = await _send(
+        fixture.client,
+        fixture.base,
+        'PUT',
+        '/api/admin/accounts/' + fixture.targetAccountId.toString() + '/credentials',
+        bearerToken: fixture.actorToken,
+        body: {
+          'username': 'fixture.t025.denied-higher',
+          'password': 'test-only-denied-higher',
+        },
+      );
+      expect(response.statusCode, HttpStatus.forbidden);
+      final row = await _credentialForAccount(fixture.connection, fixture.targetAccountId);
+      expect(row, isNotNull);
+      expect(row!.username, fixture.originalUsername);
+      expect(row.passwordHash, fixture.originalPasswordHash);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test('credential API denies a wider target scope without changing credentials', () async {
+    final fixture = await _createCredentialSecurityFixture(
+      targetHasExtraPermission: false,
+      targetHasWiderScope: true,
+    );
+    try {
+      final response = await _send(
+        fixture.client,
+        fixture.base,
+        'PUT',
+        '/api/admin/accounts/' + fixture.targetAccountId.toString() + '/credentials',
+        bearerToken: fixture.actorToken,
+        body: {
+          'username': 'fixture.t025.denied-wide-scope',
+          'password': 'test-only-denied-wide-scope',
+        },
+      );
+      expect(response.statusCode, HttpStatus.forbidden);
+      final row = await _credentialForAccount(fixture.connection, fixture.targetAccountId);
+      expect(row, isNotNull);
+      expect(row!.username, fixture.originalUsername);
+      expect(row.passwordHash, fixture.originalPasswordHash);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test('credential write rechecks role grants after concurrent permission replacement', () async {
+    final fixture = await _createCredentialSecurityFixture(
+      targetHasExtraPermission: false,
+      targetHasWiderScope: false,
+    );
+    Connection? lockConnection;
+    try {
+      lockConnection = await _connectOrFail(fixture.settings);
+      await lockConnection.execute('SET search_path TO "' + fixture.schema + '"');
+      Future<_HttpResult>? replacementFuture;
+      Future<_HttpResult>? credentialFuture;
+
+      await lockConnection.runTx<void>((transaction) async {
+        await transaction.execute(
+          Sql.named('''
+            SELECT role_id FROM roles
+            WHERE role_id = @role_id:int8
+            FOR UPDATE
+          '''),
+          parameters: {'role_id': fixture.actorRoleId},
+        );
+        replacementFuture = _send(
+          fixture.client,
+          fixture.base,
+          'PUT',
+          '/api/admin/roles/' + fixture.actorRoleId.toString() + '/permissions',
+          bearerToken: fixture.managerToken,
+          body: {'permissionIds': <int>[]},
+        );
+        await _waitForBlockedQuery(
+          fixture.connection,
+          '%FROM roles%FOR UPDATE%',
+          'Timed out waiting for replaceRolePermissions to reach the role lock.',
+        );
+
+        credentialFuture = _send(
+          fixture.client,
+          fixture.base,
+          'PUT',
+          '/api/admin/accounts/' + fixture.targetAccountId.toString() + '/credentials',
+          bearerToken: fixture.actorToken,
+          body: {
+            'username': 'fixture.t025.race-attempt',
+            'password': 'test-only-race-attempt',
+          },
+        );
+        await _waitForBlockedQuery(
+          fixture.connection,
+          '%LOCK TABLE role_permission_grants IN SHARE MODE%',
+          'Timed out waiting for credential upsert to reach the grants lock.',
+        );
+      });
+
+      final replacement = await replacementFuture!;
+      expect(replacement.statusCode, HttpStatus.ok);
+      final rejected = await credentialFuture!;
+      expect(rejected.statusCode, HttpStatus.forbidden);
+      final row = await _credentialForAccount(fixture.connection, fixture.targetAccountId);
+      expect(row, isNotNull);
+      expect(row!.username, fixture.originalUsername);
+      expect(row.passwordHash, fixture.originalPasswordHash);
+    } finally {
+      if (lockConnection != null) {
+        await closePostgresConnection(lockConnection);
+      }
+      await fixture.close();
+    }
+  });
+
   test('admin role and credential APIs enforce permissions and record scopes', () async {
     final settings = _connectionSettings(Platform.environment);
     final connection = await _connectOrFail(settings);
@@ -975,4 +1099,308 @@ Future<void> _waitForBlockedRoleShare(Connection observer) async {
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
   throw StateError('Timed out waiting for the role grant recheck lock.');
+}
+
+
+Future<_CredentialSecurityFixture> _createCredentialSecurityFixture({
+  required bool targetHasExtraPermission,
+  required bool targetHasWiderScope,
+}) async {
+  final settings = _connectionSettings(Platform.environment);
+  final connection = await _connectOrFail(settings);
+  Connection? sessionConnection;
+  HttpServer? server;
+  HttpClient? client;
+  final schema = 't025_credential_' + pid.toString() + '_' +
+      DateTime.now().microsecondsSinceEpoch.toString();
+  var schemaCreated = false;
+
+  try {
+    await connection.execute('CREATE SCHEMA "' + schema + '"');
+    schemaCreated = true;
+    await connection.execute('SET search_path TO "' + schema + '"');
+    sessionConnection = await _connectOrFail(settings);
+    await sessionConnection.execute('SET search_path TO "' + schema + '"');
+    await applyMigrations(
+      connection: connection,
+      migrationsDirectory: Directory('lib/database/migrations'),
+    );
+
+    final actorRoleId = await _insertRole(
+      connection,
+      't025.credential.actor',
+      'T025 Credential Actor',
+      staff: true,
+    );
+    final targetRoleId = await _insertRole(
+      connection,
+      't025.credential.target',
+      'T025 Credential Target',
+      staff: true,
+    );
+    final actor = await AccountRepository(connection).createAccount(
+      roleKey: 't025.credential.actor',
+      status: 'test-staff-active',
+    );
+    final target = await AccountRepository(connection).createAccount(
+      roleKey: 't025.credential.target',
+      status: 'test-staff-active',
+    );
+    final manager = await AccountRepository(connection).createAccount(
+      roleKey: 'admin',
+      status: 'test-staff-active',
+    );
+
+    final accountEditPermissionId = await _insertPermission(
+      connection,
+      _accountScreen,
+      AuthorizationAction.edit.name,
+    );
+    await _grant(connection, actorRoleId, accountEditPermissionId);
+    await _grant(connection, manager.roleId, accountEditPermissionId);
+
+    final extraPermissionId = await _insertPermission(
+      connection,
+      't025.credential.target-extra',
+      AuthorizationAction.view.name,
+    );
+    if (targetHasExtraPermission) {
+      await _grant(connection, targetRoleId, extraPermissionId);
+    }
+
+    for (final action in AuthorizationAction.values) {
+      final permissionId = await _insertPermission(
+        connection,
+        _roleScreen,
+        action.name,
+      );
+      await _grant(connection, manager.roleId, permissionId);
+    }
+
+    await _insertScope(connection, actor.accountId, _accountResource, target.accountId);
+    await _insertScope(connection, actor.accountId, _accountResource, '*');
+    if (targetHasWiderScope) {
+      await _insertScope(connection, target.accountId, _accountResource, target.accountId);
+      await _insertScope(connection, target.accountId, _accountResource, 'region:all');
+    }
+    await _insertScope(connection, manager.accountId, _roleResource, actorRoleId);
+
+    final now = DateTime.utc(2032, 6, 7, 8, 9, 10);
+    final customerPolicy = AccountEligibilityPolicy.fromEnvironment(
+      const {'CUSTOMER_ELIGIBLE_STATUS_KEYS': 'test-customer-active'},
+    );
+    final staffPolicy = EmployeeAuthenticationPolicy.fromEnvironment(
+      const {
+        'EMPLOYEE_ELIGIBLE_STATUS_KEYS': 'test-staff-active',
+        'STAFF_LOGIN_MAX_ATTEMPTS': '5',
+        'STAFF_LOGIN_WINDOW_SECONDS': '900',
+        'STAFF_LOGIN_RATE_LIMIT_KEY': _rateKey,
+      },
+    );
+    final sessions = SessionService(
+      connection: sessionConnection,
+      policy: SessionPolicy.fromEnvironment(const {'SESSION_TTL_SECONDS': '900'}),
+      customerEligibilityPolicy: customerPolicy,
+      employeeEligibilityPolicy: staffPolicy,
+      clock: () => now,
+    );
+    final hasher = Argon2idPasswordHasher();
+    final credentials = EmployeeCredentialsRepository(connection);
+    const originalUsername = 'fixture.t025.original';
+    const originalPassword = 'test-only-original-password';
+    final originalPasswordHash = await hasher.hash(originalPassword);
+    expect(
+      await credentials.createForAccount(
+        accountId: target.accountId,
+        username: originalUsername,
+        passwordHash: originalPasswordHash,
+      ),
+      isTrue,
+    );
+
+    final transport = _TestOtpTransport();
+    final customerOtp = CustomerOtpService(
+      challenges: CustomerOtpChallenges(
+        connection: connection,
+        hmacKey: utf8.encode(_otpKey),
+        eligibilityPolicy: customerPolicy,
+        now: () => now,
+      ),
+      transport: transport,
+      policy: OtpPolicy.fromEnvironment(const {
+        'OTP_VALIDITY_SECONDS': '120',
+        'OTP_MAX_ATTEMPTS': '3',
+        'OTP_CODE_LENGTH': '6',
+        'OTP_RESEND_WINDOW_SECONDS': '600',
+        'OTP_RESEND_MAX_REQUESTS': '3',
+      }),
+      codeGenerator: _OneOtp('123456'),
+    );
+    final employeeAuth = EmployeeAuthenticationService(
+      credentials: EmployeeCredentialsRepository(sessionConnection),
+      passwordHasher: hasher,
+      policy: staffPolicy,
+      sessions: sessions,
+      clock: () => now,
+    );
+    final adminManagement = AdminAccountManagementService(
+      connection: connection,
+      authorization: AuthorizationService(AuthorizationRepository(connection)),
+      employeeCredentialsRepository: credentials,
+      employeeAuthenticationPolicy: staffPolicy,
+      passwordHasher: hasher,
+      roleScreenKey: _roleScreen,
+      roleResourceKey: _roleResource,
+      accountScreenKey: _accountScreen,
+      accountResourceKey: _accountResource,
+    );
+    server = await startApiServer(
+      customerOtpService: customerOtp,
+      sessionService: sessions,
+      employeeAuthenticationService: employeeAuth,
+      adminAccountManagementService: adminManagement,
+      port: 0,
+      address: InternetAddress.loopbackIPv4,
+    );
+    client = HttpClient();
+    final base = Uri(
+      scheme: 'http',
+      host: server.address.address,
+      port: server.port,
+    );
+    final actorReceipt = await sessions.createEmployeeSession(
+      accountId: actor.accountId,
+    );
+    final managerReceipt = await sessions.createEmployeeSession(
+      accountId: manager.accountId,
+    );
+    if (actorReceipt == null || managerReceipt == null) {
+      throw StateError('Fixture employee session could not be created.');
+    }
+
+    return _CredentialSecurityFixture(
+      connection: connection,
+      sessionConnection: sessionConnection,
+      server: server,
+      client: client,
+      settings: settings,
+      schema: schema,
+      actorAccountId: actor.accountId,
+      targetAccountId: target.accountId,
+      actorRoleId: actorRoleId,
+      actorToken: actorReceipt.token,
+      managerToken: managerReceipt.token,
+      base: base,
+      originalUsername: originalUsername,
+      originalPasswordHash: originalPasswordHash,
+    );
+  } catch (_) {
+    client?.close(force: true);
+    await server?.close(force: true);
+    try {
+      if (schemaCreated) {
+        await connection.execute('DROP SCHEMA "' + schema + '" CASCADE');
+      }
+    } finally {
+      await closePostgresConnection(connection);
+      if (sessionConnection != null) {
+        await closePostgresConnection(sessionConnection);
+      }
+    }
+    rethrow;
+  }
+}
+
+Future<_CredentialRow?> _credentialForAccount(
+  Connection connection,
+  int accountId,
+) async {
+  final rows = await connection.execute(
+    Sql.named('''
+      SELECT username, password_hash
+      FROM account_credentials
+      WHERE account_id = @account_id:int8
+    '''),
+    parameters: {'account_id': accountId},
+  );
+  if (rows.isEmpty) return null;
+  return _CredentialRow(
+    username: rows.single[0] as String,
+    passwordHash: rows.single[1] as String,
+  );
+}
+
+Future<void> _waitForBlockedQuery(
+  Connection observer,
+  String queryPattern,
+  String timeoutMessage,
+) async {
+  for (var attempt = 0; attempt < 500; attempt++) {
+    final rows = await observer.execute(
+      Sql.named('''
+        SELECT EXISTS (
+          SELECT 1
+          FROM pg_stat_activity
+          WHERE wait_event_type = 'Lock'
+            AND query ILIKE @pattern
+        )
+      '''),
+      parameters: {'pattern': queryPattern},
+    );
+    if (rows.single[0] == true) return;
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  throw StateError(timeoutMessage);
+}
+
+final class _CredentialRow {
+  const _CredentialRow({required this.username, required this.passwordHash});
+
+  final String username;
+  final String passwordHash;
+}
+
+final class _CredentialSecurityFixture {
+  const _CredentialSecurityFixture({
+    required this.connection,
+    required this.sessionConnection,
+    required this.server,
+    required this.client,
+    required this.settings,
+    required this.schema,
+    required this.actorAccountId,
+    required this.targetAccountId,
+    required this.actorRoleId,
+    required this.actorToken,
+    required this.managerToken,
+    required this.base,
+    required this.originalUsername,
+    required this.originalPasswordHash,
+  });
+
+  final Connection connection;
+  final Connection sessionConnection;
+  final HttpServer server;
+  final HttpClient client;
+  final _ConnectionSettings settings;
+  final String schema;
+  final int actorAccountId;
+  final int targetAccountId;
+  final int actorRoleId;
+  final String actorToken;
+  final String managerToken;
+  final Uri base;
+  final String originalUsername;
+  final String originalPasswordHash;
+
+  Future<void> close() async {
+    client.close(force: true);
+    await server.close(force: true);
+    try {
+      await connection.execute('DROP SCHEMA "' + schema + '" CASCADE');
+    } finally {
+      await closePostgresConnection(connection);
+      await closePostgresConnection(sessionConnection);
+    }
+  }
 }
