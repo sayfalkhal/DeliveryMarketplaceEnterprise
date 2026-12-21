@@ -427,6 +427,26 @@ void main() {
         expect(rotatedTokenWorks.statusCode, HttpStatus.ok);
         expect(rotatedTokenWorks.jsonBody['sessionId'], ownerSessionId);
 
+        final rotationAuditRows = await connection.execute(
+          Sql.named('''
+            SELECT actor_account_id, subject_account_id, operation_key, result_key
+            FROM audit_events
+            WHERE operation_key = @operation
+            ORDER BY event_id
+          '''),
+          parameters: {'operation': 'auth.session.rotate'},
+        );
+        expect(
+          rotationAuditRows.any((row) => row[3] == 'success'),
+          isTrue,
+        );
+        expect(
+          rotationAuditRows.any((row) => row[3] == 'denied'),
+          isTrue,
+        );
+        expect(rotationAuditRows.toString(), isNot(contains(ownerToken)));
+        expect(rotationAuditRows.toString(), isNot(contains(rotatedToken)));
+
         final ownerSessions = await _send(
           httpClient,
           baseUri,
