@@ -471,21 +471,6 @@ void main() {
         expect(blockedCorrectPassword.statusCode, HttpStatus.unauthorized);
         expect(blockedCorrectPassword.jsonBody, wrongPassword.jsonBody);
 
-        // At the exact active-window boundary, attempts at the old boundary
-        // are excluded because the configured window is (now-window, now].
-        now = now.add(const Duration(seconds: 900));
-        final afterWindowBoundary = await _send(
-          client,
-          baseUri,
-          'POST',
-          '/api/admin/auth/login',
-          body: {
-            'username': throttledUsername,
-            'password': throttledPassword,
-          },
-        );
-        expect(afterWindowBoundary.statusCode, HttpStatus.ok);
-
         final expectedDigest = Hmac(
           sha256,
           utf8.encode(_staffRateKey),
@@ -502,6 +487,21 @@ void main() {
         for (final row in attempts) {
           expect(List<int>.from(row[0] as List), hasLength(32));
         }
+
+        // At the exact active-window boundary, attempts at the old boundary
+        // are excluded because the configured window is (now-window, now].
+        now = now.add(const Duration(seconds: 900));
+        final afterWindowBoundary = await _send(
+          client,
+          baseUri,
+          'POST',
+          '/api/admin/auth/login',
+          body: {
+            'username': throttledUsername,
+            'password': throttledPassword,
+          },
+        );
+        expect(afterWindowBoundary.statusCode, HttpStatus.ok);
 
         final expiryLogin = await _send(
           httpClient,
