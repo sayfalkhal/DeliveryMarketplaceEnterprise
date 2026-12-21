@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:delivery_marketplace_api/accounts/account_repository.dart';
+import 'package:delivery_marketplace_api/accounts/admin/admin_account_management_service.dart';
 import 'package:delivery_marketplace_api/accounts/employee_credentials_repository.dart';
 import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
 import 'package:delivery_marketplace_api/auth/otp/customer_otp_challenges.dart';
@@ -15,6 +16,8 @@ import 'package:delivery_marketplace_api/auth/sessions/session_policy.dart';
 import 'package:delivery_marketplace_api/auth/sessions/session_service.dart';
 import 'package:delivery_marketplace_api/database/migrations/runner.dart';
 import 'package:delivery_marketplace_api/database/postgres.dart';
+import 'package:delivery_marketplace_api/authorization/authorization_repository.dart';
+import 'package:delivery_marketplace_api/authorization/authorization_service.dart';
 import 'package:delivery_marketplace_api/http/server.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
@@ -155,11 +158,26 @@ void main() {
           sessions: sessions,
           clock: () => now,
         );
+        final adminAccountManagementService = AdminAccountManagementService(
+          connection: secondConnection,
+          authorization: AuthorizationService(
+            AuthorizationRepository(secondConnection),
+          ),
+          employeeCredentialsRepository:
+              EmployeeCredentialsRepository(secondConnection),
+          employeeAuthenticationPolicy: employeePolicy,
+          passwordHasher: Argon2idPasswordHasher(),
+          roleScreenKey: 't024.unused.roles',
+          roleResourceKey: 't024.unused.role-record',
+          accountScreenKey: 't024.unused.accounts',
+          accountResourceKey: 't024.unused.account-record',
+        );
 
         server = await startApiServer(
           customerOtpService: otpService,
           sessionService: sessions,
           employeeAuthenticationService: employeeAuthenticationService,
+          adminAccountManagementService: adminAccountManagementService,
           port: 0,
           address: InternetAddress.loopbackIPv4,
         );
