@@ -29,7 +29,9 @@ void main() {
       final settings = _connectionSettings(Platform.environment);
       final connection = await _connectOrFail(settings);
       Connection? serviceConnection;
+      Connection? parallelConnection;
       HttpServer? server;
+      HttpServer? parallelServer;
       HttpClient? client;
       final schema =
           't024_staff_' + pid.toString() + '_' + DateTime.now().microsecondsSinceEpoch.toString();
@@ -153,11 +155,46 @@ void main() {
           port: 0,
           address: InternetAddress.loopbackIPv4,
         );
+
+        // A second server uses a separate PostgreSQL connection so concurrent
+        // rate-limit requests exercise database reservation/locking in parallel.
+        parallelConnection = await _connectOrFail(settings);
+        await parallelConnection.execute('SET search_path TO "$schema"');
+        final parallelSessions = SessionService(
+          connection: parallelConnection,
+          policy: SessionPolicy.fromEnvironment(const {
+            'SESSION_TTL_SECONDS': '60',
+          }),
+          customerEligibilityPolicy: customerEligibility,
+          employeeEligibilityPolicy: employeePolicy,
+          clock: () => now,
+        );
+        final parallelEmployeeAuthentication =
+            EmployeeAuthenticationService(
+              credentials: EmployeeCredentialsRepository(parallelConnection),
+              passwordHasher: hasher,
+              policy: employeePolicy,
+              sessions: parallelSessions,
+              clock: () => now,
+            );
+        parallelServer = await startApiServer(
+          customerOtpService: customerOtpService,
+          sessionService: parallelSessions,
+          employeeAuthenticationService: parallelEmployeeAuthentication,
+          port: 0,
+          address: InternetAddress.loopbackIPv4,
+        );
+
         client = HttpClient();
         final baseUri = Uri(
           scheme: 'http',
           host: server.address.address,
           port: server.port,
+        );
+        final parallelBaseUri = Uri(
+          scheme: 'http',
+          host: parallelServer.address.address,
+          port: parallelServer.port,
         );
 
         final employeeLogin = await _send(
@@ -398,9 +435,9 @@ void main() {
         final failures = await Future.wait(
           List.generate(
             6,
-            (_) => _send(
+            (index) => _send(
               client,
-              baseUri,
+              index.isEven ? baseUri : parallelBaseUri,
               'POST',
               '/api/admin/auth/login',
               body: {'username': throttledUsername, 'password': 'wrong'},
@@ -468,6 +505,7 @@ void main() {
       } finally {
         client?.close(force: true);
         await server?.close(force: true);
+        await parallelServer?.close(force: true);
         try {
           if (schemaCreated) {
             await connection.execute('DROP SCHEMA "$schema" CASCADE');
@@ -476,6 +514,9 @@ void main() {
           await closePostgresConnection(connection);
           if (serviceConnection != null) {
             await closePostgresConnection(serviceConnection);
+          }
+          if (parallelConnection != null) {
+            await closePostgresConnection(parallelConnection);
           }
         }
       }
