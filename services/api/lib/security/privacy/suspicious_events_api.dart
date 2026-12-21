@@ -69,23 +69,60 @@ final class SuspiciousEventsApi {
   Future<List<PrivacySafeSuspiciousEvent>> list({
     required SessionClaims claims,
   }) async {
-    if (claims.principalKind != SessionPrincipalKind.employee) {
-      throw const _SuspiciousReviewUnauthorized();
-    }
-
+    _requireEmployee(claims);
     final canView = await _authorization.allowsAction(
       accountId: claims.accountId,
       screenKey: _reviewScreenKey,
       action: AuthorizationAction.view,
     );
     if (!canView) throw const _SuspiciousReviewForbidden();
+    return _queryVisibleEvents(claims: claims);
+  }
 
+  /// Reads one requested event only after an exact record-scope check.
+  ///
+  /// An out-of-scope event request is forbidden before its audit row is read.
+  /// A scoped ID that is absent or is not classified for review returns null.
+  Future<PrivacySafeSuspiciousEvent?> getById({
+    required SessionClaims claims,
+    required int eventId,
+  }) async {
+    _requireEmployee(claims);
+    if (eventId <= 0) throw const FormatException('Invalid event ID.');
+
+    final canViewRecord = await _authorization.allowsRecordAction(
+      accountId: claims.accountId,
+      screenKey: _reviewScreenKey,
+      action: AuthorizationAction.view,
+      resourceKey: _eventResourceKey,
+      recordKey: eventId.toString(),
+    );
+    if (!canViewRecord) throw const _SuspiciousReviewForbidden();
+
+    final events = await _queryVisibleEvents(
+      claims: claims,
+      eventId: eventId,
+    );
+    return events.isEmpty ? null : events.single;
+  }
+
+  void _requireEmployee(SessionClaims claims) {
+    if (claims.principalKind != SessionPrincipalKind.employee) {
+      throw const _SuspiciousReviewUnauthorized();
+    }
+  }
+
+  Future<List<PrivacySafeSuspiciousEvent>> _queryVisibleEvents({
+    required SessionClaims claims,
+    int? eventId,
+  }) async {
     final rows = await _connection.execute(
       Sql.named('''
         SELECT e.event_id, e.actor_account_id, e.subject_account_id,
                e.operation_key, e.occurred_at, e.result_key
         FROM audit_events AS e
         WHERE e.operation_key = ANY(@operationKeys)
+          AND (@eventId:int8 IS NULL OR e.event_id = @eventId:int8)
           AND EXISTS (
             SELECT 1
             FROM account_resource_scopes AS scope
@@ -113,6 +150,7 @@ final class SuspiciousEventsApi {
         'reviewScreenKey': _reviewScreenKey,
         'viewAction': AuthorizationAction.view.name,
         'operationKeys': _policy.operationKeys.toList(growable: false),
+        'eventId': eventId,
       },
     );
 
@@ -147,6 +185,36 @@ final class SuspiciousEventsApi {
     }
 
     try {
+      final eventIdValues = request.uri.queryParametersAll['eventId'];
+      if (request.uri.queryParametersAll.keys.any((key) => key != 'eventId') ||
+          (eventIdValues != null && eventIdValues.length != 1)) {
+        await _respond(request.response, HttpStatus.badRequest, {
+          'error': 'invalid_request',
+        });
+        return true;
+      }
+
+      if (eventIdValues != null) {
+        final eventId = int.tryParse(eventIdValues.single);
+        if (eventId == null || eventId <= 0) {
+          await _respond(request.response, HttpStatus.badRequest, {
+            'error': 'invalid_request',
+          });
+          return true;
+        }
+        final event = await getById(claims: claims, eventId: eventId);
+        if (event == null) {
+          await _respond(request.response, HttpStatus.notFound, {
+            'error': 'not_found',
+          });
+          return true;
+        }
+        await _respond(request.response, HttpStatus.ok, {
+          'event': event.toJson(),
+        });
+        return true;
+      }
+
       final events = await list(claims: claims);
       await _respond(request.response, HttpStatus.ok, {
         'events': [for (final event in events) event.toJson()],
