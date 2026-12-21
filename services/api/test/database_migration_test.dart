@@ -65,9 +65,9 @@ void main() {
 
         final approvalPermission = await firstConnection.execute(
           Sql.named('''
-            INSERT INTO permissions (screen_key, action_key)
-            VALUES (@screenKey, @actionKey)
-            RETURNING permission_id
+            SELECT permission_id
+            FROM permissions
+            WHERE screen_key = @screenKey AND action_key = @actionKey
           '''),
           parameters: {'screenKey': 'admin.approvals', 'actionKey': 'approve'},
         );

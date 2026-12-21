@@ -207,6 +207,7 @@ void main() {
             'operationKey': _operationKey,
             'targetResourceKey': _resourceKey,
             'targetRecordKey': 'fixture-record',
+            'operationParameters': const <String, Object?>{},
           },
         );
         expect(deniedRequest.statusCode, HttpStatus.forbidden);
