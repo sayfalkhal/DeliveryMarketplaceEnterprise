@@ -72,6 +72,8 @@ Future<void> _handleRequest(
     final path = request.uri.path;
     final isAdminIdentityRoute =
         request.method == 'GET' && path == '/api/admin/auth/me';
+    final isCustomerIdentityRoute =
+        request.method == 'GET' && path == '/api/me';
     final isProtectedRoute =
         isAdminIdentityRoute ||
         (request.method == 'GET' &&
@@ -91,7 +93,7 @@ Future<void> _handleRequest(
     if (claims == null ||
         (isAdminIdentityRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
-        (!isAdminIdentityRoute &&
+        (isCustomerIdentityRoute &&
             claims.principalKind != SessionPrincipalKind.customer)) {
       await _respond(request.response, HttpStatus.unauthorized, {
         'error': 'unauthorized',
