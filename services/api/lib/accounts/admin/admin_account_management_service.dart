@@ -113,8 +113,25 @@ final class AdminAccountManagementService {
         visible.add(role);
       }
     }
+    await _auditEvents.append(
+      actorAccountId: actorAccountId,
+      operationKey: 'admin.role.list',
+      resultKey: 'success',
+    );
     return visible;
   }
+
+  /// Records a safe outcome for a route-level attempt that made no mutation.
+  /// Mutation successes are appended inside their repository transaction.
+  Future<void> recordOutcome({
+    required int actorAccountId,
+    required String operationKey,
+    required String resultKey,
+  }) => _auditEvents.append(
+    actorAccountId: actorAccountId,
+    operationKey: operationKey,
+    resultKey: resultKey,
+  );
 
   Future<int> createRole({
     required int actorAccountId,
