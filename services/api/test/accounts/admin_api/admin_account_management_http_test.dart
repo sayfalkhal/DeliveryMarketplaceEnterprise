@@ -164,7 +164,7 @@ void main() {
           'STAFF_LOGIN_RATE_LIMIT_KEY': _rateKey,
         },
       );
-      final replacementDatabase = replaceConnection!;
+      final replacementDatabase = replaceConnection;
       final replacementService = AdminAccountManagementService(
         connection: replacementDatabase,
         authorization: AuthorizationService(AuthorizationRepository(replacementDatabase)),
