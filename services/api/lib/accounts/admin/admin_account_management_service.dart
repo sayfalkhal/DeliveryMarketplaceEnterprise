@@ -291,21 +291,25 @@ final class AdminAccountManagementService {
     }
 
     final eligibleStatusKeys = _employeeEligibilityPolicy.eligibleStatusKeys;
-    if (!await _employeeCredentials.isEligibleStaffAccount(
-      accountId: targetAccountId,
+    if (!await _repository.canManageEmployeeCredentials(
+      actorAccountId: actorAccountId,
+      targetAccountId: targetAccountId,
       eligibleStatusKeys: eligibleStatusKeys,
+      accountScreenKey: _accountScreenKey,
+      accountResourceKey: _accountResourceKey,
     )) {
-      throw const RoleManagementException(
-        'Account is not eligible for employee credentials.',
-      );
+      throw const AdminAuthorizationException();
     }
 
     final passwordHash = await _passwordHasher.hash(password);
-    final result = await _employeeCredentials.upsertForAccount(
-      accountId: targetAccountId,
+    final result = await _repository.upsertEmployeeCredentials(
+      actorAccountId: actorAccountId,
+      targetAccountId: targetAccountId,
       username: username,
       passwordHash: passwordHash,
       eligibleStatusKeys: eligibleStatusKeys,
+      accountScreenKey: _accountScreenKey,
+      accountResourceKey: _accountResourceKey,
     );
     switch (result) {
       case CredentialUpsertResult.created:
@@ -679,4 +683,287 @@ class _AdminAccountRepository {
       return rows.isNotEmpty;
     });
   }
+
+  /// Checks whether [actorAccountId] may provision credentials for [targetAccountId].
+  ///
+  /// Role permissions must be a subset, and the target's explicit record-scope
+  /// tuples must be a subset of the actor's. Scope tuples are compared exactly
+  /// because the authorization schema stores resource/record keys without a
+  /// separate resource hierarchy.
+  Future<bool> canManageEmployeeCredentials({
+    required int actorAccountId,
+    required int targetAccountId,
+    required Set<String> eligibleStatusKeys,
+    required String accountScreenKey,
+    required String accountResourceKey,
+  }) async {
+    if (eligibleStatusKeys.isEmpty) return false;
+    final accountIds = <int>{actorAccountId, targetAccountId}.toList()..sort();
+    final rows = await _connection.execute(
+      Sql.named('''
+        SELECT a.account_id, a.status, a.role_id, r.is_staff_role
+        FROM accounts AS a
+        INNER JOIN roles AS r ON r.role_id = a.role_id
+        WHERE a.account_id = ANY(@accountIds)
+        ORDER BY a.account_id
+      '''),
+      parameters: {'accountIds': accountIds},
+    );
+    final accounts = <int, List<Object?>>{
+      for (final row in rows) row[0] as int: row.toList(),
+    };
+    final actor = accounts[actorAccountId];
+    final target = accounts[targetAccountId];
+    if (actor == null || target == null) return false;
+    if (actor[3] != true ||
+        target[3] != true ||
+        !eligibleStatusKeys.contains(actor[1] as String) ||
+        !eligibleStatusKeys.contains(target[1] as String)) {
+      return false;
+    }
+
+    return _credentialAuthorityFromRows(
+      actorAccountId: actorAccountId,
+      targetAccountId: targetAccountId,
+      actorRoleId: actor[2] as int,
+      targetRoleId: target[2] as int,
+      accountIds: accountIds,
+      accountScreenKey: accountScreenKey,
+      accountResourceKey: accountResourceKey,
+      permissionRows: await _connection.execute(
+        Sql.named('''
+          SELECT g.role_id, p.permission_id, p.screen_key, p.action_key
+          FROM role_permission_grants AS g
+          INNER JOIN permissions AS p ON p.permission_id = g.permission_id
+          WHERE g.role_id = ANY(@roleIds)
+        '''),
+        parameters: {
+          'roleIds': <int>{actor[2] as int, target[2] as int}.toList(),
+        },
+      ),
+      scopeRows: await _connection.execute(
+        Sql.named('''
+          SELECT account_id, resource_key, record_key
+          FROM account_resource_scopes
+          WHERE account_id = ANY(@accountIds)
+        '''),
+        parameters: {'accountIds': accountIds},
+      ),
+    );
+  }
+
+  /// Revalidates authority and eligibility while holding the relevant account
+  /// and role locks, then writes the credential in the same transaction.
+  Future<CredentialUpsertResult> upsertEmployeeCredentials({
+    required int actorAccountId,
+    required int targetAccountId,
+    required String username,
+    required String passwordHash,
+    required Set<String> eligibleStatusKeys,
+    required String accountScreenKey,
+    required String accountResourceKey,
+  }) {
+    if (eligibleStatusKeys.isEmpty) {
+      throw ArgumentError('Eligible employee statuses are required.');
+    }
+    return _connection.runTx<CredentialUpsertResult>((transaction) async {
+      // Scope rows are additive; block concurrent scope writes until the
+      // credential update commits so the exact-subset check remains valid.
+      await transaction.execute(
+        'LOCK TABLE account_resource_scopes IN SHARE MODE',
+      );
+
+      final accountIds = <int>{actorAccountId, targetAccountId}.toList()..sort();
+      final initialRows = await transaction.execute(
+        Sql.named('''
+          SELECT account_id, role_id
+          FROM accounts
+          WHERE account_id = ANY(@accountIds)
+          ORDER BY account_id
+        '''),
+        parameters: {'accountIds': accountIds},
+      );
+      final initialRoleByAccount = <int, int>{
+        for (final row in initialRows) row[0] as int: row[1] as int,
+      };
+      if (!initialRoleByAccount.containsKey(actorAccountId) ||
+          !initialRoleByAccount.containsKey(targetAccountId)) {
+        return CredentialUpsertResult.notEligible;
+      }
+
+      final roleIds = initialRoleByAccount.values.toSet().toList()..sort();
+      final lockedRoleRows = await transaction.execute(
+        Sql.named('''
+          SELECT role_id
+          FROM roles
+          WHERE role_id = ANY(@roleIds)
+          ORDER BY role_id
+          FOR SHARE
+        '''),
+        parameters: {'roleIds': roleIds},
+      );
+      if (lockedRoleRows.length != roleIds.length) {
+        return CredentialUpsertResult.notEligible;
+      }
+
+      final accountRows = await transaction.execute(
+        Sql.named('''
+          SELECT a.account_id, a.status, a.role_id, r.is_staff_role
+          FROM accounts AS a
+          INNER JOIN roles AS r ON r.role_id = a.role_id
+          WHERE a.account_id = ANY(@accountIds)
+          ORDER BY a.account_id
+          FOR UPDATE OF a
+        '''),
+        parameters: {'accountIds': accountIds},
+      );
+      final accounts = <int, List<Object?>>{
+        for (final row in accountRows) row[0] as int: row.toList(),
+      };
+      final actor = accounts[actorAccountId];
+      final target = accounts[targetAccountId];
+      if (actor == null ||
+          target == null ||
+          actor[2] != initialRoleByAccount[actorAccountId] ||
+          target[2] != initialRoleByAccount[targetAccountId]) {
+        throw const RoleManagementConflictException();
+      }
+      if (actor[3] != true ||
+          target[3] != true ||
+          !eligibleStatusKeys.contains(actor[1] as String) ||
+          !eligibleStatusKeys.contains(target[1] as String)) {
+        return CredentialUpsertResult.notEligible;
+      }
+
+      final permissionRows = await transaction.execute(
+        Sql.named('''
+          SELECT g.role_id, p.permission_id, p.screen_key, p.action_key
+          FROM role_permission_grants AS g
+          INNER JOIN permissions AS p ON p.permission_id = g.permission_id
+          WHERE g.role_id = ANY(@roleIds)
+        '''),
+        parameters: {'roleIds': roleIds},
+      );
+      final scopeRows = await transaction.execute(
+        Sql.named('''
+          SELECT account_id, resource_key, record_key
+          FROM account_resource_scopes
+          WHERE account_id = ANY(@accountIds)
+        '''),
+        parameters: {'accountIds': accountIds},
+      );
+      if (!await _credentialAuthorityFromRows(
+        actorAccountId: actorAccountId,
+        targetAccountId: targetAccountId,
+        actorRoleId: actor[2] as int,
+        targetRoleId: target[2] as int,
+        accountIds: accountIds,
+        accountScreenKey: accountScreenKey,
+        accountResourceKey: accountResourceKey,
+        permissionRows: permissionRows,
+        scopeRows: scopeRows,
+      )) {
+        throw const AdminAuthorizationException();
+      }
+
+      await transaction.execute(
+        Sql.named('''
+          SELECT pg_advisory_xact_lock(0, hashtext(@username:text))
+        '''),
+        parameters: {'username': username},
+      );
+      final existingRows = await transaction.execute(
+        Sql.named('''
+          SELECT account_id
+          FROM account_credentials
+          WHERE username = @username
+          FOR UPDATE
+        '''),
+        parameters: {'username': username},
+      );
+      if (existingRows.isNotEmpty && existingRows.single[0] != targetAccountId) {
+        return CredentialUpsertResult.usernameConflict;
+      }
+
+      final currentRows = await transaction.execute(
+        Sql.named('''
+          SELECT account_id
+          FROM account_credentials
+          WHERE account_id = @targetAccountId
+        '''),
+        parameters: {'targetAccountId': targetAccountId},
+      );
+      final result = currentRows.isEmpty
+          ? CredentialUpsertResult.created
+          : CredentialUpsertResult.updated;
+
+      await transaction.execute(
+        Sql.named('''
+          INSERT INTO account_credentials (account_id, username, password_hash)
+          VALUES (@targetAccountId, @username, @passwordHash)
+          ON CONFLICT (account_id) DO UPDATE
+          SET username = EXCLUDED.username,
+              password_hash = EXCLUDED.password_hash
+        '''),
+        parameters: {
+          'targetAccountId': targetAccountId,
+          'username': username,
+          'passwordHash': passwordHash,
+        },
+      );
+      return result;
+    });
+  }
+
+  Future<bool> _credentialAuthorityFromRows({
+    required int actorAccountId,
+    required int targetAccountId,
+    required int actorRoleId,
+    required int targetRoleId,
+    required List<int> accountIds,
+    required String accountScreenKey,
+    required String accountResourceKey,
+    required List<List<Object?>> permissionRows,
+    required List<List<Object?>> scopeRows,
+  }) async {
+    final actorPermissionIds = <int>{};
+    final targetPermissionIds = <int>{};
+    var actorCanEditAccounts = false;
+    for (final row in permissionRows) {
+      final roleId = row[0] as int;
+      final permissionId = row[1] as int;
+      final screenKey = row[2] as String;
+      final actionKey = row[3] as String;
+      if (roleId == actorRoleId) {
+        actorPermissionIds.add(permissionId);
+        if (screenKey == accountScreenKey && actionKey == 'edit') {
+          actorCanEditAccounts = true;
+        }
+      }
+      if (roleId == targetRoleId) targetPermissionIds.add(permissionId);
+    }
+    if (!actorCanEditAccounts ||
+        !actorPermissionIds.containsAll(targetPermissionIds)) {
+      return false;
+    }
+
+    final actorScopes = <String>{};
+    final targetScopes = <String>{};
+    var actorScopesTargetAccount = false;
+    for (final row in scopeRows) {
+      final accountId = row[0] as int;
+      final resourceKey = row[1] as String;
+      final recordKey = row[2] as String;
+      final scopeKey = '$resourceKey\u001f$recordKey';
+      if (accountId == actorAccountId) actorScopes.add(scopeKey);
+      if (accountId == targetAccountId) targetScopes.add(scopeKey);
+      if (accountId == actorAccountId &&
+          resourceKey == accountResourceKey &&
+          recordKey == targetAccountId.toString()) {
+        actorScopesTargetAccount = true;
+      }
+    }
+    return actorScopesTargetAccount && actorScopes.containsAll(targetScopes);
+  }
+
 }
