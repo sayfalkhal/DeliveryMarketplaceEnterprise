@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
 import 'package:delivery_marketplace_api/auth/otp_transport/otp_transport.dart';
 
 import 'customer_otp_challenges.dart';
@@ -87,15 +88,18 @@ final class SecureOtpCodeGenerator implements OtpCodeGenerator {
 
 final class CustomerOtpService {
   CustomerOtpService({
+    required AuditEventStore auditEvents,
     required CustomerOtpChallenges challenges,
     required OtpTransport transport,
     required OtpPolicy policy,
     required OtpCodeGenerator codeGenerator,
-  }) : _challenges = challenges,
+  }) : _auditEvents = auditEvents,
+       _challenges = challenges,
        _transport = transport,
        _policy = policy,
        _codeGenerator = codeGenerator;
 
+  final AuditEventStore _auditEvents;
   final CustomerOtpChallenges _challenges;
   final OtpTransport _transport;
   final OtpPolicy _policy;
@@ -115,7 +119,13 @@ final class CustomerOtpService {
       requestWindow: _policy.requestWindow,
       maxRequests: _policy.maxRequests,
     );
-    if (challenge == null) return null;
+    if (challenge == null) {
+      await _auditEvents.append(
+        operationKey: 'auth.customer.otp.request',
+        resultKey: 'denied',
+      );
+      return null;
+    }
 
     try {
       await _transport.sendCode(phoneNumber: phoneNumber, code: code);
@@ -123,6 +133,12 @@ final class CustomerOtpService {
         await _challenges.invalidate(challenge.challengeId);
         return null;
       }
+      await _auditEvents.append(
+        actorAccountId: challenge.accountId,
+        subjectAccountId: challenge.accountId,
+        operationKey: 'auth.customer.otp.request',
+        resultKey: 'success',
+      );
       return OtpChallengeReceipt(
         challengeId: challenge.challengeId,
         expiresAt: challenge.expiresAt,
@@ -133,6 +149,12 @@ final class CustomerOtpService {
       } catch (_) {
         // sent_at remains unset, so consumption still fails closed.
       }
+      await _auditEvents.append(
+        actorAccountId: challenge.accountId,
+        subjectAccountId: challenge.accountId,
+        operationKey: 'auth.customer.otp.request',
+        resultKey: 'failure',
+      );
       throw const OtpDeliveryException();
     }
   }
@@ -140,7 +162,19 @@ final class CustomerOtpService {
   Future<VerifiedCustomerPhone?> verify({
     required int challengeId,
     required String code,
-  }) => _challenges.consume(challengeId: challengeId, code: code);
+  }) async {
+    final verified = await _challenges.consume(
+      challengeId: challengeId,
+      code: code,
+    );
+    if (verified == null) {
+      await _auditEvents.append(
+        operationKey: 'auth.customer.otp.verify',
+        resultKey: 'denied',
+      );
+    }
+    return verified;
+  }
 }
 
 final class OtpChallengeReceipt {
