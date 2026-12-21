@@ -184,6 +184,11 @@ final class AdminAccountRoutes {
         await _respond(request.response, HttpStatus.ok, {'assigned': true});
         return true;
       }
+    } on RoleManagementConflictException {
+      await _respond(request.response, HttpStatus.conflict, {
+        'error': 'conflict',
+      });
+      return true;
     } on EmployeeUsernameConflictException {
       await _respond(request.response, HttpStatus.conflict, {
         'error': 'conflict',
