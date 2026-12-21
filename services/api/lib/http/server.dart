@@ -107,7 +107,7 @@ Future<void> _handleRequest(
 
     final claims = await authentication.authenticate(request);
     if (isSuspiciousEventsRoute) {
-      await activeSuspiciousEventsApi!.handle(request, claims: claims);
+      await activeSuspiciousEventsApi.handle(request, claims: claims);
       return;
     }
 
