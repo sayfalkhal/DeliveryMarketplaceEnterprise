@@ -1041,7 +1041,7 @@ final class _RecordingOtpTransport implements OtpTransport {
         final hmacRows = await connection.execute(
           Sql.named('''
             SELECT username_hmac
-            FROM staff_login_failures
+            FROM staff_login_attempts
             WHERE encode(username_hmac, 'hex') = @digest
           '''),
           parameters: {'digest': throttledUsernameDigest},
@@ -1057,7 +1057,7 @@ final class _RecordingOtpTransport implements OtpTransport {
             SELECT column_name
             FROM information_schema.columns
             WHERE table_schema = current_schema()
-              AND table_name = 'staff_login_failures'
+              AND table_name = 'staff_login_attempts'
           '''),
         );
         expect(
