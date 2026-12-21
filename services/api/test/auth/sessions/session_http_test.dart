@@ -111,8 +111,10 @@ void main() {
           const {'CUSTOMER_ELIGIBLE_STATUS_KEYS': 'test-eligible'},
         );
         final otpService = CustomerOtpService(
+          auditEvents: AuditEventStore(connection),
           challenges: CustomerOtpChallenges(
             connection: connection,
+            auditEvents: AuditEventStore(connection),
             hmacKey: utf8.encode(_otpHmacKey),
             eligibilityPolicy: eligibilityPolicy,
             now: () => now,
