@@ -92,10 +92,13 @@ void main() {
       targetHasWiderScope: false,
     );
     Connection? lockConnection;
+    Connection? observerConnection;
     Future<_HttpResult>? credentialFuture;
     try {
       lockConnection = await _connectOrFail(fixture.settings);
       await lockConnection.execute('SET search_path TO "' + fixture.schema + '"');
+      observerConnection = await _connectOrFail(fixture.settings);
+      await observerConnection.execute('SET search_path TO "' + fixture.schema + '"');
       await lockConnection.runTx<void>((transaction) async {
         await transaction.execute(
           'LOCK TABLE account_resource_scopes IN ROW EXCLUSIVE MODE',
@@ -112,7 +115,7 @@ void main() {
           },
         );
         await _waitForBlockedQuery(
-          fixture.connection,
+          observerConnection,
           '%LOCK TABLE account_resource_scopes IN SHARE MODE%',
           'Timed out waiting for credential upsert to reach the scope lock.',
         );
@@ -140,6 +143,9 @@ void main() {
       if (lockConnection != null) {
         await closePostgresConnection(lockConnection);
       }
+      if (observerConnection != null) {
+        await closePostgresConnection(observerConnection);
+      }
       await fixture.close();
     }
   });
@@ -151,9 +157,12 @@ void main() {
     );
     Connection? lockConnection;
     Connection? replaceConnection;
+    Connection? observerConnection;
     try {
       lockConnection = await _connectOrFail(fixture.settings);
       await lockConnection.execute('SET search_path TO "' + fixture.schema + '"');
+      observerConnection = await _connectOrFail(fixture.settings);
+      await observerConnection.execute('SET search_path TO "' + fixture.schema + '"');
       replaceConnection = await _connectOrFail(fixture.settings);
       await replaceConnection.execute('SET search_path TO "' + fixture.schema + '"');
       final staffPolicy = EmployeeAuthenticationPolicy.fromEnvironment(
@@ -194,7 +203,7 @@ void main() {
           permissionIds: const <int>[],
         );
         await _waitForBlockedQuery(
-          fixture.connection,
+          observerConnection,
           '%FROM roles%FOR UPDATE%',
           'Timed out waiting for replaceRolePermissions to reach the role lock.',
         );
@@ -211,7 +220,7 @@ void main() {
           },
         );
         await _waitForBlockedQuery(
-          fixture.connection,
+          observerConnection,
           '%LOCK TABLE role_permission_grants IN SHARE MODE%',
           'Timed out waiting for credential upsert to reach the grants lock.',
         );
@@ -230,6 +239,9 @@ void main() {
       }
       if (replaceConnection != null) {
         await closePostgresConnection(replaceConnection);
+      }
+      if (observerConnection != null) {
+        await closePostgresConnection(observerConnection);
       }
       await fixture.close();
     }
