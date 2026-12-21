@@ -95,6 +95,7 @@ void main() {
         );
         final sessions = SessionService(
           connection: serviceConnection,
+          auditEvents: AuditEventStore(serviceConnection),
           policy: SessionPolicy.fromEnvironment(const {
             'SESSION_TTL_SECONDS': '60',
           }),
@@ -162,6 +163,7 @@ void main() {
         );
         final adminAccountManagementService = AdminAccountManagementService(
           connection: serviceConnection,
+          auditEventStore: AuditEventStore(serviceConnection),
           authorization: AuthorizationService(
             AuthorizationRepository(serviceConnection),
           ),
@@ -190,6 +192,7 @@ void main() {
         await parallelConnection.execute('SET search_path TO "$schema"');
         final parallelSessions = SessionService(
           connection: parallelConnection,
+          auditEvents: AuditEventStore(parallelConnection),
           policy: SessionPolicy.fromEnvironment(const {
             'SESSION_TTL_SECONDS': '60',
           }),
@@ -209,6 +212,7 @@ void main() {
         final parallelAdminAccountManagementService =
             AdminAccountManagementService(
               connection: parallelConnection,
+              auditEventStore: AuditEventStore(parallelConnection),
               authorization: AuthorizationService(
                 AuthorizationRepository(parallelConnection),
               ),
