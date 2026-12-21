@@ -41,12 +41,17 @@ final class AuditEventStore {
     'admin.account.role.assign',
     'admin.account.credentials.set',
     'admin.audit.suspicious_events.list',
+    'admin.approval.request',
+    'admin.approval.list',
+    'admin.approval.review',
   };
 
   static const allowedResultKeys = <String>{
     'success',
     'failure',
     'denied',
+    'approved',
+    'rejected',
   };
 
   final Connection _connection;
