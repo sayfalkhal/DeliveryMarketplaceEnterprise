@@ -146,7 +146,7 @@ final class SensitiveApprovalService {
                request_audit_event_id)
             VALUES
               (@operationKey, @targetResourceKey, @targetRecordKey,
-               @operationParameters:jsonb, @requesterAccountId, 'pending',
+               CAST(@operationParameters AS JSONB), @requesterAccountId, 'pending',
                @auditEventId)
             RETURNING approval_id
           '''),

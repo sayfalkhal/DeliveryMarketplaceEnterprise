@@ -192,6 +192,7 @@ void main() {
             'operationKey': _operationKey,
             'targetResourceKey': _resourceKey,
             'targetRecordKey': 'fixture-record',
+            'operationParameters': const <String, Object?>{},
           },
         );
         expect(unconfigured.statusCode, HttpStatus.notFound);
@@ -220,6 +221,7 @@ void main() {
             'operationKey': 'test.unapproved.operation',
             'targetResourceKey': _resourceKey,
             'targetRecordKey': 'fixture-record',
+            'operationParameters': const <String, Object?>{},
           },
         );
         expect(unapprovedOperation.statusCode, HttpStatus.forbidden);
@@ -234,6 +236,7 @@ void main() {
             'operationKey': _operationKey,
             'targetResourceKey': _resourceKey,
             'targetRecordKey': 'fixture-record',
+            'operationParameters': const <String, Object?>{},
             'payload': 'fixture-sensitive-payload',
           },
         );
