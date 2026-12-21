@@ -6,6 +6,7 @@ import 'package:delivery_marketplace_api/accounts/account_repository.dart';
 import 'package:delivery_marketplace_api/accounts/admin/admin_account_management_service.dart';
 import 'package:delivery_marketplace_api/accounts/employee_credentials_repository.dart';
 import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
+import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
 import 'package:delivery_marketplace_api/auth/otp/customer_otp_challenges.dart';
 import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
 import 'package:delivery_marketplace_api/auth/otp_transport/otp_transport.dart';
@@ -144,6 +145,7 @@ void main() {
         );
         final sessions = SessionService(
           connection: secondConnection,
+          auditEvents: AuditEventStore(secondConnection),
           policy: SessionPolicy.fromEnvironment(const {
             'SESSION_TTL_SECONDS': '60',
           }),
