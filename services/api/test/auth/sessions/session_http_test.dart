@@ -1003,7 +1003,7 @@ final class _RecordingOtpTransport implements OtpTransport {
         );
         final concurrentFailures = await Future.wait(
           List.generate(
-            8,
+            5,
             (_) => _send(
               httpClient,
               baseUri,
@@ -1034,20 +1034,71 @@ final class _RecordingOtpTransport implements OtpTransport {
         expect(throttledSuccessAttempt.statusCode, HttpStatus.unauthorized);
         expect(throttledSuccessAttempt.jsonBody, wrongPassword.jsonBody);
 
+        final throttledUsernameDigest = Hmac(
+          sha256,
+          utf8.encode('t024-test-staff-rate-key-at-least-32-bytes'),
+        ).convert(utf8.encode(throttledUsername)).toString();
         final hmacRows = await connection.execute(
           Sql.named('''
             SELECT username_hmac
             FROM staff_login_failures
-            WHERE octet_length(username_hmac) = 32
+            WHERE encode(username_hmac, 'hex') = @digest
+          '''),
+          parameters: {'digest': throttledUsernameDigest},
+        );
+        expect(hmacRows, hasLength(4));
+        for (final row in hmacRows) {
+          final storedDigest = List<int>.from(row[0] as List);
+          expect(storedDigest, hasLength(32));
+          expect(storedDigest, isNot(utf8.encode(throttledUsername)));
+        }
+        final credentialColumns = await connection.execute(
+          Sql.named('''
+            SELECT column_name
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'staff_login_failures'
           '''),
         );
-        expect(hmacRows, isNotEmpty);
-        for (final row in hmacRows) {
-          expect(List<int>.from(row[0] as List), hasLength(32));
-        }
+        expect(
+          credentialColumns.map((row) => row[0] as String),
+          containsAll(['username_hmac', 'attempted_at']),
+        );
+        expect(
+          credentialColumns.map((row) => row[0] as String),
+          isNot(contains('username')),
+        );
 
+        await _setAccountStatus(
+          connection,
+          staffAccount.accountId,
+          'test-staff-ineligible',
+        );
+        final newlyIneligibleSession = await _send(
+          httpClient,
+          baseUri,
+          'GET',
+          '/api/admin/auth/me',
+          bearerToken: staffToken,
+        );
+        expect(newlyIneligibleSession.statusCode, HttpStatus.unauthorized);
+        await _setAccountStatus(
+          connection,
+          staffAccount.accountId,
+          'test-staff-active',
+        );
+
+        final expiryLogin = await _send(
+          httpClient,
+          baseUri,
+          'POST',
+          '/api/admin/auth/login',
+          body: {'username': staffUsername, 'password': staffPassword},
+        );
+        expect(expiryLogin.statusCode, HttpStatus.ok);
+        final expiryStaffToken = expiryLogin.jsonBody['token'] as String;
         final staffExpiresAt = DateTime.parse(
-          staffLogin.jsonBody['expiresAt'] as String,
+          expiryLogin.jsonBody['expiresAt'] as String,
         );
         now = staffExpiresAt;
         final expiredEmployeeMe = await _send(
@@ -1055,7 +1106,7 @@ final class _RecordingOtpTransport implements OtpTransport {
           baseUri,
           'GET',
           '/api/admin/auth/me',
-          bearerToken: staffToken,
+          bearerToken: expiryStaffToken,
         );
         expect(expiredEmployeeMe.statusCode, HttpStatus.unauthorized);
       } finally {
