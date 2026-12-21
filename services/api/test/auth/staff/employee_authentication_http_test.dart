@@ -312,6 +312,35 @@ void main() {
           '/api/admin/auth/login',
           body: {'username': staffUsername, 'password': 'wrong-test-password'},
         );
+        final employeeAuditRows = await serviceConnection.execute(
+          Sql.named('''
+            SELECT actor_account_id, subject_account_id, operation_key, result_key
+            FROM audit_events
+            WHERE operation_key = @operation
+            ORDER BY event_id
+          '''),
+          parameters: {'operation': 'auth.employee.login'},
+        );
+        expect(employeeAuditRows, hasLength(3));
+        expect(employeeAuditRows.first[0], employee.accountId);
+        expect(employeeAuditRows.first[1], isNull);
+        expect(employeeAuditRows.first[3], 'success');
+        for (final row in employeeAuditRows.skip(1)) {
+          expect(row[0], isNull);
+          expect(row[1], isNull);
+          expect(row[2], 'auth.employee.login');
+          expect(row[3], 'denied');
+        }
+        expect(
+          employeeAuditRows.toString(),
+          isNot(contains(staffUsername)),
+        );
+        expect(
+          employeeAuditRows.toString(),
+          isNot(contains(staffPassword)),
+        );
+        expect(employeeAuditRows.toString(), isNot(contains(staffHash)));
+
         final wrongCaseUsername = await _send(
           httpClient,
           baseUri,
@@ -368,6 +397,37 @@ void main() {
           },
         );
         expect(customerLogin.statusCode, HttpStatus.ok);
+        final otpAuditRows = await serviceConnection.execute(
+          Sql.named('''
+            SELECT actor_account_id, subject_account_id, operation_key, result_key
+            FROM audit_events
+            WHERE operation_key IN (@requestOperation, @verifyOperation)
+            ORDER BY event_id
+          '''),
+          parameters: {
+            'requestOperation': 'auth.customer.otp.request',
+            'verifyOperation': 'auth.customer.otp.verify',
+          },
+        );
+        expect(
+          otpAuditRows.any(
+            (row) =>
+                row[2] == 'auth.customer.otp.request' &&
+                row[3] == 'success',
+          ),
+          isTrue,
+        );
+        expect(
+          otpAuditRows.any(
+            (row) =>
+                row[2] == 'auth.customer.otp.verify' &&
+                row[3] == 'success',
+          ),
+          isTrue,
+        );
+        expect(otpAuditRows.toString(), isNot(contains('123456')));
+        expect(otpAuditRows.toString(), isNot(contains(_otpHmacKey)));
+
         final customerToken = customerLogin.jsonBody['token'] as String;
         final customerOnAdminIdentity = await _send(
           httpClient,
