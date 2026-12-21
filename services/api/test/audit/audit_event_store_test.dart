@@ -30,7 +30,7 @@ void main() {
         roleKey: 'admin',
         status: 'test-staff-active',
       );
-      const store = AuditEventStore(connection);
+      final store = AuditEventStore(connection);
       final success = await store.append(
         actorAccountId: account.accountId,
         operationKey: 'auth.employee.login',
@@ -114,7 +114,7 @@ void main() {
         roleKey: 'admin',
         status: 'test-staff-active',
       );
-      const store = AuditEventStore(connection);
+      final store = AuditEventStore(connection);
       final event = await store.append(
         actorAccountId: account.accountId,
         operationKey: 'admin.account.credentials.set',
@@ -124,7 +124,7 @@ void main() {
       await expectLater(
         store.append(
           actorAccountId: account.accountId,
-          operationKey: 'auth.employee.login.password=fixture',
+          operationKey: 'AUTH.employee.login',
           resultKey: 'failure',
         ),
         throwsA(isA<ArgumentError>()),
@@ -133,7 +133,7 @@ void main() {
         store.append(
           actorAccountId: account.accountId,
           operationKey: 'admin.role.rename',
-          resultKey: 'token=fixture',
+          resultKey: 'invalid-result',
         ),
         throwsA(isA<ArgumentError>()),
       );
