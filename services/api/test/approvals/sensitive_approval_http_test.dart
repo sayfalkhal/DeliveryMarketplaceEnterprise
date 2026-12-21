@@ -284,6 +284,7 @@ void main() {
           'operationKey',
           'targetResourceKey',
           'targetRecordKey',
+          'operationParameters',
           'requesterAccountId',
           'requestedAt',
         });
