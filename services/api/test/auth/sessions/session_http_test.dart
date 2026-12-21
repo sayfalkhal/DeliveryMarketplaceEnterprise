@@ -155,6 +155,7 @@ void main() {
         );
         final employeeAuthenticationService = EmployeeAuthenticationService(
           credentials: EmployeeCredentialsRepository(secondConnection),
+          auditEvents: AuditEventStore(secondConnection),
           passwordHasher: Argon2idPasswordHasher(),
           policy: employeePolicy,
           sessions: sessions,
