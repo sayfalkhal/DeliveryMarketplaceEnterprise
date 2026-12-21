@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
 import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
 import 'package:delivery_marketplace_api/auth/otp/customer_otp_challenges.dart';
 import 'package:delivery_marketplace_api/auth/staff/employee_authentication_policy.dart';
@@ -65,12 +66,14 @@ final class OwnedSession {
 final class SessionService {
   SessionService({
     required Connection connection,
+    required AuditEventStore auditEvents,
     required SessionPolicy policy,
     required AccountEligibilityPolicy customerEligibilityPolicy,
     required EmployeeAuthenticationPolicy employeeEligibilityPolicy,
     DateTime Function()? clock,
     Random? random,
   }) : _connection = connection,
+       _auditEvents = auditEvents,
        _policy = policy,
        _customerEligibilityPolicy = customerEligibilityPolicy,
        _employeeEligibilityPolicy = employeeEligibilityPolicy,
@@ -82,6 +85,7 @@ final class SessionService {
   }
 
   final Connection _connection;
+  final AuditEventStore _auditEvents;
   final SessionPolicy _policy;
   final AccountEligibilityPolicy _customerEligibilityPolicy;
   final EmployeeAuthenticationPolicy _employeeEligibilityPolicy;
@@ -208,6 +212,13 @@ final class SessionService {
           'expiresAt': expiresAt,
           'principalKind': SessionPrincipalKind.employee.name,
         },
+      );
+      await _auditEvents.appendInTransaction(
+        transaction,
+        actorAccountId: accountId,
+        subjectAccountId: accountId,
+        operationKey: 'auth.employee.login',
+        resultKey: 'success',
       );
       return SessionTokenReceipt(
         token: token,
@@ -428,6 +439,13 @@ final class SessionService {
           'principalKind': principalKind.name,
           'revokedAt': now,
         },
+      );
+      await _auditEvents.appendInTransaction(
+        transaction,
+        actorAccountId: accountId,
+        subjectAccountId: accountId,
+        operationKey: 'auth.session.rotate',
+        resultKey: 'success',
       );
       return SessionTokenReceipt(
         token: token,
