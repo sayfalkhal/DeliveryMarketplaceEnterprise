@@ -85,16 +85,76 @@ void main() {
     }
   });
 
+
+  test('credential write rechecks account scope after concurrent scope removal', () async {
+    final fixture = await _createCredentialSecurityFixture(
+      targetHasExtraPermission: false,
+      targetHasWiderScope: false,
+    );
+    Connection? lockConnection;
+    Future<_HttpResult>? credentialFuture;
+    try {
+      lockConnection = await _connectOrFail(fixture.settings);
+      await lockConnection.execute('SET search_path TO "' + fixture.schema + '"');
+      await lockConnection.runTx<void>((transaction) async {
+        await transaction.execute(
+          'LOCK TABLE account_resource_scopes IN ROW EXCLUSIVE MODE',
+        );
+        credentialFuture = _send(
+          fixture.client,
+          fixture.base,
+          'PUT',
+          '/api/admin/accounts/' + fixture.targetAccountId.toString() + '/credentials',
+          bearerToken: fixture.actorToken,
+          body: {
+            'username': 'fixture.t025.scope-race',
+            'password': 'test-only-scope-race',
+          },
+        );
+        await _waitForBlockedQuery(
+          fixture.connection,
+          '%LOCK TABLE account_resource_scopes IN SHARE MODE%',
+          'Timed out waiting for credential upsert to reach the scope lock.',
+        );
+        await transaction.execute(
+          Sql.named('''
+            DELETE FROM account_resource_scopes
+            WHERE account_id = @actor_id:int8
+              AND resource_key = @resource_key:text
+              AND record_key = @record_key:text
+          '''),
+          parameters: {
+            'actor_id': fixture.actorAccountId,
+            'resource_key': _accountResource,
+            'record_key': fixture.targetAccountId.toString(),
+          },
+        );
+      });
+      final rejected = await credentialFuture!;
+      expect(rejected.statusCode, HttpStatus.forbidden);
+      final row = await _credentialForAccount(fixture.connection, fixture.targetAccountId);
+      expect(row, isNotNull);
+      expect(row!.username, fixture.originalUsername);
+      expect(row.passwordHash, fixture.originalPasswordHash);
+    } finally {
+      if (lockConnection != null) {
+        await closePostgresConnection(lockConnection);
+      }
+      await fixture.close();
+    }
+  });
+
   test('credential write rechecks role grants after concurrent permission replacement', () async {
     final fixture = await _createCredentialSecurityFixture(
       targetHasExtraPermission: false,
       targetHasWiderScope: false,
     );
     Connection? lockConnection;
+    Connection? replaceConnection;
     try {
       lockConnection = await _connectOrFail(fixture.settings);
       await lockConnection.execute('SET search_path TO "' + fixture.schema + '"');
-      final replaceConnection = await _connectOrFail(fixture.settings);
+      replaceConnection = await _connectOrFail(fixture.settings);
       await replaceConnection.execute('SET search_path TO "' + fixture.schema + '"');
       final staffPolicy = EmployeeAuthenticationPolicy.fromEnvironment(
         const {
@@ -104,10 +164,11 @@ void main() {
           'STAFF_LOGIN_RATE_LIMIT_KEY': _rateKey,
         },
       );
+      final replacementDatabase = replaceConnection;
       final replacementService = AdminAccountManagementService(
-        connection: replaceConnection,
-        authorization: AuthorizationService(AuthorizationRepository(replaceConnection)),
-        employeeCredentialsRepository: EmployeeCredentialsRepository(replaceConnection),
+        connection: replacementDatabase,
+        authorization: AuthorizationService(AuthorizationRepository(replacementDatabase)),
+        employeeCredentialsRepository: EmployeeCredentialsRepository(replacementDatabase),
         employeeAuthenticationPolicy: staffPolicy,
         passwordHasher: Argon2idPasswordHasher(),
         roleScreenKey: _roleScreen,
@@ -167,7 +228,9 @@ void main() {
       if (lockConnection != null) {
         await closePostgresConnection(lockConnection);
       }
-      await closePostgresConnection(replaceConnection);
+      if (replaceConnection != null) {
+        await closePostgresConnection(replaceConnection);
+      }
       await fixture.close();
     }
   });
