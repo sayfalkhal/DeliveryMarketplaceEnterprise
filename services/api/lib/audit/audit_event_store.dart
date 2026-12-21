@@ -19,12 +19,12 @@ final class AuditEvent {
   final String resultKey;
 }
 
-/// Appends an audit fact using only account references and safe keys.
+/// Appends immutable audit facts using only account references and safe keys.
 ///
-/// Callers must pass stable, application-defined operation/result keys. Never
-/// pass request bodies, usernames, phone numbers, credentials, OTPs, tokens,
-/// headers, or other user-supplied values. Read access belongs behind the
-/// AuthorizationService and record-scope checks at the API boundary.
+/// Callers must pass allowlisted application-defined keys. Never pass request
+/// bodies, usernames, phone numbers, credentials, OTPs, tokens, headers, or
+/// other user-supplied values. Read access belongs behind authorization and
+/// record-scope checks at the API boundary.
 final class AuditEventStore {
   const AuditEventStore(this._connection);
 
@@ -55,6 +55,36 @@ final class AuditEventStore {
     int? subjectAccountId,
     required String operationKey,
     required String resultKey,
+  }) => _append(
+    _connection,
+    actorAccountId: actorAccountId,
+    subjectAccountId: subjectAccountId,
+    operationKey: operationKey,
+    resultKey: resultKey,
+  );
+
+  /// Appends within an existing transaction so a protected mutation/session
+  /// and its audit fact commit or roll back together.
+  Future<AuditEvent> appendInTransaction(
+    TxSession transaction, {
+    int? actorAccountId,
+    int? subjectAccountId,
+    required String operationKey,
+    required String resultKey,
+  }) => _append(
+    transaction,
+    actorAccountId: actorAccountId,
+    subjectAccountId: subjectAccountId,
+    operationKey: operationKey,
+    resultKey: resultKey,
+  );
+
+  Future<AuditEvent> _append(
+    Session session, {
+    int? actorAccountId,
+    int? subjectAccountId,
+    required String operationKey,
+    required String resultKey,
   }) async {
     if (actorAccountId != null && actorAccountId <= 0) {
       throw ArgumentError.value(
@@ -77,7 +107,7 @@ final class AuditEventStore {
       throw const ArgumentError('resultKey is not allowed.');
     }
 
-    final rows = await _connection.execute(
+    final rows = await session.execute(
       Sql.named('''
         INSERT INTO audit_events
           (actor_account_id, subject_account_id, operation_key, result_key)
@@ -105,4 +135,3 @@ final class AuditEventStore {
     );
   }
 }
-
