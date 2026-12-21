@@ -1,6 +1,7 @@
 import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
 import 'package:delivery_marketplace_api/authorization/authorization_policy.dart';
 import 'package:delivery_marketplace_api/accounts/employee_credentials_repository.dart';
+import 'package:delivery_marketplace_api/approvals/sensitive_approval_service.dart';
 import 'package:delivery_marketplace_api/auth/password/password_hasher.dart';
 import 'package:delivery_marketplace_api/auth/staff/employee_authentication_policy.dart';
 import 'package:delivery_marketplace_api/authorization/authorization_service.dart';
@@ -67,11 +68,13 @@ final class AdminAccountManagementService {
     required String roleResourceKey,
     required String accountScreenKey,
     required String accountResourceKey,
+    SensitiveApprovalService? sensitiveApprovalService,
   }) : _auditEvents = auditEventStore,
        _authorization = authorization,
        _employeeCredentials = employeeCredentialsRepository,
        _employeeEligibilityPolicy = employeeAuthenticationPolicy,
        _passwordHasher = passwordHasher,
+       _sensitiveApprovals = sensitiveApprovalService,
        _repository = _AdminAccountRepository(connection, auditEventStore),
        _roleScreenKey = _requireKey(roleScreenKey, 'roleScreenKey'),
        _roleResourceKey = _requireKey(roleResourceKey, 'roleResourceKey'),
@@ -86,15 +89,14 @@ final class AdminAccountManagementService {
   final EmployeeCredentialsRepository _employeeCredentials;
   final EmployeeAuthenticationPolicy _employeeEligibilityPolicy;
   final PasswordHasher _passwordHasher;
+  final SensitiveApprovalService? _sensitiveApprovals;
   final _AdminAccountRepository _repository;
   final String _roleScreenKey;
   final String _roleResourceKey;
   final String _accountScreenKey;
   final String _accountResourceKey;
 
-  Future<List<ManagedRole>> listRoles({
-    required int actorAccountId,
-  }) async {
+  Future<List<ManagedRole>> listRoles({required int actorAccountId}) async {
     await _requireAction(
       actorAccountId: actorAccountId,
       screenKey: _roleScreenKey,
@@ -308,12 +310,65 @@ final class AdminAccountManagementService {
     );
   }
 
+  Future<int> requestEmployeeCredentialApproval({
+    required int actorAccountId,
+    required int targetAccountId,
+    required String username,
+  }) async {
+    final approvals = _sensitiveApprovals;
+    if (approvals == null ||
+        actorAccountId <= 0 ||
+        targetAccountId <= 0 ||
+        actorAccountId == targetAccountId ||
+        username.trim().isEmpty) {
+      throw const AdminAuthorizationException();
+    }
+    if (!await _authorization.allowsRecordAction(
+      accountId: actorAccountId,
+      screenKey: _accountScreenKey,
+      action: AuthorizationAction.edit,
+      resourceKey: _accountResourceKey,
+      recordKey: targetAccountId.toString(),
+    )) {
+      throw const AdminAuthorizationException();
+    }
+    final eligibleStatusKeys = _employeeEligibilityPolicy.eligibleStatusKeys;
+    if (!await _repository.canManageEmployeeCredentials(
+      actorAccountId: actorAccountId,
+      targetAccountId: targetAccountId,
+      eligibleStatusKeys: eligibleStatusKeys,
+      accountScreenKey: _accountScreenKey,
+      accountResourceKey: _accountResourceKey,
+    )) {
+      throw const AdminAuthorizationException();
+    }
+    final expected = await _repository.employeeCredentialApprovalSnapshot(
+      targetAccountId: targetAccountId,
+      eligibleStatusKeys: eligibleStatusKeys,
+    );
+    return approvals.request(
+      requesterAccountId: actorAccountId,
+      operationKey: 'admin.account.credentials.set',
+      targetResourceKey: _accountResourceKey,
+      targetRecordKey: targetAccountId.toString(),
+      operationParameters: {'username': username.trim(), ...expected},
+    );
+  }
+
   Future<void> setEmployeeCredentials({
     required int actorAccountId,
     required int targetAccountId,
     required String username,
     required String password,
+    int? approvalId,
   }) async {
+    final approvals = _sensitiveApprovals;
+    if (approvals == null || approvalId == null || approvalId <= 0) {
+      throw const AdminAuthorizationException();
+    }
+    if (actorAccountId == targetAccountId) {
+      throw const AdminAuthorizationException();
+    }
     final allowed = await _authorization.allowsRecordAction(
       accountId: actorAccountId,
       screenKey: _accountScreenKey,
@@ -347,26 +402,54 @@ final class AdminAccountManagementService {
       throw const AdminAuthorizationException();
     }
 
-    final passwordHash = await _passwordHasher.hash(password);
-    final result = await _repository.upsertEmployeeCredentials(
-      actorAccountId: actorAccountId,
+    final expected = await _repository.employeeCredentialApprovalSnapshot(
       targetAccountId: targetAccountId,
-      username: username,
-      passwordHash: passwordHash,
       eligibleStatusKeys: eligibleStatusKeys,
-      accountScreenKey: _accountScreenKey,
-      accountResourceKey: _accountResourceKey,
     );
-    switch (result) {
-      case CredentialUpsertResult.created:
-      case CredentialUpsertResult.updated:
-        return;
-      case CredentialUpsertResult.notEligible:
-        throw const RoleManagementException(
-          'Account is not eligible for employee credentials.',
+    final passwordHash = await _passwordHasher.hash(password);
+    final result = await approvals.executeApproved<CredentialUpsertResult>(
+      executorAccountId: actorAccountId,
+      approvalId: approvalId,
+      operationKey: 'admin.account.credentials.set',
+      targetResourceKey: _accountResourceKey,
+      targetRecordKey: targetAccountId.toString(),
+      expectedOperationParameters: {'username': username.trim(), ...expected},
+      execute: (transaction, request) async {
+        if (request.requesterAccountId == targetAccountId) {
+          throw const AdminAuthorizationException();
+        }
+        final result = await _repository.upsertEmployeeCredentialsInTransaction(
+          transaction: transaction,
+          actorAccountId: actorAccountId,
+          targetAccountId: targetAccountId,
+          username: username.trim(),
+          passwordHash: passwordHash,
+          eligibleStatusKeys: eligibleStatusKeys,
+          accountScreenKey: _accountScreenKey,
+          accountResourceKey: _accountResourceKey,
+          expectedRoleId: expected['expectedRoleId'] as int,
+          expectedAccountStatus: expected['expectedAccountStatus'] as String,
+          expectedCredentialVersion:
+              expected['expectedCredentialVersion'] as int,
         );
-      case CredentialUpsertResult.usernameConflict:
-        throw const EmployeeUsernameConflictException();
+        switch (result) {
+          case CredentialUpsertResult.created:
+          case CredentialUpsertResult.updated:
+            return result;
+          case CredentialUpsertResult.notEligible:
+            throw const RoleManagementException(
+              'Account is not eligible for employee credentials.',
+            );
+          case CredentialUpsertResult.usernameConflict:
+            throw const EmployeeUsernameConflictException();
+        }
+      },
+    );
+    if (result != CredentialUpsertResult.created &&
+        result != CredentialUpsertResult.updated) {
+      throw StateError(
+        'The credential transaction returned an invalid result.',
+      );
     }
   }
 
@@ -470,10 +553,7 @@ class _AdminAccountRepository {
           VALUES (@roleKey, @displayName, FALSE, TRUE)
           RETURNING role_id
         '''),
-        parameters: {
-          'roleKey': roleKey,
-          'displayName': displayName,
-        },
+        parameters: {'roleKey': roleKey, 'displayName': displayName},
       );
       final roleId = rows.single[0] as int;
       await transaction.execute(
@@ -505,18 +585,15 @@ class _AdminAccountRepository {
   }) async {
     return _connection.runTx<bool>((transaction) async {
       final rows = await transaction.execute(
-      Sql.named('''
+        Sql.named('''
         UPDATE roles
         SET display_name = @displayName
         WHERE role_id = @roleId
           AND is_system_role = FALSE
         RETURNING role_id
       '''),
-      parameters: {
-        'roleId': roleId,
-        'displayName': displayName,
-      },
-    );
+        parameters: {'roleId': roleId, 'displayName': displayName},
+      );
       if (rows.isNotEmpty) {
         await _auditEvents.appendInTransaction(
           transaction,
@@ -529,10 +606,7 @@ class _AdminAccountRepository {
     });
   }
 
-  Future<bool> deleteRole({
-    required int actorAccountId,
-    required int roleId,
-  }) {
+  Future<bool> deleteRole({required int actorAccountId, required int roleId}) {
     return _connection.runTx<bool>((transaction) async {
       // Match credential provisioning: grant-table lock precedes role-row lock.
       await transaction.execute(
@@ -803,10 +877,7 @@ class _AdminAccountRepository {
             INSERT INTO role_permission_grants (role_id, permission_id)
             VALUES (@roleId, @permissionId)
           '''),
-          parameters: {
-            'roleId': roleId,
-            'permissionId': permissionId,
-          },
+          parameters: {'roleId': roleId, 'permissionId': permissionId},
         );
       }
       await _auditEvents.appendInTransaction(
@@ -836,7 +907,8 @@ class _AdminAccountRepository {
         'LOCK TABLE role_permission_grants IN SHARE MODE',
       );
 
-      final accountIds = <int>{actorAccountId, targetAccountId}.toList()..sort();
+      final accountIds = <int>{actorAccountId, targetAccountId}.toList()
+        ..sort();
       final initialAccountRows = await transaction.execute(
         Sql.named('''
           SELECT account_id, role_id
@@ -909,7 +981,8 @@ class _AdminAccountRepository {
           .where((row) => row[0] == roleId)
           .map((row) => row[1] as int)
           .toSet();
-      if (currentActorPermissionIds.length != expectedActorPermissionIds.length ||
+      if (currentActorPermissionIds.length !=
+              expectedActorPermissionIds.length ||
           !currentActorPermissionIds.containsAll(expectedActorPermissionIds) ||
           currentTargetPermissionIds.length != expectedPermissionIds.length ||
           !currentTargetPermissionIds.containsAll(expectedPermissionIds)) {
@@ -944,10 +1017,7 @@ class _AdminAccountRepository {
           WHERE account_id = @targetAccountId
           RETURNING account_id
         '''),
-        parameters: {
-          'targetAccountId': targetAccountId,
-          'roleId': roleId,
-        },
+        parameters: {'targetAccountId': targetAccountId, 'roleId': roleId},
       );
       if (rows.isNotEmpty) {
         await _auditEvents.appendInTransaction(
@@ -961,6 +1031,7 @@ class _AdminAccountRepository {
       return rows.isNotEmpty;
     });
   }
+
   Future<bool> canManageEmployeeCredentials({
     required int actorAccountId,
     required int targetAccountId,
@@ -1022,9 +1093,40 @@ class _AdminAccountRepository {
     );
   }
 
-  /// Revalidates authority and eligibility while holding the relevant account
-  /// and role locks, then writes the credential in the same transaction.
-  Future<CredentialUpsertResult> upsertEmployeeCredentials({
+  Future<Map<String, Object>> employeeCredentialApprovalSnapshot({
+    required int targetAccountId,
+    required Set<String> eligibleStatusKeys,
+  }) async {
+    if (eligibleStatusKeys.isEmpty) {
+      throw const AdminAuthorizationException();
+    }
+    final rows = await _connection.execute(
+      Sql.named('''
+        SELECT a.status, a.role_id, r.is_staff_role,
+               COALESCE(c.credential_version, 0)
+        FROM accounts AS a
+        INNER JOIN roles AS r ON r.role_id = a.role_id
+        LEFT JOIN account_credentials AS c ON c.account_id = a.account_id
+        WHERE a.account_id = @targetAccountId
+      '''),
+      parameters: {'targetAccountId': targetAccountId},
+    );
+    if (rows.isEmpty ||
+        rows.single[2] != true ||
+        !eligibleStatusKeys.contains(rows.single[0] as String)) {
+      throw const AdminAuthorizationException();
+    }
+    return {
+      'expectedRoleId': rows.single[1] as int,
+      'expectedAccountStatus': rows.single[0] as String,
+      'expectedCredentialVersion': rows.single[3] as int,
+    };
+  }
+
+  /// Applies the credential mutation within a caller-owned transaction so an
+  /// approval can be consumed atomically with the credential update.
+  Future<CredentialUpsertResult> upsertEmployeeCredentialsInTransaction({
+    required TxSession transaction,
     required int actorAccountId,
     required int targetAccountId,
     required String username,
@@ -1032,55 +1134,57 @@ class _AdminAccountRepository {
     required Set<String> eligibleStatusKeys,
     required String accountScreenKey,
     required String accountResourceKey,
-  }) {
+    required int expectedRoleId,
+    required String expectedAccountStatus,
+    required int expectedCredentialVersion,
+  }) async {
     if (eligibleStatusKeys.isEmpty) {
       throw ArgumentError('Eligible employee statuses are required.');
     }
-    return _connection.runTx<CredentialUpsertResult>((transaction) async {
-      // Lock order is scopes -> grants -> roles -> accounts. Scope and
-      // grant membership stay stable through the credential write.
-      await transaction.execute(
-        'LOCK TABLE account_resource_scopes IN SHARE MODE',
-      );
-      await transaction.execute(
-        'LOCK TABLE role_permission_grants IN SHARE MODE',
-      );
+    // Lock order is scopes -> grants -> roles -> accounts. Scope and
+    // grant membership stay stable through the credential write.
+    await transaction.execute(
+      'LOCK TABLE account_resource_scopes IN SHARE MODE',
+    );
+    await transaction.execute(
+      'LOCK TABLE role_permission_grants IN SHARE MODE',
+    );
 
-      final accountIds = <int>{actorAccountId, targetAccountId}.toList()..sort();
-      final initialRows = await transaction.execute(
-        Sql.named('''
+    final accountIds = <int>{actorAccountId, targetAccountId}.toList()..sort();
+    final initialRows = await transaction.execute(
+      Sql.named('''
           SELECT account_id, role_id
           FROM accounts
           WHERE account_id = ANY(@accountIds)
           ORDER BY account_id
         '''),
-        parameters: {'accountIds': accountIds},
-      );
-      final initialRoleByAccount = <int, int>{
-        for (final row in initialRows) row[0] as int: row[1] as int,
-      };
-      if (!initialRoleByAccount.containsKey(actorAccountId) ||
-          !initialRoleByAccount.containsKey(targetAccountId)) {
-        return CredentialUpsertResult.notEligible;
-      }
+      parameters: {'accountIds': accountIds},
+    );
+    final initialRoleByAccount = <int, int>{
+      for (final row in initialRows) row[0] as int: row[1] as int,
+    };
+    if (!initialRoleByAccount.containsKey(actorAccountId) ||
+        !initialRoleByAccount.containsKey(targetAccountId)) {
+      return CredentialUpsertResult.notEligible;
+    }
 
-      final roleIds = initialRoleByAccount.values.toSet().toList()..sort();
-      final lockedRoleRows = await transaction.execute(
-        Sql.named('''
+    final roleIds = initialRoleByAccount.values.toSet().toList()..sort();
+    final lockedRoleRows = await transaction.execute(
+      Sql.named('''
           SELECT role_id
           FROM roles
           WHERE role_id = ANY(@roleIds)
           ORDER BY role_id
           FOR SHARE
         '''),
-        parameters: {'roleIds': roleIds},
-      );
-      if (lockedRoleRows.length != roleIds.length) {
-        return CredentialUpsertResult.notEligible;
-      }
+      parameters: {'roleIds': roleIds},
+    );
+    if (lockedRoleRows.length != roleIds.length) {
+      return CredentialUpsertResult.notEligible;
+    }
 
-      final accountRows = await transaction.execute(
-        Sql.named('''
+    final accountRows = await transaction.execute(
+      Sql.named('''
           SELECT a.account_id, a.status, a.role_id, r.is_staff_role
           FROM accounts AS a
           INNER JOIN roles AS r ON r.role_id = a.role_id
@@ -1088,124 +1192,129 @@ class _AdminAccountRepository {
           ORDER BY a.account_id
           FOR UPDATE OF a
         '''),
-        parameters: {'accountIds': accountIds},
-      );
-      final accounts = <int, List<Object?>>{
-        for (final row in accountRows) row[0] as int: row.toList(),
-      };
-      final actor = accounts[actorAccountId];
-      final target = accounts[targetAccountId];
-      if (actor == null ||
-          target == null ||
-          actor[2] != initialRoleByAccount[actorAccountId] ||
-          target[2] != initialRoleByAccount[targetAccountId]) {
-        throw const RoleManagementConflictException();
-      }
-      if (actor[3] != true ||
-          target[3] != true ||
-          !eligibleStatusKeys.contains(actor[1] as String) ||
-          !eligibleStatusKeys.contains(target[1] as String)) {
-        return CredentialUpsertResult.notEligible;
-      }
+      parameters: {'accountIds': accountIds},
+    );
+    final accounts = <int, List<Object?>>{
+      for (final row in accountRows) row[0] as int: row.toList(),
+    };
+    final actor = accounts[actorAccountId];
+    final target = accounts[targetAccountId];
+    if (actor == null ||
+        target == null ||
+        actor[2] != initialRoleByAccount[actorAccountId] ||
+        target[2] != initialRoleByAccount[targetAccountId]) {
+      throw const RoleManagementConflictException();
+    }
+    if (actor[3] != true ||
+        target[3] != true ||
+        !eligibleStatusKeys.contains(actor[1] as String) ||
+        !eligibleStatusKeys.contains(target[1] as String)) {
+      return CredentialUpsertResult.notEligible;
+    }
+    if (target[2] != expectedRoleId || target[1] != expectedAccountStatus) {
+      throw const RoleManagementConflictException();
+    }
 
-      final permissionRows = await transaction.execute(
-        Sql.named('''
+    final permissionRows = await transaction.execute(
+      Sql.named('''
           SELECT g.role_id, p.permission_id, p.screen_key, p.action_key
           FROM role_permission_grants AS g
           INNER JOIN permissions AS p ON p.permission_id = g.permission_id
           WHERE g.role_id = ANY(@roleIds)
         '''),
-        parameters: {'roleIds': roleIds},
-      );
-      final scopeRows = await transaction.execute(
-        Sql.named('''
+      parameters: {'roleIds': roleIds},
+    );
+    final scopeRows = await transaction.execute(
+      Sql.named('''
           SELECT account_id, resource_key, record_key
           FROM account_resource_scopes
           WHERE account_id = ANY(@accountIds)
         '''),
-        parameters: {'accountIds': accountIds},
-      );
-      if (!_credentialAuthorityFromRows(
-        actorAccountId: actorAccountId,
-        targetAccountId: targetAccountId,
-        actorRoleId: actor[2] as int,
-        targetRoleId: target[2] as int,
-        accountScreenKey: accountScreenKey,
-        accountResourceKey: accountResourceKey,
-        permissionRows: permissionRows,
-        scopeRows: scopeRows,
-      )) {
-        throw const AdminAuthorizationException();
-      }
+      parameters: {'accountIds': accountIds},
+    );
+    if (!_credentialAuthorityFromRows(
+      actorAccountId: actorAccountId,
+      targetAccountId: targetAccountId,
+      actorRoleId: actor[2] as int,
+      targetRoleId: target[2] as int,
+      accountScreenKey: accountScreenKey,
+      accountResourceKey: accountResourceKey,
+      permissionRows: permissionRows,
+      scopeRows: scopeRows,
+    )) {
+      throw const AdminAuthorizationException();
+    }
 
-      await transaction.execute(
-        Sql.named('''
+    await transaction.execute(
+      Sql.named('''
           SELECT pg_advisory_xact_lock(0, hashtext(@username:text))
         '''),
-        parameters: {'username': username},
-      );
-      final existingRows = await transaction.execute(
-        Sql.named('''
+      parameters: {'username': username},
+    );
+    final existingRows = await transaction.execute(
+      Sql.named('''
           SELECT account_id
           FROM account_credentials
           WHERE username = @username
           FOR UPDATE
         '''),
-        parameters: {'username': username},
-      );
-      if (existingRows.isNotEmpty && existingRows.single[0] != targetAccountId) {
-        return CredentialUpsertResult.usernameConflict;
-      }
+      parameters: {'username': username},
+    );
+    if (existingRows.isNotEmpty && existingRows.single[0] != targetAccountId) {
+      return CredentialUpsertResult.usernameConflict;
+    }
 
-      final currentRows = await transaction.execute(
-        Sql.named('''
-          SELECT account_id
+    final currentRows = await transaction.execute(
+      Sql.named('''
+          SELECT credential_version
           FROM account_credentials
           WHERE account_id = @targetAccountId
         '''),
-        parameters: {'targetAccountId': targetAccountId},
-      );
-      final result = currentRows.isEmpty
-          ? CredentialUpsertResult.created
-          : CredentialUpsertResult.updated;
+      parameters: {'targetAccountId': targetAccountId},
+    );
+    final currentVersion = currentRows.isEmpty
+        ? 0
+        : currentRows.single[0] as int;
+    if (currentVersion != expectedCredentialVersion) {
+      throw const RoleManagementConflictException();
+    }
+    final result = currentRows.isEmpty
+        ? CredentialUpsertResult.created
+        : CredentialUpsertResult.updated;
 
-      await transaction.execute(
-        Sql.named('''
-          INSERT INTO account_credentials (account_id, username, password_hash)
-          VALUES (@targetAccountId, @username, @passwordHash)
+    await transaction.execute(
+      Sql.named('''
+          INSERT INTO account_credentials
+            (account_id, username, password_hash, credential_version)
+          VALUES (@targetAccountId, @username, @passwordHash,
+                  @nextCredentialVersion)
           ON CONFLICT (account_id) DO UPDATE
           SET username = EXCLUDED.username,
-              password_hash = EXCLUDED.password_hash
+              password_hash = EXCLUDED.password_hash,
+              credential_version = EXCLUDED.credential_version
         '''),
-        parameters: {
-          'targetAccountId': targetAccountId,
-          'username': username,
-          'passwordHash': passwordHash,
-        },
-      );
-      // A credential change invalidates existing employee bearer sessions in
-      // the same transaction. Session authentication checks revoked_at on each
-      // request, so subsequent requests cannot reuse the old credential's
-      // sessions.
-      await transaction.execute(
-        Sql.named('''
+      parameters: {
+        'targetAccountId': targetAccountId,
+        'username': username,
+        'passwordHash': passwordHash,
+        'nextCredentialVersion': expectedCredentialVersion + 1,
+      },
+    );
+    // A credential change invalidates existing employee bearer sessions in
+    // the same transaction. Session authentication checks revoked_at on each
+    // request, so subsequent requests cannot reuse the old credential's
+    // sessions.
+    await transaction.execute(
+      Sql.named('''
           UPDATE account_sessions
           SET revoked_at = CURRENT_TIMESTAMP
           WHERE account_id = @targetAccountId
             AND principal_kind = 'employee'
             AND revoked_at IS NULL
         '''),
-        parameters: {'targetAccountId': targetAccountId},
-      );
-      await _auditEvents.appendInTransaction(
-        transaction,
-        actorAccountId: actorAccountId,
-        subjectAccountId: targetAccountId,
-        operationKey: 'admin.account.credentials.set',
-        resultKey: 'success',
-      );
-      return result;
-    });
+      parameters: {'targetAccountId': targetAccountId},
+    );
+    return result;
   }
 
   bool _credentialAuthorityFromRows({
@@ -1257,5 +1366,4 @@ class _AdminAccountRepository {
     }
     return actorScopesTargetAccount && actorScopes.containsAll(targetScopes);
   }
-
 }

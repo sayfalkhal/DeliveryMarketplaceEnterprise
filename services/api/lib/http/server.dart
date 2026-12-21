@@ -3,13 +3,17 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:delivery_marketplace_api/accounts/admin/admin_account_management_service.dart';
+import 'package:delivery_marketplace_api/approvals/sensitive_approval_service.dart';
 import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
 import 'package:delivery_marketplace_api/auth/sessions/session_service.dart';
 import 'package:delivery_marketplace_api/auth/staff/employee_authentication_service.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
 
+import 'api_server_tls_config.dart';
+
 import 'admin_accounts/admin_account_routes.dart';
 import 'admin_accounts/employee_auth_routes.dart';
+import 'approvals/sensitive_approval_routes.dart';
 import 'authentication/bearer_token_middleware.dart';
 
 Future<HttpServer> startApiServer({
@@ -18,6 +22,9 @@ Future<HttpServer> startApiServer({
   required EmployeeAuthenticationService employeeAuthenticationService,
   required AdminAccountManagementService adminAccountManagementService,
   SuspiciousEventsApi? suspiciousEventsApi,
+  SensitiveApprovalService? sensitiveApprovalService,
+  ApiServerTlsConfig? tlsConfig,
+  bool allowInsecureHttpForTests = false,
   int port = 8080,
   InternetAddress? address,
 }) async {
@@ -26,10 +33,28 @@ Future<HttpServer> startApiServer({
   );
   final employeeRoutes = EmployeeAuthRoutes(employeeAuthenticationService);
   final adminAccountRoutes = AdminAccountRoutes(adminAccountManagementService);
-  final server = await HttpServer.bind(
-    address ?? InternetAddress.anyIPv4,
-    port,
-  );
+  final approvalRoutes = sensitiveApprovalService == null
+      ? null
+      : SensitiveApprovalRoutes(
+          sensitiveApprovalService,
+          adminAccountManagementService,
+        );
+  final bindAddress = address ?? InternetAddress.anyIPv4;
+  final HttpServer server;
+  if (tlsConfig != null) {
+    // Build and validate every external TLS input before opening a listener.
+    final context = tlsConfig.createSecurityContext();
+    server = await HttpServer.bindSecure(bindAddress, port, context);
+  } else {
+    if (!allowInsecureHttpForTests ||
+        !bindAddress.isLoopback ||
+        Platform.environment['APP_ENV'] == 'prod') {
+      throw StateError(
+        'API TLS configuration is required; HTTP is limited to explicit loopback test fixtures.',
+      );
+    }
+    server = await HttpServer.bind(bindAddress, port);
+  }
 
   server.listen((request) {
     unawaited(
@@ -40,6 +65,7 @@ Future<HttpServer> startApiServer({
         employeeRoutes,
         adminAccountRoutes,
         suspiciousEventsApi,
+        approvalRoutes,
         authentication,
       ),
     );
@@ -54,6 +80,7 @@ Future<void> _handleRequest(
   EmployeeAuthRoutes employeeRoutes,
   AdminAccountRoutes adminAccountRoutes,
   SuspiciousEventsApi? suspiciousEventsApi,
+  SensitiveApprovalRoutes? approvalRoutes,
   BearerTokenMiddleware authentication,
 ) async {
   try {
@@ -83,6 +110,9 @@ Future<void> _handleRequest(
     final isAdminIdentityRoute =
         request.method == 'GET' && path == '/api/admin/auth/me';
     final isAdminManagementRoute = adminAccountRoutes.matches(request);
+    final activeApprovalRoutes = approvalRoutes;
+    final isSensitiveApprovalRoute =
+        activeApprovalRoutes != null && activeApprovalRoutes.matches(request);
     final activeSuspiciousEventsApi = suspiciousEventsApi;
     final isSuspiciousEventsRoute =
         activeSuspiciousEventsApi != null && path == SuspiciousEventsApi.path;
@@ -92,6 +122,7 @@ Future<void> _handleRequest(
         isAdminIdentityRoute ||
         isAdminManagementRoute ||
         isSuspiciousEventsRoute ||
+        isSensitiveApprovalRoute ||
         (request.method == 'GET' &&
             (path == '/api/me' || path == '/api/sessions')) ||
         (request.method == 'POST' &&
@@ -108,6 +139,18 @@ Future<void> _handleRequest(
     final claims = await authentication.authenticate(request);
     if (isSuspiciousEventsRoute) {
       await activeSuspiciousEventsApi.handle(request, claims: claims);
+      return;
+    }
+
+    if (isSensitiveApprovalRoute) {
+      if (claims == null ||
+          claims.principalKind != SessionPrincipalKind.employee) {
+        await _respond(request.response, HttpStatus.unauthorized, {
+          'error': 'unauthorized',
+        });
+        return;
+      }
+      await activeApprovalRoutes.handle(request, claims: claims);
       return;
     }
 
@@ -130,7 +173,8 @@ Future<void> _handleRequest(
       return;
     }
 
-    if (isAdminIdentityRoute || (request.method == 'GET' && path == '/api/me')) {
+    if (isAdminIdentityRoute ||
+        (request.method == 'GET' && path == '/api/me')) {
       await _respond(request.response, HttpStatus.ok, {
         'accountId': claims.accountId,
         'sessionId': claims.sessionId,
@@ -159,8 +203,7 @@ Future<void> _handleRequest(
       return;
     }
 
-    if (request.method == 'POST' &&
-        path == '/api/sessions/current/rotate') {
+    if (request.method == 'POST' && path == '/api/sessions/current/rotate') {
       final receipt = await sessionService.rotateSession(
         sessionId: claims.sessionId,
         accountId: claims.accountId,

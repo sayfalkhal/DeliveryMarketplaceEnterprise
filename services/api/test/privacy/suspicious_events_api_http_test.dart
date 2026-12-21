@@ -279,6 +279,7 @@ void main() {
         employeeAuthenticationService: employeeService,
         adminAccountManagementService: adminService,
         suspiciousEventsApi: api,
+        allowInsecureHttpForTests: true,
         address: InternetAddress.loopbackIPv4,
         port: 0,
       );

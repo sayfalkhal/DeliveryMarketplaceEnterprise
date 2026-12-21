@@ -22,6 +22,7 @@ void main() {
       server = await startServer(
         port: 0,
         address: InternetAddress.loopbackIPv4,
+        allowInsecureHttpForTests: true,
       );
     });
 

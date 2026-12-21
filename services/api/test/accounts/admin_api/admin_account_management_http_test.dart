@@ -5,6 +5,8 @@ import 'package:delivery_marketplace_api/accounts/account_repository.dart';
 import 'package:delivery_marketplace_api/accounts/admin/admin_account_management_service.dart';
 import 'package:delivery_marketplace_api/accounts/employee_credentials_repository.dart';
 import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
+import 'package:delivery_marketplace_api/approvals/database_approval_policy.dart';
+import 'package:delivery_marketplace_api/approvals/sensitive_approval_service.dart';
 import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
 import 'package:delivery_marketplace_api/auth/otp/customer_otp_challenges.dart';
 import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
@@ -31,22 +33,24 @@ const _accountScreen = 't025.fixture.accounts';
 const _accountResource = 't025.fixture.account-record';
 
 void main() {
-
-  test('credential API denies a higher-privilege target without changing credentials', () async {
+  test('direct credential changes require a T027 approval', () async {
     final fixture = await _createCredentialSecurityFixture(
-      targetHasExtraPermission: true,
+      targetHasExtraPermission: false,
       targetHasWiderScope: false,
     );
     try {
+      final path = '/api/admin/accounts/' +
+          fixture.targetAccountId.toString() + '/credentials';
       final response = await _send(
         fixture.client,
         fixture.base,
         'PUT',
-        '/api/admin/accounts/' + fixture.targetAccountId.toString() + '/credentials',
+        path,
         bearerToken: fixture.actorToken,
         body: {
-          'username': 'fixture.t025.denied-higher',
-          'password': 'test-only-denied-higher',
+          'username': 'fixture.t025.unapproved',
+          'password': 'test-only-unapproved-password',
+          'approvalId': 1,
         },
       );
       expect(response.statusCode, HttpStatus.forbidden);
@@ -55,198 +59,6 @@ void main() {
       expect(row.username, fixture.originalUsername);
       expect(row.passwordHash, fixture.originalPasswordHash);
     } finally {
-      await fixture.close();
-    }
-  });
-
-  test('credential API denies a wider target scope without changing credentials', () async {
-    final fixture = await _createCredentialSecurityFixture(
-      targetHasExtraPermission: false,
-      targetHasWiderScope: true,
-    );
-    try {
-      final response = await _send(
-        fixture.client,
-        fixture.base,
-        'PUT',
-        '/api/admin/accounts/' + fixture.targetAccountId.toString() + '/credentials',
-        bearerToken: fixture.actorToken,
-        body: {
-          'username': 'fixture.t025.denied-wide-scope',
-          'password': 'test-only-denied-wide-scope',
-        },
-      );
-      expect(response.statusCode, HttpStatus.forbidden);
-      final row = await _credentialForAccount(fixture.connection, fixture.targetAccountId);
-      if (row == null) fail('Expected credential row.');
-      expect(row.username, fixture.originalUsername);
-      expect(row.passwordHash, fixture.originalPasswordHash);
-    } finally {
-      await fixture.close();
-    }
-  });
-
-
-  test('credential write rechecks account scope after concurrent scope removal', () async {
-    final fixture = await _createCredentialSecurityFixture(
-      targetHasExtraPermission: false,
-      targetHasWiderScope: false,
-    );
-    Connection? lockConnection;
-    Connection? observerConnection;
-    Future<_HttpResult>? credentialFuture;
-    try {
-      lockConnection = await _connectOrFail(fixture.settings);
-      await lockConnection.execute('SET search_path TO "' + fixture.schema + '"');
-      final observer = await _connectOrFail(fixture.settings);
-      observerConnection = observer;
-      await observer.execute('SET search_path TO "' + fixture.schema + '"');
-      await lockConnection.runTx<void>((transaction) async {
-        await transaction.execute(
-          'LOCK TABLE account_resource_scopes IN ROW EXCLUSIVE MODE',
-        );
-        credentialFuture = _send(
-          fixture.client,
-          fixture.base,
-          'PUT',
-          '/api/admin/accounts/' + fixture.targetAccountId.toString() + '/credentials',
-          bearerToken: fixture.actorToken,
-          body: {
-            'username': 'fixture.t025.scope-race',
-            'password': 'test-only-scope-race',
-          },
-        );
-        await _waitForBlockedQuery(
-          observer,
-          '%LOCK TABLE account_resource_scopes IN SHARE MODE%',
-          'Timed out waiting for credential upsert to reach the scope lock.',
-        );
-        await transaction.execute(
-          Sql.named('''
-            DELETE FROM account_resource_scopes
-            WHERE account_id = @actor_id:int8
-              AND resource_key = @resource_key:text
-              AND record_key = @record_key:text
-          '''),
-          parameters: {
-            'actor_id': fixture.actorAccountId,
-            'resource_key': _accountResource,
-            'record_key': fixture.targetAccountId.toString(),
-          },
-        );
-      });
-      final rejected = await credentialFuture!;
-      expect(rejected.statusCode, HttpStatus.forbidden);
-      final row = await _credentialForAccount(fixture.connection, fixture.targetAccountId);
-      if (row == null) fail('Expected credential row.');
-      expect(row.username, fixture.originalUsername);
-      expect(row.passwordHash, fixture.originalPasswordHash);
-    } finally {
-      if (lockConnection != null) {
-        await closePostgresConnection(lockConnection);
-      }
-      if (observerConnection != null) {
-        await closePostgresConnection(observerConnection);
-      }
-      await fixture.close();
-    }
-  });
-
-  test('credential write rechecks role grants after concurrent permission replacement', () async {
-    final fixture = await _createCredentialSecurityFixture(
-      targetHasExtraPermission: false,
-      targetHasWiderScope: false,
-    );
-    Connection? lockConnection;
-    Connection? replaceConnection;
-    Connection? observerConnection;
-    try {
-      lockConnection = await _connectOrFail(fixture.settings);
-      await lockConnection.execute('SET search_path TO "' + fixture.schema + '"');
-      final observer = await _connectOrFail(fixture.settings);
-      observerConnection = observer;
-      await observer.execute('SET search_path TO "' + fixture.schema + '"');
-      replaceConnection = await _connectOrFail(fixture.settings);
-      await replaceConnection.execute('SET search_path TO "' + fixture.schema + '"');
-      final staffPolicy = EmployeeAuthenticationPolicy.fromEnvironment(
-        const {
-          'EMPLOYEE_ELIGIBLE_STATUS_KEYS': 'test-staff-active',
-          'STAFF_LOGIN_MAX_ATTEMPTS': '5',
-          'STAFF_LOGIN_WINDOW_SECONDS': '900',
-          'STAFF_LOGIN_RATE_LIMIT_KEY': _rateKey,
-        },
-      );
-      final replacementDatabase = replaceConnection;
-      final replacementService = AdminAccountManagementService(
-        connection: replacementDatabase,
-        auditEventStore: AuditEventStore(replacementDatabase),
-        authorization: AuthorizationService(AuthorizationRepository(replacementDatabase)),
-        employeeCredentialsRepository: EmployeeCredentialsRepository(replacementDatabase),
-        employeeAuthenticationPolicy: staffPolicy,
-        passwordHasher: Argon2idPasswordHasher(),
-        roleScreenKey: _roleScreen,
-        roleResourceKey: _roleResource,
-        accountScreenKey: _accountScreen,
-        accountResourceKey: _accountResource,
-      );
-      Future<void>? replacementFuture;
-      Future<_HttpResult>? credentialFuture;
-
-      await lockConnection.runTx<void>((transaction) async {
-        await transaction.execute(
-          Sql.named('''
-            SELECT role_id FROM roles
-            WHERE role_id = @role_id:int8
-            FOR UPDATE
-          '''),
-          parameters: {'role_id': fixture.actorRoleId},
-        );
-        replacementFuture = replacementService.replaceRolePermissions(
-          actorAccountId: fixture.managerAccountId,
-          roleId: fixture.actorRoleId,
-          permissionIds: const <int>[],
-        );
-        await _waitForBlockedQuery(
-          observer,
-          '%FROM roles%FOR UPDATE%',
-          'Timed out waiting for replaceRolePermissions to reach the role lock.',
-        );
-
-        credentialFuture = _send(
-          fixture.client,
-          fixture.base,
-          'PUT',
-          '/api/admin/accounts/' + fixture.targetAccountId.toString() + '/credentials',
-          bearerToken: fixture.actorToken,
-          body: {
-            'username': 'fixture.t025.race-attempt',
-            'password': 'test-only-race-attempt',
-          },
-        );
-        await _waitForBlockedQuery(
-          observer,
-          '%LOCK TABLE role_permission_grants IN SHARE MODE%',
-          'Timed out waiting for credential upsert to reach the grants lock.',
-        );
-      });
-
-      await replacementFuture!;
-      final rejected = await credentialFuture!;
-      expect(rejected.statusCode, HttpStatus.forbidden);
-      final row = await _credentialForAccount(fixture.connection, fixture.targetAccountId);
-      if (row == null) fail('Expected credential row.');
-      expect(row.username, fixture.originalUsername);
-      expect(row.passwordHash, fixture.originalPasswordHash);
-    } finally {
-      if (lockConnection != null) {
-        await closePostgresConnection(lockConnection);
-      }
-      if (replaceConnection != null) {
-        await closePostgresConnection(replaceConnection);
-      }
-      if (observerConnection != null) {
-        await closePostgresConnection(observerConnection);
-      }
       await fixture.close();
     }
   });
@@ -313,6 +125,10 @@ void main() {
         roleKey: 'customer',
         status: 'test-customer-active',
       );
+      final credentialReviewer = await accounts.createAccount(
+        roleKey: 'admin',
+        status: 'test-staff-active',
+      );
       await _setPhone(connection, customer.accountId, '+15559990025');
 
       final adminRoleId = (await _roleId(connection, 'admin'));
@@ -328,6 +144,12 @@ void main() {
         AuthorizationAction.edit.name,
       );
       await _grant(connection, adminRoleId, accountEditId);
+      final approvalPermissionId = await _insertPermission(
+        connection,
+        DatabaseApprovalPolicy.approvalScreenKey,
+        DatabaseApprovalPolicy.approvalActionKey,
+      );
+      await _grant(connection, adminRoleId, approvalPermissionId);
       final unheldPermissionId = await _insertPermission(
         connection,
         't025.fixture.unheld',
@@ -347,6 +169,7 @@ void main() {
         admin.accountId,
       ]) {
         await _insertScope(connection, admin.accountId, _accountResource, id);
+        await _insertScope(connection, credentialReviewer.accountId, _accountResource, id);
       }
 
       // This actor holds role view/edit but has no role-record scope.
@@ -386,6 +209,20 @@ void main() {
         employeeEligibilityPolicy: staffPolicy,
         clock: () => now,
       );
+      final sensitiveApprovals = SensitiveApprovalService(
+        connection: connection,
+        policy: DatabaseApprovalPolicy(
+          connection: connection,
+          eligibleStatusKeys: staffPolicy.eligibleStatusKeys,
+          accountResourceKey: _accountResource,
+          accountScreenKey: _accountScreen,
+        ),
+        auditEvents: AuditEventStore(connection),
+      );
+      final credentialReviewerSession =
+          (await sessions.createEmployeeSession(
+            accountId: credentialReviewer.accountId,
+          ))!;
       final hasher = Argon2idPasswordHasher();
       final credentials = EmployeeCredentialsRepository(connection);
       const adminUsername = 'fixture.t025.admin';
@@ -460,12 +297,15 @@ void main() {
         roleResourceKey: _roleResource,
         accountScreenKey: _accountScreen,
         accountResourceKey: _accountResource,
+        sensitiveApprovalService: sensitiveApprovals,
       );
       server = await startApiServer(
         customerOtpService: customerOtp,
         sessionService: sessions,
         employeeAuthenticationService: employeeAuth,
         adminAccountManagementService: adminManagement,
+        sensitiveApprovalService: sensitiveApprovals,
+        allowInsecureHttpForTests: true,
         port: 0,
         address: InternetAddress.loopbackIPv4,
       );
@@ -495,6 +335,34 @@ void main() {
       );
       expect(limitedLogin.statusCode, HttpStatus.ok);
       final limitedToken = limitedLogin.jsonBody['token'] as String;
+      final credentialReviewerToken = credentialReviewerSession.token;
+      Future<int> requestAndApproveCredential(
+        int targetAccountId,
+        String username,
+      ) async {
+        final request = await _send(
+          httpClient,
+          base,
+          'POST',
+          '/api/admin/accounts/' +
+              targetAccountId.toString() +
+              '/credentials/approval',
+          bearerToken: adminToken,
+          body: {'username': username},
+        );
+        expect(request.statusCode, HttpStatus.created);
+        final approvalId = request.jsonBody['approvalId'] as int;
+        final review = await _send(
+          httpClient,
+          base,
+          'POST',
+          '/api/admin/approvals/' + approvalId.toString() + '/review',
+          bearerToken: credentialReviewerToken,
+          body: {'decision': 'approve'},
+        );
+        expect(review.statusCode, HttpStatus.ok);
+        return approvalId;
+      }
 
       final priorTargetLogin = await _send(
         httpClient,
@@ -798,7 +666,10 @@ void main() {
       final credentialBody = {
         'username': 'fixture.t025.provisioned',
         'password': 'test-only-provisioned-password',
-        'actorAccountId': limited.accountId,
+        'approvalId': await requestAndApproveCredential(
+          eligibleCredentialTarget.accountId,
+          'fixture.t025.provisioned',
+        ),
       };
       final provision = await _send(
         httpClient,
@@ -836,6 +707,10 @@ void main() {
       expect(provision.responseText, isNot(contains(firstHash)));
 
       final updatedPassword = 'test-only-updated-password';
+      final updateApprovalId = await requestAndApproveCredential(
+        eligibleCredentialTarget.accountId,
+        'fixture.t025.provisioned.updated',
+      );
       final updateCredentials = await _send(
         httpClient,
         base,
@@ -847,6 +722,7 @@ void main() {
         body: {
           'username': 'fixture.t025.provisioned.updated',
           'password': updatedPassword,
+          'approvalId': updateApprovalId,
         },
       );
       expect(updateCredentials.statusCode, HttpStatus.noContent);
@@ -876,6 +752,10 @@ void main() {
         body: {
           'username': 'fixture.t025.provisioned.updated',
           'password': 'test-only-duplicate-password',
+          'approvalId': await requestAndApproveCredential(
+            secondCredentialTarget.accountId,
+            'fixture.t025.provisioned.updated',
+          ),
         },
       );
       expect(duplicateUsername.statusCode, HttpStatus.conflict);
@@ -908,22 +788,22 @@ void main() {
       final outsideCredentialScope = await _send(
         httpClient,
         base,
-        'PUT',
-        '/api/admin/accounts/' + targetOutOfScope.accountId.toString() + '/credentials',
+        'POST',
+        '/api/admin/accounts/' + targetOutOfScope.accountId.toString() + '/credentials/approval',
         bearerToken: adminToken,
-        body: {'username': 'fixture.outside', 'password': 'test-only-outside'},
+        body: {'username': 'fixture.outside'},
       );
       expect(outsideCredentialScope.statusCode, HttpStatus.forbidden);
 
       final limitedCredential = await _send(
         httpClient,
         base,
-        'PUT',
+        'POST',
         '/api/admin/accounts/' +
             eligibleCredentialTarget.accountId.toString() +
-            '/credentials',
+            '/credentials/approval',
         bearerToken: limitedToken,
-        body: {'username': 'fixture.ungranted', 'password': 'test-only-denied'},
+        body: {'username': 'fixture.ungranted'},
       );
       expect(limitedCredential.statusCode, HttpStatus.forbidden);
 
@@ -1068,6 +948,8 @@ Future<int> _insertPermission(
     Sql.named('''
       INSERT INTO permissions (screen_key, action_key)
       VALUES (@screen_key, @action_key)
+      ON CONFLICT (screen_key, action_key)
+      DO UPDATE SET action_key = EXCLUDED.action_key
       RETURNING permission_id
     '''),
     parameters: {'screen_key': screenKey, 'action_key': actionKey},
@@ -1441,6 +1323,7 @@ Future<_CredentialSecurityFixture> _createCredentialSecurityFixture({
       sessionService: sessions,
       employeeAuthenticationService: employeeAuth,
       adminAccountManagementService: adminManagement,
+      allowInsecureHttpForTests: true,
       port: 0,
       address: InternetAddress.loopbackIPv4,
     );

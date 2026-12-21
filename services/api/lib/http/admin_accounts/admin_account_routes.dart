@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:delivery_marketplace_api/accounts/admin/admin_account_management_service.dart';
+import 'package:delivery_marketplace_api/approvals/sensitive_approval_service.dart';
 
 final class AdminAccountRoutes {
   const AdminAccountRoutes(this._service);
@@ -62,7 +63,9 @@ final class AdminAccountRoutes {
           roleKey: body['roleKey'] as String,
           displayName: body['displayName'] as String,
         );
-        await _respond(request.response, HttpStatus.created, {'roleId': roleId});
+        await _respond(request.response, HttpStatus.created, {
+          'roleId': roleId,
+        });
         return true;
       }
 
@@ -140,7 +143,9 @@ final class AdminAccountRoutes {
             body['username'] is! String ||
             (body['username'] as String).trim().isEmpty ||
             body['password'] is! String ||
-            (body['password'] as String).isEmpty) {
+            (body['password'] as String).isEmpty ||
+            body['approvalId'] is! int ||
+            (body['approvalId'] as int) <= 0) {
           await _invalidRequest(request.response);
           return true;
         }
@@ -149,6 +154,7 @@ final class AdminAccountRoutes {
           targetAccountId: targetAccountId,
           username: body['username'] as String,
           password: body['password'] as String,
+          approvalId: body['approvalId'] as int,
         );
         await _noContent(request.response);
         return true;
@@ -182,6 +188,16 @@ final class AdminAccountRoutes {
         await _respond(request.response, HttpStatus.ok, {'assigned': true});
         return true;
       }
+    } on ApprovalConflictException {
+      await _respond(request.response, HttpStatus.conflict, {
+        'error': 'conflict',
+      });
+      return true;
+    } on ApprovalAuthorizationException {
+      await _respond(request.response, HttpStatus.forbidden, {
+        'error': 'forbidden',
+      });
+      return true;
     } on RoleManagementConflictException {
       if (!await _recordOutcome(request, actorAccountId, 'failure')) {
         await _serviceUnavailable(request.response);
@@ -269,10 +285,11 @@ final class AdminAccountRoutes {
     return null;
   }
 
-  Future<void> _serviceUnavailable(HttpResponse response) =>
-      _respond(response, HttpStatus.internalServerError, {
-        'error': 'service_unavailable',
-      });
+  Future<void> _serviceUnavailable(HttpResponse response) => _respond(
+    response,
+    HttpStatus.internalServerError,
+    {'error': 'service_unavailable'},
+  );
 
   Future<void> _noContent(HttpResponse response) async {
     response.statusCode = HttpStatus.noContent;
