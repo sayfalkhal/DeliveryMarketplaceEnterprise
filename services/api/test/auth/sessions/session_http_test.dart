@@ -163,6 +163,7 @@ void main() {
         );
         final adminAccountManagementService = AdminAccountManagementService(
           connection: secondConnection,
+          auditEventStore: AuditEventStore(secondConnection),
           authorization: AuthorizationService(
             AuthorizationRepository(secondConnection),
           ),
