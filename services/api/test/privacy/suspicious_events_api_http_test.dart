@@ -152,25 +152,25 @@ void main() {
       );
       await _grantEventScope(
         connection,
-        reviewer.accountId,
-        eventResource,
-        visibleEvent.eventId,
+        accountId: reviewer.accountId,
+        resourceKey: eventResource,
+        eventId: visibleEvent.eventId,
       );
       await _grantEventScope(
         connection,
-        reviewer.accountId,
-        eventResource,
-        unclassifiedEvent.eventId,
+        accountId: reviewer.accountId,
+        resourceKey: eventResource,
+        eventId: unclassifiedEvent.eventId,
       );
       await _grantEventScope(
         connection,
-        unprivileged.accountId,
-        eventResource,
-        visibleEvent.eventId,
+        accountId: unprivileged.accountId,
+        resourceKey: eventResource,
+        eventId: visibleEvent.eventId,
       );
       await _grantEventScope(
         connection,
-        eventResourceAccountId: reviewer.accountId,
+        accountId: reviewer.accountId,
         resourceKey: eventResource,
         eventId: 9223372036854770000,
       );
@@ -241,6 +241,7 @@ void main() {
       );
       final adminService = AdminAccountManagementService(
         connection: connection,
+        auditEventStore: AuditEventStore(connection),
         authorization: authorization,
         employeeCredentialsRepository: EmployeeCredentialsRepository(connection),
         employeeAuthenticationPolicy: employeePolicy,
@@ -391,11 +392,11 @@ void main() {
 }
 
 Future<void> _grantEventScope(
-  Connection connection,
-  int accountId,
-  String resourceKey,
-  int eventId,
-) async {
+  Connection connection, {
+  required int accountId,
+  required String resourceKey,
+  required int eventId,
+}) async {
   await connection.execute(
     Sql.named('''
       INSERT INTO account_resource_scopes (account_id, resource_key, record_key)
@@ -408,14 +409,6 @@ Future<void> _grantEventScope(
     },
   );
 }
-
-Future<void> _grantEventScope(
-  Connection connection, {
-  required int eventResourceAccountId,
-  required String resourceKey,
-  required int eventId,
-}) =>
-    _grantEventScope(connection, eventResourceAccountId, resourceKey, eventId);
 
 Future<_HttpResult> _request(
   HttpClient client,
