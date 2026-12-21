@@ -806,6 +806,43 @@ Future<void> _insertScope(
   );
 }
 
+Future<void> _setPhone(Connection connection, int accountId, String phoneNumber) {
+  return connection.execute(
+    Sql.named('''
+      UPDATE accounts
+      SET phone_number = @phone_number
+      WHERE account_id = @account_id:int8
+    '''),
+    parameters: {'phone_number': phoneNumber, 'account_id': accountId},
+  );
+}
+
+Future<int> _grantCount(Connection connection, int roleId) async {
+  final rows = await connection.execute(
+    Sql.named('''
+      SELECT COUNT(*)
+      FROM role_permission_grants
+      WHERE role_id = @role_id:int8
+    '''),
+    parameters: {'role_id': roleId},
+  );
+  return rows.single[0] as int;
+}
+
+Future<List<String>> _grantActions(Connection connection, int roleId) async {
+  final rows = await connection.execute(
+    Sql.named('''
+      SELECT p.action_key
+      FROM role_permission_grants AS g
+      INNER JOIN permissions AS p ON p.permission_id = g.permission_id
+      WHERE g.role_id = @role_id:int8
+      ORDER BY p.action_key
+    '''),
+    parameters: {'role_id': roleId},
+  );
+  return rows.map((row) => row[0] as String).toList(growable: false);
+}
+
 _ConnectionSettings _connectionSettings(Map<String, String> environment) {
   const requiredNames = ['PGHOST', 'PGDATABASE', 'PGUSER', 'PGPASSWORD'];
   final missing = requiredNames.where((name) {
