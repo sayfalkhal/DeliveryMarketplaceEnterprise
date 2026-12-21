@@ -99,7 +99,7 @@ void main() {
         const staffPassword = 'test-only-employee-password';
         const staffUsername = 'Fixture.Employee.Exact';
         final staffHash = await hasher.hash(staffPassword);
-        expect(staffHash, startsWith(r'$argon2id
+        expect(staffHash.startsWith(String.fromCharCode(36) + 'argon2id' + String.fromCharCode(36)), isTrue);
         expect(staffHash, isNot(contains(staffPassword)));
 
         final credentials = EmployeeCredentialsRepository(connection);
