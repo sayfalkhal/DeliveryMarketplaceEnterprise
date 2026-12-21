@@ -9,6 +9,8 @@ import 'package:delivery_marketplace_api/auth/sessions/session_service.dart';
 import 'package:delivery_marketplace_api/auth/staff/employee_authentication_service.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
 
+import 'api_server_tls_config.dart';
+
 import 'admin_accounts/admin_account_routes.dart';
 import 'admin_accounts/employee_auth_routes.dart';
 import 'approvals/sensitive_approval_routes.dart';
@@ -21,6 +23,8 @@ Future<HttpServer> startApiServer({
   required AdminAccountManagementService adminAccountManagementService,
   SuspiciousEventsApi? suspiciousEventsApi,
   SensitiveApprovalService? sensitiveApprovalService,
+  ApiServerTlsConfig? tlsConfig,
+  bool allowInsecureHttpForTests = false,
   int port = 8080,
   InternetAddress? address,
 }) async {
@@ -35,10 +39,27 @@ Future<HttpServer> startApiServer({
           sensitiveApprovalService,
           adminAccountManagementService,
         );
-  final server = await HttpServer.bind(
-    address ?? InternetAddress.anyIPv4,
-    port,
-  );
+  final bindAddress = address ?? InternetAddress.anyIPv4;
+  final HttpServer server;
+  if (tlsConfig != null) {
+    // Build and validate every external TLS input before opening a listener.
+    final context = tlsConfig.createSecurityContext();
+    server = await HttpServer.bindSecure(
+      bindAddress,
+      port,
+      context,
+      supportedProtocols: const ['http/1.1'],
+    );
+  } else {
+    if (!allowInsecureHttpForTests ||
+        !bindAddress.isLoopback ||
+        Platform.environment['APP_ENV'] == 'prod') {
+      throw const StateError(
+        'API TLS configuration is required; HTTP is limited to explicit loopback test fixtures.',
+      );
+    }
+    server = await HttpServer.bind(bindAddress, port);
+  }
 
   server.listen((request) {
     unawaited(
