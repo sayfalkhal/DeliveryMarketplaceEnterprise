@@ -70,9 +70,7 @@ final class AdminAccountRoutes {
           RegExp(r'^/api/admin/roles/[0-9]+$').hasMatch(path)) {
         final roleId = _pathId(path, r'^/api/admin/roles/([0-9]+)$');
         final body = await _readJsonObject(request);
-        if (roleId == null ||
-            body == null ||
-            body['displayName'] is! String) {
+        if (roleId == null || body == null || body['displayName'] is! String) {
           await _invalidRequest(request.response);
           return true;
         }
@@ -185,48 +183,47 @@ final class AdminAccountRoutes {
         return true;
       }
     } on RoleManagementConflictException {
-      if (!await _recordOutcomeOrFailClosed(
-        request,
-        actorAccountId,
-        'failure',
-      )) return true;
+      if (!await _recordOutcome(request, actorAccountId, 'failure')) {
+        await _serviceUnavailable(request.response);
+        return true;
+      }
       await _respond(request.response, HttpStatus.conflict, {
         'error': 'conflict',
       });
       return true;
     } on EmployeeUsernameConflictException {
-      if (!await _recordOutcomeOrFailClosed(
-        request,
-        actorAccountId,
-        'failure',
-      )) return true;
+      if (!await _recordOutcome(request, actorAccountId, 'failure')) {
+        await _serviceUnavailable(request.response);
+        return true;
+      }
       await _respond(request.response, HttpStatus.conflict, {
         'error': 'conflict',
       });
       return true;
     } on AdminAuthorizationException {
-      if (!await _recordOutcomeOrFailClosed(
-        request,
-        actorAccountId,
-        'denied',
-      )) return true;
+      if (!await _recordOutcome(request, actorAccountId, 'denied')) {
+        await _serviceUnavailable(request.response);
+        return true;
+      }
       await _respond(request.response, HttpStatus.forbidden, {
         'error': 'forbidden',
       });
       return true;
     } on RoleManagementException {
-      if (!await _recordOutcomeOrFailClosed(
-        request,
-        actorAccountId,
-        'failure',
-      )) return true;
+      if (!await _recordOutcome(request, actorAccountId, 'failure')) {
+        await _serviceUnavailable(request.response);
+        return true;
+      }
       await _invalidRequest(request.response);
+      return true;
+    } catch (_) {
+      await _serviceUnavailable(request.response);
       return true;
     }
     return true;
   }
 
-  Future<bool> _recordOutcomeOrFailClosed(
+  Future<bool> _recordOutcome(
     HttpRequest request,
     int actorAccountId,
     String resultKey,
@@ -241,11 +238,6 @@ final class AdminAccountRoutes {
       );
       return true;
     } catch (_) {
-      if (!request.response.headersSent) {
-        await _respond(request.response, HttpStatus.internalServerError, {
-          'error': 'service_unavailable',
-        });
-      }
       return false;
     }
   }
@@ -258,176 +250,29 @@ final class AdminAccountRoutes {
     if (path == '/api/admin/roles' && request.method == 'POST') {
       return 'admin.role.create';
     }
-    if (RegExp(r'^/api/admin/roles/[0-9]+
-
-  Future<void> _noContent(HttpResponse response) async {
-    response.statusCode = HttpStatus.noContent;
-    await response.close();
-  }
-
-  Future<Map<String, dynamic>?> _readJsonObject(HttpRequest request) async {
-    try {
-      final decoded = jsonDecode(await utf8.decoder.bind(request).join());
-      return decoded is Map<String, dynamic> ? decoded : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  int? _pathId(String path, String pattern) {
-    final match = RegExp(pattern).firstMatch(path);
-    return match == null ? null : int.tryParse(match.group(1)!);
-  }
-
-  Future<void> _invalidRequest(HttpResponse response) {
-    return _respond(response, HttpStatus.badRequest, {
-      'error': 'invalid_request',
-    });
-  }
-
-  Future<void> _respond(
-    HttpResponse response,
-    int statusCode,
-    Map<String, Object?> body,
-  ) async {
-    response.statusCode = statusCode;
-    response.headers.contentType = ContentType.json;
-    response.write(jsonEncode(body));
-    await response.close();
-  }
-}
-).hasMatch(path) &&
+    if (RegExp(r'^/api/admin/roles/[0-9]+$').hasMatch(path) &&
         request.method == 'PATCH') {
       return 'admin.role.rename';
     }
-    if (RegExp(r'^/api/admin/roles/[0-9]+/permissions
-
-  Future<void> _noContent(HttpResponse response) async {
-    response.statusCode = HttpStatus.noContent;
-    await response.close();
-  }
-
-  Future<Map<String, dynamic>?> _readJsonObject(HttpRequest request) async {
-    try {
-      final decoded = jsonDecode(await utf8.decoder.bind(request).join());
-      return decoded is Map<String, dynamic> ? decoded : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  int? _pathId(String path, String pattern) {
-    final match = RegExp(pattern).firstMatch(path);
-    return match == null ? null : int.tryParse(match.group(1)!);
-  }
-
-  Future<void> _invalidRequest(HttpResponse response) {
-    return _respond(response, HttpStatus.badRequest, {
-      'error': 'invalid_request',
-    });
-  }
-
-  Future<void> _respond(
-    HttpResponse response,
-    int statusCode,
-    Map<String, Object?> body,
-  ) async {
-    response.statusCode = statusCode;
-    response.headers.contentType = ContentType.json;
-    response.write(jsonEncode(body));
-    await response.close();
-  }
-}
-).hasMatch(path) &&
+    if (RegExp(r'^/api/admin/roles/[0-9]+/permissions$').hasMatch(path) &&
         request.method == 'PUT') {
       return 'admin.role.permissions.replace';
     }
-    if (RegExp(r'^/api/admin/accounts/[0-9]+/role
-
-  Future<void> _noContent(HttpResponse response) async {
-    response.statusCode = HttpStatus.noContent;
-    await response.close();
-  }
-
-  Future<Map<String, dynamic>?> _readJsonObject(HttpRequest request) async {
-    try {
-      final decoded = jsonDecode(await utf8.decoder.bind(request).join());
-      return decoded is Map<String, dynamic> ? decoded : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  int? _pathId(String path, String pattern) {
-    final match = RegExp(pattern).firstMatch(path);
-    return match == null ? null : int.tryParse(match.group(1)!);
-  }
-
-  Future<void> _invalidRequest(HttpResponse response) {
-    return _respond(response, HttpStatus.badRequest, {
-      'error': 'invalid_request',
-    });
-  }
-
-  Future<void> _respond(
-    HttpResponse response,
-    int statusCode,
-    Map<String, Object?> body,
-  ) async {
-    response.statusCode = statusCode;
-    response.headers.contentType = ContentType.json;
-    response.write(jsonEncode(body));
-    await response.close();
-  }
-}
-).hasMatch(path) &&
+    if (RegExp(r'^/api/admin/accounts/[0-9]+/role$').hasMatch(path) &&
         request.method == 'PUT') {
       return 'admin.account.role.assign';
     }
-    if (RegExp(r'^/api/admin/accounts/[0-9]+/credentials
-
-  Future<void> _noContent(HttpResponse response) async {
-    response.statusCode = HttpStatus.noContent;
-    await response.close();
-  }
-
-  Future<Map<String, dynamic>?> _readJsonObject(HttpRequest request) async {
-    try {
-      final decoded = jsonDecode(await utf8.decoder.bind(request).join());
-      return decoded is Map<String, dynamic> ? decoded : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  int? _pathId(String path, String pattern) {
-    final match = RegExp(pattern).firstMatch(path);
-    return match == null ? null : int.tryParse(match.group(1)!);
-  }
-
-  Future<void> _invalidRequest(HttpResponse response) {
-    return _respond(response, HttpStatus.badRequest, {
-      'error': 'invalid_request',
-    });
-  }
-
-  Future<void> _respond(
-    HttpResponse response,
-    int statusCode,
-    Map<String, Object?> body,
-  ) async {
-    response.statusCode = statusCode;
-    response.headers.contentType = ContentType.json;
-    response.write(jsonEncode(body));
-    await response.close();
-  }
-}
-).hasMatch(path) &&
+    if (RegExp(r'^/api/admin/accounts/[0-9]+/credentials$').hasMatch(path) &&
         request.method == 'PUT') {
       return 'admin.account.credentials.set';
     }
     return null;
   }
+
+  Future<void> _serviceUnavailable(HttpResponse response) =>
+      _respond(response, HttpStatus.internalServerError, {
+        'error': 'service_unavailable',
+      });
 
   Future<void> _noContent(HttpResponse response) async {
     response.statusCode = HttpStatus.noContent;
