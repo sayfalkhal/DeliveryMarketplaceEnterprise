@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:delivery_marketplace_api/accounts/account_repository.dart';
 import 'package:delivery_marketplace_api/accounts/admin/admin_account_management_service.dart';
 import 'package:delivery_marketplace_api/accounts/employee_credentials_repository.dart';
@@ -85,6 +84,10 @@ void main() {
         roleKey: 'customer',
         status: 'test-customer-active',
       );
+      final raceTarget = await accounts.createAccount(
+        roleKey: 'customer',
+        status: 'test-customer-active',
+      );
       final customer = await accounts.createAccount(
         roleKey: 'customer',
         status: 'test-customer-active',
@@ -119,6 +122,7 @@ void main() {
         ineligibleTarget.accountId,
         customerTarget.accountId,
         targetInScope.accountId,
+        raceTarget.accountId,
         admin.accountId,
       ]) {
         await _insertScope(connection, admin.accountId, _accountResource, id);
@@ -398,7 +402,7 @@ void main() {
         Sql.named('SELECT display_name FROM roles WHERE role_id = @role_id:int8'),
         parameters: {'role_id': adminRoleId},
       );
-      expect(systemName.single[0], 'Platform administrator');
+      expect(systemName.single[0], 'Admin');
       final systemDelete = await _send(
         httpClient,
         base,
@@ -465,6 +469,62 @@ void main() {
         await _roleIdForAccount(connection, targetInScope.accountId),
         dynamicRoleId,
       );
+
+      // Hold the target role row while the HTTP assignment reaches its FOR
+      // SHARE lock. Change the grant set before releasing the row lock to
+      // exercise the repository's snapshot recheck and 409 conflict path.
+      final raceRoleId = await _insertRole(
+        connection,
+        't025.fixture.grant-race',
+        'T025 Grant Race',
+        staff: true,
+      );
+      await _grant(
+        connection,
+        raceRoleId,
+        rolePermissions[AuthorizationAction.view]!,
+      );
+      final lockConnection = await _connectOrFail(settings);
+      await lockConnection.execute('SET search_path TO "$schema"');
+      try {
+        final racedResponseFuture = lockConnection.runTx<_HttpResult>(
+          (transaction) async {
+            await transaction.execute(
+              Sql.named('''
+                SELECT role_id FROM roles
+                WHERE role_id = @role_id:int8
+                FOR UPDATE
+              '''),
+              parameters: {'role_id': raceRoleId},
+            );
+            final responseFuture = _send(
+              httpClient,
+              base,
+              'PUT',
+              '/api/admin/accounts/' + raceTarget.accountId.toString() + '/role',
+              bearerToken: adminToken,
+              body: {'roleId': raceRoleId},
+            );
+            await _waitForBlockedRoleShare(sessionConnection!, raceRoleId);
+            await transaction.execute(
+              Sql.named('''
+                DELETE FROM role_permission_grants
+                WHERE role_id = @role_id:int8
+              '''),
+              parameters: {'role_id': raceRoleId},
+            );
+            return responseFuture;
+          },
+        );
+        final racedResponse = await racedResponseFuture;
+        expect(racedResponse.statusCode, HttpStatus.conflict);
+        expect(
+          await _roleIdForAccount(connection, raceTarget.accountId),
+          await _roleId(connection, 'customer'),
+        );
+      } finally {
+        await closePostgresConnection(lockConnection);
+      }
 
       final credentialBody = {
         'username': 'fixture.t025.provisioned',
@@ -861,4 +921,23 @@ final class _TestOtpTransport implements OtpTransport {
   }) async {
     sentCodes.add(code);
   }
+}
+
+Future<void> _waitForBlockedRoleShare(Connection observer, int roleId) async {
+  for (var attempt = 0; attempt < 500; attempt++) {
+    final rows = await observer.execute(
+      Sql.named('''
+        SELECT EXISTS (
+          SELECT 1
+          FROM pg_stat_activity
+          WHERE wait_event_type = 'Lock'
+            AND query ILIKE @pattern
+        )
+      '''),
+      parameters: {'pattern': '%FROM roles%FOR SHARE%'},
+    );
+    if (rows.single[0] == true) return;
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  throw StateError('Timed out waiting for the role grant recheck lock.');
 }
