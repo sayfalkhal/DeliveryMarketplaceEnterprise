@@ -92,6 +92,61 @@ void main() {
     }
   });
 
+  test('transactional audit appends commit or roll back with their operation', () async {
+    final settings = _connectionSettings(Platform.environment);
+    final connection = await _connectOrFail(settings);
+    final schema =
+        't026_audit_tx_${pid}_${DateTime.now().microsecondsSinceEpoch}';
+    var schemaCreated = false;
+
+    try {
+      await connection.execute('CREATE SCHEMA "$schema"');
+      schemaCreated = true;
+      await connection.execute('SET search_path TO "$schema"');
+      await applyMigrations(
+        connection: connection,
+        migrationsDirectory: Directory('lib/database/migrations'),
+      );
+
+      final store = AuditEventStore(connection);
+      final committed = await connection.runTx((transaction) async {
+        return store.appendInTransaction(
+          transaction,
+          operationKey: 'admin.role.create',
+          resultKey: 'success',
+        );
+      });
+      expect(committed.operationKey, 'admin.role.create');
+
+      await expectLater(
+        connection.runTx<void>((transaction) async {
+          await store.appendInTransaction(
+            transaction,
+            operationKey: 'admin.role.create',
+            resultKey: 'failure',
+          );
+          throw StateError('test transaction rollback');
+        }),
+        throwsA(isA<StateError>()),
+      );
+
+      final rows = await connection.execute(
+        'SELECT operation_key, result_key FROM audit_events',
+      );
+      expect(rows, hasLength(1));
+      expect(rows.single[0], 'admin.role.create');
+      expect(rows.single[1], 'success');
+    } finally {
+      try {
+        if (schemaCreated) {
+          await connection.execute('DROP SCHEMA "$schema" CASCADE');
+        }
+      } finally {
+        await closePostgresConnection(connection);
+      }
+    }
+  });
+
   test('rejects unsafe keys and prevents update, delete, and truncate', () async {
     final settings = _connectionSettings(Platform.environment);
     final connection = await _connectOrFail(settings);
