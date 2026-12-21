@@ -1,4 +1,7 @@
 import 'package:delivery_marketplace_api/authorization/authorization_policy.dart';
+import 'package:delivery_marketplace_api/accounts/employee_credentials_repository.dart';
+import 'package:delivery_marketplace_api/auth/password/password_hasher.dart';
+import 'package:delivery_marketplace_api/auth/staff/employee_authentication_policy.dart';
 import 'package:delivery_marketplace_api/authorization/authorization_service.dart';
 import 'package:postgres/postgres.dart';
 
@@ -34,6 +37,10 @@ final class AdminAuthorizationException implements Exception {
   const AdminAuthorizationException();
 }
 
+final class EmployeeUsernameConflictException implements Exception {
+  const EmployeeUsernameConflictException();
+}
+
 final class RoleManagementException implements Exception {
   const RoleManagementException(this.message);
 
@@ -47,12 +54,20 @@ final class AdminAccountManagementService {
   AdminAccountManagementService({
     required Connection connection,
     required AuthorizationService authorization,
+    required EmployeeCredentialsRepository employeeCredentialsRepository,
+    required EmployeeAuthenticationPolicy employeeAuthenticationPolicy,
+    required PasswordHasher passwordHasher,
     required String roleScreenKey,
+    required String roleResourceKey,
     required String accountScreenKey,
     required String accountResourceKey,
   }) : _authorization = authorization,
+       _employeeCredentials = employeeCredentialsRepository,
+       _employeeEligibilityPolicy = employeeAuthenticationPolicy,
+       _passwordHasher = passwordHasher,
        _repository = _AdminAccountRepository(connection),
        _roleScreenKey = _requireKey(roleScreenKey, 'roleScreenKey'),
+       _roleResourceKey = _requireKey(roleResourceKey, 'roleResourceKey'),
        _accountScreenKey = _requireKey(accountScreenKey, 'accountScreenKey'),
        _accountResourceKey = _requireKey(
          accountResourceKey,
@@ -60,8 +75,12 @@ final class AdminAccountManagementService {
        );
 
   final AuthorizationService _authorization;
+  final EmployeeCredentialsRepository _employeeCredentials;
+  final EmployeeAuthenticationPolicy _employeeEligibilityPolicy;
+  final PasswordHasher _passwordHasher;
   final _AdminAccountRepository _repository;
   final String _roleScreenKey;
+  final String _roleResourceKey;
   final String _accountScreenKey;
   final String _accountResourceKey;
 
@@ -73,7 +92,20 @@ final class AdminAccountManagementService {
       screenKey: _roleScreenKey,
       action: AuthorizationAction.view,
     );
-    return _repository.listRoles();
+    final roles = await _repository.listRoles();
+    final visible = <ManagedRole>[];
+    for (final role in roles) {
+      if (await _authorization.allowsRecordAction(
+        accountId: actorAccountId,
+        screenKey: _roleScreenKey,
+        action: AuthorizationAction.view,
+        resourceKey: _roleResourceKey,
+        recordKey: role.roleId.toString(),
+      )) {
+        visible.add(role);
+      }
+    }
+    return visible;
   }
 
   Future<int> createRole({
@@ -102,10 +134,11 @@ final class AdminAccountManagementService {
     required int roleId,
     required String displayName,
   }) async {
-    await _requireAction(
+    await _requireRecordAction(
       actorAccountId: actorAccountId,
-      screenKey: _roleScreenKey,
       action: AuthorizationAction.edit,
+      resourceKey: _roleResourceKey,
+      recordKey: roleId.toString(),
     );
     if (displayName.trim().isEmpty) {
       throw const RoleManagementException('Display name is required.');
@@ -124,10 +157,11 @@ final class AdminAccountManagementService {
     required int actorAccountId,
     required int roleId,
   }) async {
-    await _requireAction(
+    await _requireRecordAction(
       actorAccountId: actorAccountId,
-      screenKey: _roleScreenKey,
       action: AuthorizationAction.delete,
+      resourceKey: _roleResourceKey,
+      recordKey: roleId.toString(),
     );
     return _repository.deleteRole(roleId);
   }
@@ -148,10 +182,11 @@ final class AdminAccountManagementService {
     required int roleId,
     required List<int> permissionIds,
   }) async {
-    await _requireAction(
+    await _requireRecordAction(
       actorAccountId: actorAccountId,
-      screenKey: _roleScreenKey,
       action: AuthorizationAction.edit,
+      resourceKey: _roleResourceKey,
+      recordKey: roleId.toString(),
     );
     if (!await _repository.isDynamicRole(roleId)) {
       throw const RoleManagementException('Dynamic role not found.');
@@ -226,6 +261,56 @@ final class AdminAccountManagementService {
     );
   }
 
+  Future<void> setEmployeeCredentials({
+    required int actorAccountId,
+    required int targetAccountId,
+    required String username,
+    required String password,
+  }) async {
+    final allowed = await _authorization.allowsRecordAction(
+      accountId: actorAccountId,
+      screenKey: _accountScreenKey,
+      action: AuthorizationAction.edit,
+      resourceKey: _accountResourceKey,
+      recordKey: targetAccountId.toString(),
+    );
+    if (!allowed) throw const AdminAuthorizationException();
+    if (username.trim().isEmpty || password.isEmpty) {
+      throw const RoleManagementException(
+        'Username and password are required.',
+      );
+    }
+
+    final eligibleStatusKeys = _employeeEligibilityPolicy.eligibleStatusKeys;
+    if (!await _employeeCredentials.isEligibleStaffAccount(
+      accountId: targetAccountId,
+      eligibleStatusKeys: eligibleStatusKeys,
+    )) {
+      throw const RoleManagementException(
+        'Account is not eligible for employee credentials.',
+      );
+    }
+
+    final passwordHash = await _passwordHasher.hash(password);
+    final result = await _employeeCredentials.upsertForAccount(
+      accountId: targetAccountId,
+      username: username,
+      passwordHash: passwordHash,
+      eligibleStatusKeys: eligibleStatusKeys,
+    );
+    switch (result) {
+      case CredentialUpsertResult.created:
+      case CredentialUpsertResult.updated:
+        return;
+      case CredentialUpsertResult.notEligible:
+        throw const RoleManagementException(
+          'Account is not eligible for employee credentials.',
+        );
+      case CredentialUpsertResult.usernameConflict:
+        throw const EmployeeUsernameConflictException();
+    }
+  }
+
   Future<void> _requireAction({
     required int actorAccountId,
     required String screenKey,
@@ -235,6 +320,23 @@ final class AdminAccountManagementService {
       accountId: actorAccountId,
       screenKey: screenKey,
       action: action,
+    )) {
+      throw const AdminAuthorizationException();
+    }
+  }
+
+  Future<void> _requireRecordAction({
+    required int actorAccountId,
+    required AuthorizationAction action,
+    required String resourceKey,
+    required String recordKey,
+  }) async {
+    if (!await _authorization.allowsRecordAction(
+      accountId: actorAccountId,
+      screenKey: _roleScreenKey,
+      action: action,
+      resourceKey: resourceKey,
+      recordKey: recordKey,
     )) {
       throw const AdminAuthorizationException();
     }
