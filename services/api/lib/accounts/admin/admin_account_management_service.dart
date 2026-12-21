@@ -927,15 +927,15 @@ class _AdminAccountRepository {
     });
   }
 
-  Future<bool> _credentialAuthorityFromRows({
+  bool _credentialAuthorityFromRows({
     required int actorAccountId,
     required int targetAccountId,
     required int actorRoleId,
     required int targetRoleId,
     required String accountScreenKey,
     required String accountResourceKey,
-    required List<List<Object?>> permissionRows,
-    required List<List<Object?>> scopeRows,
+    required Iterable<List<Object?>> permissionRows,
+    required Iterable<List<Object?>> scopeRows,
   }) {
     final actorPermissionIds = <int>{};
     final targetPermissionIds = <int>{};
