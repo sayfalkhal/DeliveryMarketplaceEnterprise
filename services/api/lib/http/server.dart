@@ -106,21 +106,19 @@ Future<void> _handleRequest(
     }
 
     final claims = await authentication.authenticate(request);
+    if (isSuspiciousEventsRoute) {
+      await activeSuspiciousEventsApi!.handle(request, claims: claims);
+      return;
+    }
+
     if (claims == null ||
-        ((isAdminIdentityRoute ||
-                isAdminManagementRoute ||
-                isSuspiciousEventsRoute) &&
+        ((isAdminIdentityRoute || isAdminManagementRoute) &&
             claims.principalKind != SessionPrincipalKind.employee) ||
         (isCustomerIdentityRoute &&
             claims.principalKind != SessionPrincipalKind.customer)) {
       await _respond(request.response, HttpStatus.unauthorized, {
         'error': 'unauthorized',
       });
-      return;
-    }
-
-    if (isSuspiciousEventsRoute) {
-      await activeSuspiciousEventsApi.handle(request, claims: claims);
       return;
     }
 
