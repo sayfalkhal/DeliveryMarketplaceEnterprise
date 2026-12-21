@@ -14,11 +14,14 @@ CREATE TABLE sensitive_approval_requests (
   reviewer_account_id BIGINT
     REFERENCES accounts (account_id) ON DELETE RESTRICT,
   reviewed_at TIMESTAMPTZ,
+  review_audit_event_id BIGINT UNIQUE
+    REFERENCES audit_events (event_id) ON DELETE RESTRICT,
   CHECK (
-    (status = 'pending' AND reviewer_account_id IS NULL AND reviewed_at IS NULL)
+    (status = 'pending' AND reviewer_account_id IS NULL AND reviewed_at IS NULL
+      AND review_audit_event_id IS NULL)
     OR
     (status IN ('approved', 'rejected') AND reviewer_account_id IS NOT NULL
-      AND reviewed_at IS NOT NULL)
+      AND reviewed_at IS NOT NULL AND review_audit_event_id IS NOT NULL)
   )
 );
 
