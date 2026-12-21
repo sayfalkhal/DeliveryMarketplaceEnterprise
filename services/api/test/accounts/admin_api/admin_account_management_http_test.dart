@@ -112,16 +112,7 @@ void main() {
 
       // Admin actor gets account scopes for all intended credential and role
       // assignment cases, plus its own system role for immutability testing.
-      for (final id in [
-        adminRoleId,
-        eligibleCredentialTarget.accountId,
-        secondCredentialTarget.accountId,
-        ineligibleTarget.accountId,
-        customerTarget.accountId,
-        targetInScope.accountId,
-      ]) {
-        await _insertScope(connection, admin.accountId, _roleResource, id);
-      }
+      await _insertScope(connection, admin.accountId, _roleResource, adminRoleId);
       for (final id in [
         eligibleCredentialTarget.accountId,
         secondCredentialTarget.accountId,
@@ -288,6 +279,19 @@ void main() {
       expect(dynamicRole.single[0], isFalse);
       expect(dynamicRole.single[1], isTrue);
       expect(await _grantCount(connection, dynamicRoleId), 0);
+
+      final duplicateRoleKey = await _send(
+        httpClient,
+        base,
+        'POST',
+        '/api/admin/roles',
+        bearerToken: adminToken,
+        body: {
+          'roleKey': 't025.dynamic.base',
+          'displayName': 'T025 Duplicate Key',
+        },
+      );
+      expect(duplicateRoleKey.statusCode, HttpStatus.conflict);
 
       final view = await _send(
         httpClient,
