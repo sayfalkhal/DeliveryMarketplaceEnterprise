@@ -9,6 +9,8 @@ CREATE TABLE sensitive_approval_requests (
   requester_account_id BIGINT NOT NULL
     REFERENCES accounts (account_id) ON DELETE RESTRICT,
   requested_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  request_audit_event_id BIGINT NOT NULL UNIQUE
+    REFERENCES audit_events (event_id) ON DELETE RESTRICT,
   status TEXT NOT NULL
     CHECK (status IN ('pending', 'approved', 'rejected')),
   reviewer_account_id BIGINT
