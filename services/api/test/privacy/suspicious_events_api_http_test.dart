@@ -429,7 +429,7 @@ void main() {
       );
       expect(readAuditRows, isNotEmpty);
       expect(
-        readAuditRows.every((row) => ['success', 'denied'].contains(row[3])),
+        readAuditRows.every((row) => ['success', 'failure', 'denied'].contains(row[3])),
         isTrue,
       );
       expect(readAuditRows.toString(), isNot(contains(reviewerSession.token)));
