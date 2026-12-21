@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:delivery_marketplace_api/accounts/admin/admin_account_management_service.dart';
 import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
 import 'package:delivery_marketplace_api/auth/sessions/session_service.dart';
 import 'package:delivery_marketplace_api/auth/staff/employee_authentication_service.dart';
 
+import 'admin_accounts/admin_account_routes.dart';
 import 'admin_accounts/employee_auth_routes.dart';
 import 'authentication/bearer_token_middleware.dart';
 
@@ -13,6 +15,7 @@ Future<HttpServer> startApiServer({
   required CustomerOtpService customerOtpService,
   required SessionService sessionService,
   required EmployeeAuthenticationService employeeAuthenticationService,
+  required AdminAccountManagementService adminAccountManagementService,
   int port = 8080,
   InternetAddress? address,
 }) async {
@@ -20,6 +23,7 @@ Future<HttpServer> startApiServer({
     verifySession: sessionService.authenticate,
   );
   final employeeRoutes = EmployeeAuthRoutes(employeeAuthenticationService);
+  final adminAccountRoutes = AdminAccountRoutes(adminAccountManagementService);
   final server = await HttpServer.bind(
     address ?? InternetAddress.anyIPv4,
     port,
@@ -32,6 +36,7 @@ Future<HttpServer> startApiServer({
         customerOtpService,
         sessionService,
         employeeRoutes,
+        adminAccountRoutes,
         authentication,
       ),
     );
@@ -44,6 +49,7 @@ Future<void> _handleRequest(
   CustomerOtpService customerOtpService,
   SessionService sessionService,
   EmployeeAuthRoutes employeeRoutes,
+  AdminAccountRoutes adminAccountRoutes,
   BearerTokenMiddleware authentication,
 ) async {
   try {
@@ -72,10 +78,12 @@ Future<void> _handleRequest(
     final path = request.uri.path;
     final isAdminIdentityRoute =
         request.method == 'GET' && path == '/api/admin/auth/me';
+    final isAdminManagementRoute = adminAccountRoutes.matches(request);
     final isCustomerIdentityRoute =
         request.method == 'GET' && path == '/api/me';
     final isProtectedRoute =
         isAdminIdentityRoute ||
+        isAdminManagementRoute ||
         (request.method == 'GET' &&
             (path == '/api/me' || path == '/api/sessions')) ||
         (request.method == 'POST' &&
@@ -91,13 +99,21 @@ Future<void> _handleRequest(
 
     final claims = await authentication.authenticate(request);
     if (claims == null ||
-        (isAdminIdentityRoute &&
+        ((isAdminIdentityRoute || isAdminManagementRoute) &&
             claims.principalKind != SessionPrincipalKind.employee) ||
         (isCustomerIdentityRoute &&
             claims.principalKind != SessionPrincipalKind.customer)) {
       await _respond(request.response, HttpStatus.unauthorized, {
         'error': 'unauthorized',
       });
+      return;
+    }
+
+    if (isAdminManagementRoute) {
+      await adminAccountRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
       return;
     }
 
