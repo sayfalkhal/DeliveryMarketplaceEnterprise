@@ -85,10 +85,8 @@ final class AuditEventStore {
 void _validateKey(String value, String name) {
   if (value.length > 128 ||
       !RegExp(r'^[a-z][a-z0-9._-]*$').hasMatch(value)) {
-    throw ArgumentError.value(
-      value,
-      name,
-      'must be a lowercase application-defined key',
+    throw ArgumentError(
+      '$name must be a lowercase application-defined key.',
     );
   }
 }
