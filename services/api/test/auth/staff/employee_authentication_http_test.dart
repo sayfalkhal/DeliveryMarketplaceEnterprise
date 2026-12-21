@@ -34,7 +34,10 @@ void main() {
       HttpServer? parallelServer;
       HttpClient? client;
       final schema =
-          't024_staff_' + pid.toString() + '_' + DateTime.now().microsecondsSinceEpoch.toString();
+          't024_staff_' +
+          pid.toString() +
+          '_' +
+          DateTime.now().microsecondsSinceEpoch.toString();
       var schemaCreated = false;
 
       try {
