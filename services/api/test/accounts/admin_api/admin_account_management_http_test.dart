@@ -94,7 +94,28 @@ void main() {
     try {
       lockConnection = await _connectOrFail(fixture.settings);
       await lockConnection.execute('SET search_path TO "' + fixture.schema + '"');
-      Future<_HttpResult>? replacementFuture;
+      final replaceConnection = await _connectOrFail(fixture.settings);
+      await replaceConnection.execute('SET search_path TO "' + fixture.schema + '"');
+      final staffPolicy = EmployeeAuthenticationPolicy.fromEnvironment(
+        const {
+          'EMPLOYEE_ELIGIBLE_STATUS_KEYS': 'test-staff-active',
+          'STAFF_LOGIN_MAX_ATTEMPTS': '5',
+          'STAFF_LOGIN_WINDOW_SECONDS': '900',
+          'STAFF_LOGIN_RATE_LIMIT_KEY': _rateKey,
+        },
+      );
+      final replacementService = AdminAccountManagementService(
+        connection: replaceConnection,
+        authorization: AuthorizationService(AuthorizationRepository(replaceConnection)),
+        employeeCredentialsRepository: EmployeeCredentialsRepository(replaceConnection),
+        employeeAuthenticationPolicy: staffPolicy,
+        passwordHasher: Argon2idPasswordHasher(),
+        roleScreenKey: _roleScreen,
+        roleResourceKey: _roleResource,
+        accountScreenKey: _accountScreen,
+        accountResourceKey: _accountResource,
+      );
+      Future<void>? replacementFuture;
       Future<_HttpResult>? credentialFuture;
 
       await lockConnection.runTx<void>((transaction) async {
@@ -106,13 +127,10 @@ void main() {
           '''),
           parameters: {'role_id': fixture.actorRoleId},
         );
-        replacementFuture = _send(
-          fixture.client,
-          fixture.base,
-          'PUT',
-          '/api/admin/roles/' + fixture.actorRoleId.toString() + '/permissions',
-          bearerToken: fixture.managerToken,
-          body: {'permissionIds': <int>[]},
+        replacementFuture = replacementService.replaceRolePermissions(
+          actorAccountId: fixture.managerAccountId,
+          roleId: fixture.actorRoleId,
+          permissionIds: const <int>[],
         );
         await _waitForBlockedQuery(
           fixture.connection,
@@ -138,8 +156,7 @@ void main() {
         );
       });
 
-      final replacement = await replacementFuture!;
-      expect(replacement.statusCode, HttpStatus.ok);
+      await replacementFuture!;
       final rejected = await credentialFuture!;
       expect(rejected.statusCode, HttpStatus.forbidden);
       final row = await _credentialForAccount(fixture.connection, fixture.targetAccountId);
@@ -150,6 +167,7 @@ void main() {
       if (lockConnection != null) {
         await closePostgresConnection(lockConnection);
       }
+      await closePostgresConnection(replaceConnection);
       await fixture.close();
     }
   });
@@ -915,7 +933,7 @@ Future<void> _insertScope(
   Connection connection,
   int actorAccountId,
   String resourceKey,
-  int recordId,
+  Object recordId,
 ) {
   return connection.execute(
     Sql.named('''
@@ -1287,6 +1305,7 @@ Future<_CredentialSecurityFixture> _createCredentialSecurityFixture({
       schema: schema,
       actorAccountId: actor.accountId,
       targetAccountId: target.accountId,
+      managerAccountId: manager.accountId,
       actorRoleId: actorRoleId,
       actorToken: actorReceipt.token,
       managerToken: managerReceipt.token,
@@ -1370,6 +1389,7 @@ final class _CredentialSecurityFixture {
     required this.schema,
     required this.actorAccountId,
     required this.targetAccountId,
+    required this.managerAccountId,
     required this.actorRoleId,
     required this.actorToken,
     required this.managerToken,
@@ -1386,6 +1406,7 @@ final class _CredentialSecurityFixture {
   final String schema;
   final int actorAccountId;
   final int targetAccountId;
+  final int managerAccountId;
   final int actorRoleId;
   final String actorToken;
   final String managerToken;
