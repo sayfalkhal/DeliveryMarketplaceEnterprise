@@ -3,10 +3,14 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:delivery_marketplace_api/accounts/account_repository.dart';
+import 'package:delivery_marketplace_api/accounts/employee_credentials_repository.dart';
 import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
 import 'package:delivery_marketplace_api/auth/otp/customer_otp_challenges.dart';
 import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
 import 'package:delivery_marketplace_api/auth/otp_transport/otp_transport.dart';
+import 'package:delivery_marketplace_api/auth/password/password_hasher.dart';
+import 'package:delivery_marketplace_api/auth/staff/employee_authentication_policy.dart';
+import 'package:delivery_marketplace_api/auth/staff/employee_authentication_service.dart';
 import 'package:delivery_marketplace_api/auth/sessions/session_policy.dart';
 import 'package:delivery_marketplace_api/auth/sessions/session_service.dart';
 import 'package:delivery_marketplace_api/database/migrations/runner.dart';
@@ -126,18 +130,36 @@ void main() {
             '678901',
           ]),
         );
+        final employeePolicy = EmployeeAuthenticationPolicy.fromEnvironment(
+          const {
+            'EMPLOYEE_ELIGIBLE_STATUS_KEYS': 'test-staff-active',
+            'STAFF_LOGIN_MAX_ATTEMPTS': '4',
+            'STAFF_LOGIN_WINDOW_SECONDS': '900',
+            'STAFF_LOGIN_RATE_LIMIT_KEY':
+                't024-test-staff-rate-key-at-least-32-bytes',
+          },
+        );
         final sessions = SessionService(
           connection: secondConnection,
           policy: SessionPolicy.fromEnvironment(const {
             'SESSION_TTL_SECONDS': '60',
           }),
-          eligibilityPolicy: eligibilityPolicy,
+          customerEligibilityPolicy: eligibilityPolicy,
+          employeeEligibilityPolicy: employeePolicy,
+          clock: () => now,
+        );
+        final employeeAuthenticationService = EmployeeAuthenticationService(
+          credentials: EmployeeCredentialsRepository(secondConnection),
+          passwordHasher: Argon2idPasswordHasher(),
+          policy: employeePolicy,
+          sessions: sessions,
           clock: () => now,
         );
 
         server = await startApiServer(
           customerOtpService: otpService,
           sessionService: sessions,
+          employeeAuthenticationService: employeeAuthenticationService,
           port: 0,
           address: InternetAddress.loopbackIPv4,
         );
@@ -307,6 +329,7 @@ void main() {
         final deniedDirectRotation = await sessions.rotateSession(
           sessionId: ownerSessionId,
           accountId: owner.accountId,
+          principalKind: SessionPrincipalKind.customer,
         );
         expect(deniedDirectRotation, isNull);
         expect(

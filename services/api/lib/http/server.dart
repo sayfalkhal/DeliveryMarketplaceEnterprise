@@ -4,18 +4,22 @@ import 'dart:io';
 
 import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
 import 'package:delivery_marketplace_api/auth/sessions/session_service.dart';
+import 'package:delivery_marketplace_api/auth/staff/employee_authentication_service.dart';
 
+import 'admin_accounts/employee_auth_routes.dart';
 import 'authentication/bearer_token_middleware.dart';
 
 Future<HttpServer> startApiServer({
   required CustomerOtpService customerOtpService,
   required SessionService sessionService,
+  required EmployeeAuthenticationService employeeAuthenticationService,
   int port = 8080,
   InternetAddress? address,
 }) async {
   final authentication = BearerTokenMiddleware(
     verifySession: sessionService.authenticate,
   );
+  final employeeRoutes = EmployeeAuthRoutes(employeeAuthenticationService);
   final server = await HttpServer.bind(
     address ?? InternetAddress.anyIPv4,
     port,
@@ -27,6 +31,7 @@ Future<HttpServer> startApiServer({
         request,
         customerOtpService,
         sessionService,
+        employeeRoutes,
         authentication,
       ),
     );
@@ -38,9 +43,12 @@ Future<void> _handleRequest(
   HttpRequest request,
   CustomerOtpService customerOtpService,
   SessionService sessionService,
+  EmployeeAuthRoutes employeeRoutes,
   BearerTokenMiddleware authentication,
 ) async {
   try {
+    if (await employeeRoutes.handle(request)) return;
+
     if (request.method == 'GET' && request.uri.path == '/health') {
       await _respond(request.response, HttpStatus.ok, {'status': 'ok'});
       return;
@@ -62,7 +70,12 @@ Future<void> _handleRequest(
     }
 
     final path = request.uri.path;
+    final isAdminIdentityRoute =
+        request.method == 'GET' && path == '/api/admin/auth/me';
+    final isCustomerIdentityRoute =
+        request.method == 'GET' && path == '/api/me';
     final isProtectedRoute =
+        isAdminIdentityRoute ||
         (request.method == 'GET' &&
             (path == '/api/me' || path == '/api/sessions')) ||
         (request.method == 'POST' &&
@@ -77,14 +90,18 @@ Future<void> _handleRequest(
     }
 
     final claims = await authentication.authenticate(request);
-    if (claims == null) {
+    if (claims == null ||
+        (isAdminIdentityRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isCustomerIdentityRoute &&
+            claims.principalKind != SessionPrincipalKind.customer)) {
       await _respond(request.response, HttpStatus.unauthorized, {
         'error': 'unauthorized',
       });
       return;
     }
 
-    if (request.method == 'GET' && path == '/api/me') {
+    if (isAdminIdentityRoute || (request.method == 'GET' && path == '/api/me')) {
       await _respond(request.response, HttpStatus.ok, {
         'accountId': claims.accountId,
         'sessionId': claims.sessionId,
@@ -96,6 +113,7 @@ Future<void> _handleRequest(
     if (request.method == 'GET' && path == '/api/sessions') {
       final sessions = await sessionService.listOwnedSessions(
         accountId: claims.accountId,
+        principalKind: claims.principalKind,
       );
       await _respond(request.response, HttpStatus.ok, {
         'sessions': [
@@ -117,6 +135,7 @@ Future<void> _handleRequest(
       final receipt = await sessionService.rotateSession(
         sessionId: claims.sessionId,
         accountId: claims.accountId,
+        principalKind: claims.principalKind,
       );
       if (receipt == null) {
         await _respond(request.response, HttpStatus.unauthorized, {
@@ -145,6 +164,7 @@ Future<void> _handleRequest(
     final revoked = await sessionService.revokeOwnedSession(
       accountId: claims.accountId,
       sessionId: sessionId,
+      principalKind: claims.principalKind,
     );
     if (!revoked) {
       await _respond(request.response, HttpStatus.forbidden, {

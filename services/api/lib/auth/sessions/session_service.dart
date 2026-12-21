@@ -5,9 +5,12 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
 import 'package:delivery_marketplace_api/auth/otp/customer_otp_challenges.dart';
+import 'package:delivery_marketplace_api/auth/staff/employee_authentication_policy.dart';
 import 'package:postgres/postgres.dart';
 
 import 'session_policy.dart';
+
+enum SessionPrincipalKind { customer, employee }
 
 final class SessionTokenReceipt {
   const SessionTokenReceipt({
@@ -28,6 +31,7 @@ final class SessionClaims {
     required this.accountId,
     required this.deviceId,
     required this.expiresAt,
+    required this.principalKind,
   });
 
   final int sessionId;
@@ -37,6 +41,7 @@ final class SessionClaims {
   final String? deviceId;
 
   final DateTime expiresAt;
+  final SessionPrincipalKind principalKind;
 }
 
 final class OwnedSession {
@@ -46,6 +51,7 @@ final class OwnedSession {
     required this.createdAt,
     required this.expiresAt,
     required this.revokedAt,
+    required this.principalKind,
   });
 
   final int sessionId;
@@ -53,18 +59,21 @@ final class OwnedSession {
   final DateTime createdAt;
   final DateTime expiresAt;
   final DateTime? revokedAt;
+  final SessionPrincipalKind principalKind;
 }
 
 final class SessionService {
   SessionService({
     required Connection connection,
     required SessionPolicy policy,
-    required AccountEligibilityPolicy eligibilityPolicy,
+    required AccountEligibilityPolicy customerEligibilityPolicy,
+    required EmployeeAuthenticationPolicy employeeEligibilityPolicy,
     DateTime Function()? clock,
     Random? random,
   }) : _connection = connection,
        _policy = policy,
-       _eligibilityPolicy = eligibilityPolicy,
+       _customerEligibilityPolicy = customerEligibilityPolicy,
+       _employeeEligibilityPolicy = employeeEligibilityPolicy,
        _clock = clock ?? DateTime.now,
        _random = random ?? Random.secure() {
     if (_policy.ttl <= Duration.zero) {
@@ -74,7 +83,8 @@ final class SessionService {
 
   final Connection _connection;
   final SessionPolicy _policy;
-  final AccountEligibilityPolicy _eligibilityPolicy;
+  final AccountEligibilityPolicy _customerEligibilityPolicy;
+  final EmployeeAuthenticationPolicy _employeeEligibilityPolicy;
   final DateTime Function() _clock;
   final Random _random;
 
@@ -89,7 +99,7 @@ final class SessionService {
     return _connection.runTx<SessionTokenReceipt?>((transaction) async {
       final accountRows = await transaction.execute(
         Sql.named('''
-          SELECT a.phone_number, a.status, r.role_key
+          SELECT a.phone_number, a.status, r.role_key, r.is_staff_role
           FROM accounts AS a
           JOIN roles AS r ON r.role_id = a.role_id
           WHERE a.account_id = @accountId
@@ -100,8 +110,12 @@ final class SessionService {
       if (accountRows.isEmpty) return null;
 
       final account = accountRows.single;
-      if (account[2] != 'customer' ||
-          !_eligibilityPolicy.isEligibleStatus(account[1] as String) ||
+      if (!_accountSupportsPrincipal(
+        kind: SessionPrincipalKind.customer,
+        status: account[1] as String,
+        roleKey: account[2] as String,
+        isStaffRole: account[3] as bool,
+      ) ||
           account[0] != customer.phoneNumber) {
         return null;
       }
@@ -112,12 +126,14 @@ final class SessionService {
       );
       final createdAt = _clock().toUtc();
       final expiresAt = createdAt.add(_policy.ttl);
-      final rows = await transaction.execute(
+      final sessionRows = await transaction.execute(
         Sql.named('''
           INSERT INTO account_sessions
-            (account_id, device_id, token_hash, created_at, expires_at)
+            (account_id, device_id, token_hash, created_at, expires_at,
+             principal_kind)
           VALUES
-            (@accountId, @deviceId, @tokenHash, @createdAt, @expiresAt)
+            (@accountId, @deviceId, @tokenHash, @createdAt, @expiresAt,
+             @principalKind)
           RETURNING session_id
         '''),
         parameters: {
@@ -126,20 +142,84 @@ final class SessionService {
           'tokenHash': tokenHash,
           'createdAt': createdAt,
           'expiresAt': expiresAt,
+          'principalKind': SessionPrincipalKind.customer.name,
         },
       );
-
       return SessionTokenReceipt(
         token: token,
-        sessionId: rows.first[0] as int,
+        sessionId: sessionRows.first[0] as int,
         expiresAt: expiresAt,
       );
     });
   }
 
-  /// Returns null for a missing, unknown, expired, or revoked token.
-  ///
-  /// [deviceId] is request metadata, not an authentication factor.
+  Future<SessionTokenReceipt?> createEmployeeSession({
+    required int accountId,
+    String? deviceId,
+  }) async {
+    if (deviceId != null && deviceId.trim().isEmpty) {
+      throw ArgumentError('deviceId must be nonblank when provided.');
+    }
+
+    return _connection.runTx<SessionTokenReceipt?>((transaction) async {
+      final rows = await transaction.execute(
+        Sql.named('''
+          SELECT a.status, r.role_key, r.is_staff_role
+          FROM accounts AS a
+          INNER JOIN roles AS r ON r.role_id = a.role_id
+          WHERE a.account_id = @accountId
+          FOR UPDATE OF a
+        '''),
+        parameters: {'accountId': accountId},
+      );
+      if (rows.isEmpty) return null;
+
+      final row = rows.single;
+      if (!_accountSupportsPrincipal(
+        kind: SessionPrincipalKind.employee,
+        status: row[0] as String,
+        roleKey: row[1] as String,
+        isStaffRole: row[2] as bool,
+      )) {
+        return null;
+      }
+
+      final token = _newToken();
+      final tokenHash = Uint8List.fromList(
+        sha256.convert(utf8.encode(token)).bytes,
+      );
+      final createdAt = _clock().toUtc();
+      final expiresAt = createdAt.add(_policy.ttl);
+      final sessionRows = await transaction.execute(
+        Sql.named('''
+          INSERT INTO account_sessions
+            (account_id, device_id, token_hash, created_at, expires_at,
+             principal_kind)
+          VALUES
+            (@accountId, @deviceId, @tokenHash, @createdAt, @expiresAt,
+             @principalKind)
+          RETURNING session_id
+        '''),
+        parameters: {
+          'accountId': accountId,
+          'deviceId': deviceId,
+          'tokenHash': tokenHash,
+          'createdAt': createdAt,
+          'expiresAt': expiresAt,
+          'principalKind': SessionPrincipalKind.employee.name,
+        },
+      );
+      return SessionTokenReceipt(
+        token: token,
+        sessionId: sessionRows.first[0] as int,
+        expiresAt: expiresAt,
+      );
+    });
+  }
+
+
+  /// Returns null for a missing, unknown, expired, revoked, or ineligible
+  /// principal. A stored session kind never changes with the account role.
   Future<SessionClaims?> authenticate({
     required String token,
     String? deviceId,
@@ -152,7 +232,7 @@ final class SessionService {
     final rows = await _connection.execute(
       Sql.named('''
         SELECT s.session_id, s.account_id, s.device_id, s.expires_at,
-               a.status, r.role_key
+               s.principal_kind, a.status, r.role_key, r.is_staff_role
         FROM account_sessions AS s
         INNER JOIN accounts AS a ON a.account_id = s.account_id
         INNER JOIN roles AS r ON r.role_id = a.role_id
@@ -166,12 +246,17 @@ final class SessionService {
         'now': _clock().toUtc(),
       },
     );
-
     if (rows.isEmpty) return null;
 
     final row = rows.first;
-    if (row[5] != 'customer' ||
-        !_eligibilityPolicy.isEligibleStatus(row[4] as String)) {
+    final principalKind = _parsePrincipalKind(row[4] as String);
+    if (principalKind == null ||
+        !_accountSupportsPrincipal(
+          kind: principalKind,
+          status: row[5] as String,
+          roleKey: row[6] as String,
+          isStaffRole: row[7] as bool,
+        )) {
       return null;
     }
 
@@ -180,20 +265,27 @@ final class SessionService {
       accountId: row[1] as int,
       deviceId: row[2] as String?,
       expiresAt: (row[3] as DateTime).toUtc(),
+      principalKind: principalKind,
     );
   }
 
   Future<List<OwnedSession>> listOwnedSessions({
     required int accountId,
+    required SessionPrincipalKind principalKind,
   }) async {
     final rows = await _connection.execute(
       Sql.named('''
-        SELECT session_id, device_id, created_at, expires_at, revoked_at
+        SELECT session_id, device_id, created_at, expires_at,
+               revoked_at, principal_kind
         FROM account_sessions
         WHERE account_id = @accountId
+          AND principal_kind = @principalKind
         ORDER BY created_at DESC, session_id DESC
       '''),
-      parameters: {'accountId': accountId},
+      parameters: {
+        'accountId': accountId,
+        'principalKind': principalKind.name,
+      },
     );
 
     return rows
@@ -204,6 +296,7 @@ final class SessionService {
             createdAt: (row[2] as DateTime).toUtc(),
             expiresAt: (row[3] as DateTime).toUtc(),
             revokedAt: (row[4] as DateTime?)?.toUtc(),
+            principalKind: _parsePrincipalKind(row[5] as String)!,
           ),
         )
         .toList(growable: false);
@@ -212,6 +305,7 @@ final class SessionService {
   Future<bool> revokeOwnedSession({
     required int accountId,
     required int sessionId,
+    required SessionPrincipalKind principalKind,
   }) async {
     final rows = await _connection.execute(
       Sql.named('''
@@ -219,40 +313,43 @@ final class SessionService {
         SET revoked_at = @revokedAt
         WHERE account_id = @accountId
           AND session_id = @sessionId
+          AND principal_kind = @principalKind
           AND revoked_at IS NULL
         RETURNING session_id
       '''),
       parameters: {
         'accountId': accountId,
         'sessionId': sessionId,
+        'principalKind': principalKind.name,
         'revokedAt': _clock().toUtc(),
       },
     );
-
     return rows.isNotEmpty;
   }
 
   Future<SessionTokenReceipt?> rotateSession({
     required int sessionId,
     required int accountId,
+    required SessionPrincipalKind principalKind,
   }) {
     return _connection.runTx<SessionTokenReceipt?>((transaction) async {
       final sessionAccountRows = await transaction.execute(
         Sql.named('''
-          SELECT account_id
+          SELECT account_id, principal_kind
           FROM account_sessions
           WHERE session_id = @sessionId
         '''),
         parameters: {'sessionId': sessionId},
       );
       if (sessionAccountRows.isEmpty ||
-          sessionAccountRows.first[0] != accountId) {
+          sessionAccountRows.first[0] != accountId ||
+          sessionAccountRows.first[1] != principalKind.name) {
         return null;
       }
 
       final accountRows = await transaction.execute(
         Sql.named('''
-          SELECT a.status, r.role_key
+          SELECT a.status, r.role_key, r.is_staff_role
           FROM accounts AS a
           INNER JOIN roles AS r ON r.role_id = a.role_id
           WHERE a.account_id = @accountId
@@ -261,9 +358,11 @@ final class SessionService {
         parameters: {'accountId': accountId},
       );
       if (accountRows.isEmpty ||
-          accountRows.first[1] != 'customer' ||
-          !_eligibilityPolicy.isEligibleStatus(
-            accountRows.first[0] as String,
+          !_accountSupportsPrincipal(
+            kind: principalKind,
+            status: accountRows.first[0] as String,
+            roleKey: accountRows.first[1] as String,
+            isStaffRole: accountRows.first[2] as bool,
           )) {
         return null;
       }
@@ -275,6 +374,7 @@ final class SessionService {
           FROM account_sessions
           WHERE session_id = @sessionId
             AND account_id = @accountId
+            AND principal_kind = @principalKind
             AND revoked_at IS NULL
             AND expires_at > @now
           FOR UPDATE
@@ -282,17 +382,36 @@ final class SessionService {
         parameters: {
           'sessionId': sessionId,
           'accountId': accountId,
+          'principalKind': principalKind.name,
           'now': now,
         },
       );
       if (currentRows.isEmpty) return null;
 
-      final deviceId = currentRows.first[0] as String?;
       final token = _newToken();
       final tokenHash = Uint8List.fromList(
         sha256.convert(utf8.encode(token)).bytes,
       );
       final expiresAt = now.add(_policy.ttl);
+      final replacementRows = await transaction.execute(
+        Sql.named('''
+          INSERT INTO account_sessions
+            (account_id, device_id, token_hash, created_at, expires_at,
+             principal_kind)
+          VALUES
+            (@accountId, @deviceId, @tokenHash, @createdAt, @expiresAt,
+             @principalKind)
+          RETURNING session_id
+        '''),
+        parameters: {
+          'accountId': accountId,
+          'deviceId': currentRows.first[0] as String?,
+          'tokenHash': tokenHash,
+          'createdAt': now,
+          'expiresAt': expiresAt,
+          'principalKind': principalKind.name,
+        },
+      );
 
       await transaction.execute(
         Sql.named('''
@@ -300,38 +419,45 @@ final class SessionService {
           SET revoked_at = @revokedAt
           WHERE session_id = @sessionId
             AND account_id = @accountId
+            AND principal_kind = @principalKind
             AND revoked_at IS NULL
         '''),
         parameters: {
           'sessionId': sessionId,
           'accountId': accountId,
+          'principalKind': principalKind.name,
           'revokedAt': now,
         },
       );
-
-      final replacementRows = await transaction.execute(
-        Sql.named('''
-          INSERT INTO account_sessions
-            (account_id, device_id, token_hash, created_at, expires_at)
-          VALUES
-            (@accountId, @deviceId, @tokenHash, @createdAt, @expiresAt)
-          RETURNING session_id
-        '''),
-        parameters: {
-          'accountId': accountId,
-          'deviceId': deviceId,
-          'tokenHash': tokenHash,
-          'createdAt': now,
-          'expiresAt': expiresAt,
-        },
-      );
-
       return SessionTokenReceipt(
         token: token,
         sessionId: replacementRows.first[0] as int,
         expiresAt: expiresAt,
       );
     });
+  }
+
+  bool _accountSupportsPrincipal({
+    required SessionPrincipalKind kind,
+    required String status,
+    required String roleKey,
+    required bool isStaffRole,
+  }) {
+    return switch (kind) {
+      SessionPrincipalKind.customer =>
+        roleKey == 'customer' &&
+            !isStaffRole &&
+            _customerEligibilityPolicy.isEligibleStatus(status),
+      SessionPrincipalKind.employee =>
+        isStaffRole && _employeeEligibilityPolicy.allowsStatus(status),
+    };
+  }
+
+  SessionPrincipalKind? _parsePrincipalKind(String value) {
+    for (final kind in SessionPrincipalKind.values) {
+      if (kind.name == value) return kind;
+    }
+    return null;
   }
 
   String _newToken() {
