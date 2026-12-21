@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
 import 'package:delivery_marketplace_api/auth/sessions/session_service.dart';
 import 'package:delivery_marketplace_api/authorization/authorization_policy.dart';
 import 'package:delivery_marketplace_api/authorization/authorization_service.dart';
@@ -42,26 +43,28 @@ final class PrivacySafeSuspiciousEvent {
 
 /// Read-only, fail-closed API for reviewing configured suspicious audit events.
 ///
-/// The caller must pass the claims returned by the server's bearer
-/// authentication middleware. Permission and per-event record scope are
-/// checked before any event rows are returned.
+/// The caller passes claims returned by the server's bearer middleware.
 final class SuspiciousEventsApi {
   SuspiciousEventsApi({
     required Connection connection,
     required AuthorizationService authorization,
+    required AuditEventStore auditEvents,
     required SuspiciousEventPolicy policy,
     required String reviewScreenKey,
     required String eventResourceKey,
   }) : _connection = connection,
        _authorization = authorization,
+       _auditEvents = auditEvents,
        _policy = policy,
        _reviewScreenKey = _requireKey(reviewScreenKey, 'reviewScreenKey'),
        _eventResourceKey = _requireKey(eventResourceKey, 'eventResourceKey');
 
   static const path = '/api/admin/security/suspicious-events';
+  static const auditOperationKey = 'admin.audit.suspicious_events.list';
 
   final Connection _connection;
   final AuthorizationService _authorization;
+  final AuditEventStore _auditEvents;
   final SuspiciousEventPolicy _policy;
   final String _reviewScreenKey;
   final String _eventResourceKey;
@@ -122,6 +125,7 @@ final class SuspiciousEventsApi {
                e.operation_key, e.occurred_at, e.result_key
         FROM audit_events AS e
         WHERE e.operation_key = ANY(@operationKeys)
+          AND e.operation_key <> @reviewAuditOperationKey
           AND (@eventId:int8 IS NULL OR e.event_id = @eventId:int8)
           AND EXISTS (
             SELECT 1
@@ -150,6 +154,7 @@ final class SuspiciousEventsApi {
         'reviewScreenKey': _reviewScreenKey,
         'viewAction': AuthorizationAction.view.name,
         'operationKeys': _policy.operationKeys.toList(growable: false),
+        'reviewAuditOperationKey': auditOperationKey,
         'eventId': eventId,
       },
     );
@@ -170,68 +175,92 @@ final class SuspiciousEventsApi {
 
   /// Handles only this read-only path; returns false for other paths.
   ///
-  /// Non-GET methods are rejected. The API never mutates the audit record.
+  /// Exactly one allowlisted audit outcome is appended for each matching
+  /// request. Response data is sent only after that append succeeds.
   Future<bool> handle(
     HttpRequest request, {
-    required SessionClaims claims,
+    required SessionClaims? claims,
   }) async {
     if (request.uri.path != path) return false;
 
-    if (request.method != 'GET') {
-      await _respond(request.response, HttpStatus.methodNotAllowed, {
-        'error': 'method_not_allowed',
-      });
-      return true;
+    var statusCode = HttpStatus.internalServerError;
+    Map<String, Object?> body = const {'error': 'internal_server_error'};
+    var resultKey = 'failure';
+
+    try {
+      if (claims == null) {
+        statusCode = HttpStatus.unauthorized;
+        body = const {'error': 'unauthorized'};
+        resultKey = 'denied';
+      } else if (claims.principalKind != SessionPrincipalKind.employee) {
+        statusCode = HttpStatus.unauthorized;
+        body = const {'error': 'unauthorized'};
+        resultKey = 'denied';
+      } else if (request.method != 'GET') {
+        statusCode = HttpStatus.methodNotAllowed;
+        body = const {'error': 'method_not_allowed'};
+        resultKey = 'denied';
+      } else {
+        final eventIdValues = request.uri.queryParametersAll['eventId'];
+        if (request.uri.queryParametersAll.keys.any(
+              (key) => key != 'eventId',
+            ) ||
+            (eventIdValues != null && eventIdValues.length != 1)) {
+          statusCode = HttpStatus.badRequest;
+          body = const {'error': 'invalid_request'};
+        } else if (eventIdValues != null) {
+          final eventId = int.tryParse(eventIdValues.single);
+          if (eventId == null || eventId <= 0) {
+            statusCode = HttpStatus.badRequest;
+            body = const {'error': 'invalid_request'};
+          } else {
+            final event = await getById(claims: claims, eventId: eventId);
+            if (event == null) {
+              statusCode = HttpStatus.notFound;
+              body = const {'error': 'not_found'};
+            } else {
+              statusCode = HttpStatus.ok;
+              body = {'event': event.toJson()};
+              resultKey = 'success';
+            }
+          }
+        } else {
+          final events = await list(claims: claims);
+          statusCode = HttpStatus.ok;
+          body = {'events': [for (final event in events) event.toJson()]};
+          resultKey = 'success';
+        }
+      }
+    } on _SuspiciousReviewUnauthorized {
+      statusCode = HttpStatus.unauthorized;
+      body = const {'error': 'unauthorized'};
+      resultKey = 'denied';
+    } on _SuspiciousReviewForbidden {
+      statusCode = HttpStatus.forbidden;
+      body = const {'error': 'forbidden'};
+      resultKey = 'denied';
+    } on FormatException {
+      statusCode = HttpStatus.badRequest;
+      body = const {'error': 'invalid_request'};
+      resultKey = 'failure';
+    } catch (_) {
+      statusCode = HttpStatus.internalServerError;
+      body = const {'error': 'internal_server_error'};
+      resultKey = 'failure';
     }
 
     try {
-      final eventIdValues = request.uri.queryParametersAll['eventId'];
-      if (request.uri.queryParametersAll.keys.any((key) => key != 'eventId') ||
-          (eventIdValues != null && eventIdValues.length != 1)) {
-        await _respond(request.response, HttpStatus.badRequest, {
-          'error': 'invalid_request',
-        });
-        return true;
-      }
-
-      if (eventIdValues != null) {
-        final eventId = int.tryParse(eventIdValues.single);
-        if (eventId == null || eventId <= 0) {
-          await _respond(request.response, HttpStatus.badRequest, {
-            'error': 'invalid_request',
-          });
-          return true;
-        }
-        final event = await getById(claims: claims, eventId: eventId);
-        if (event == null) {
-          await _respond(request.response, HttpStatus.notFound, {
-            'error': 'not_found',
-          });
-          return true;
-        }
-        await _respond(request.response, HttpStatus.ok, {
-          'event': event.toJson(),
-        });
-        return true;
-      }
-
-      final events = await list(claims: claims);
-      await _respond(request.response, HttpStatus.ok, {
-        'events': [for (final event in events) event.toJson()],
-      });
-    } on _SuspiciousReviewUnauthorized {
-      await _respond(request.response, HttpStatus.unauthorized, {
-        'error': 'unauthorized',
-      });
-    } on _SuspiciousReviewForbidden {
-      await _respond(request.response, HttpStatus.forbidden, {
-        'error': 'forbidden',
-      });
+      await _auditEvents.append(
+        actorAccountId: claims?.accountId,
+        operationKey: auditOperationKey,
+        resultKey: resultKey,
+      );
     } catch (_) {
-      await _respond(request.response, HttpStatus.internalServerError, {
-        'error': 'internal_server_error',
-      });
+      statusCode = HttpStatus.internalServerError;
+      body = const {'error': 'internal_server_error'};
     }
+
+    await _respond(request.response, statusCode, body);
     return true;
   }
 }
