@@ -97,8 +97,9 @@ void main() {
     try {
       lockConnection = await _connectOrFail(fixture.settings);
       await lockConnection.execute('SET search_path TO "' + fixture.schema + '"');
-      observerConnection = await _connectOrFail(fixture.settings);
-      await observerConnection.execute('SET search_path TO "' + fixture.schema + '"');
+      final observer = await _connectOrFail(fixture.settings);
+      observerConnection = observer;
+      await observer.execute('SET search_path TO "' + fixture.schema + '"');
       await lockConnection.runTx<void>((transaction) async {
         await transaction.execute(
           'LOCK TABLE account_resource_scopes IN ROW EXCLUSIVE MODE',
@@ -115,7 +116,7 @@ void main() {
           },
         );
         await _waitForBlockedQuery(
-          observerConnection,
+          observer,
           '%LOCK TABLE account_resource_scopes IN SHARE MODE%',
           'Timed out waiting for credential upsert to reach the scope lock.',
         );
@@ -161,8 +162,9 @@ void main() {
     try {
       lockConnection = await _connectOrFail(fixture.settings);
       await lockConnection.execute('SET search_path TO "' + fixture.schema + '"');
-      observerConnection = await _connectOrFail(fixture.settings);
-      await observerConnection.execute('SET search_path TO "' + fixture.schema + '"');
+      final observer = await _connectOrFail(fixture.settings);
+      observerConnection = observer;
+      await observer.execute('SET search_path TO "' + fixture.schema + '"');
       replaceConnection = await _connectOrFail(fixture.settings);
       await replaceConnection.execute('SET search_path TO "' + fixture.schema + '"');
       final staffPolicy = EmployeeAuthenticationPolicy.fromEnvironment(
@@ -203,7 +205,7 @@ void main() {
           permissionIds: const <int>[],
         );
         await _waitForBlockedQuery(
-          observerConnection,
+          observer,
           '%FROM roles%FOR UPDATE%',
           'Timed out waiting for replaceRolePermissions to reach the role lock.',
         );
@@ -220,7 +222,7 @@ void main() {
           },
         );
         await _waitForBlockedQuery(
-          observerConnection,
+          observer,
           '%LOCK TABLE role_permission_grants IN SHARE MODE%',
           'Timed out waiting for credential upsert to reach the grants lock.',
         );
@@ -1266,25 +1268,6 @@ final class _TestOtpTransport implements OtpTransport {
   }) async {
     sentCodes.add(code);
   }
-}
-
-Future<void> _waitForBlockedRoleShare(Connection observer) async {
-  for (var attempt = 0; attempt < 500; attempt++) {
-    final rows = await observer.execute(
-      Sql.named('''
-        SELECT EXISTS (
-          SELECT 1
-          FROM pg_stat_activity
-          WHERE wait_event_type = 'Lock'
-            AND query ILIKE @pattern
-        )
-      '''),
-      parameters: {'pattern': '%FROM roles%FOR SHARE%'},
-    );
-    if (rows.single[0] == true) return;
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-  }
-  throw StateError('Timed out waiting for the role grant recheck lock.');
 }
 
 
