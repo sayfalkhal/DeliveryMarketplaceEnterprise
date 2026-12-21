@@ -329,6 +329,17 @@ void main() {
         isTrue,
       );
 
+      const targetOldUsername = 'fixture.t025.target-before-change';
+      const targetOldPassword = 'test-only-target-before-change';
+      expect(
+        await credentials.createForAccount(
+          accountId: eligibleCredentialTarget.accountId,
+          username: targetOldUsername,
+          passwordHash: await hasher.hash(targetOldPassword),
+        ),
+        isTrue,
+      );
+
       final transport = _TestOtpTransport();
       final customerOtp = CustomerOtpService(
         challenges: CustomerOtpChallenges(
@@ -400,6 +411,27 @@ void main() {
       );
       expect(limitedLogin.statusCode, HttpStatus.ok);
       final limitedToken = limitedLogin.jsonBody['token'] as String;
+
+      final priorTargetLogin = await _send(
+        httpClient,
+        base,
+        'POST',
+        '/api/admin/auth/login',
+        body: {
+          'username': targetOldUsername,
+          'password': targetOldPassword,
+        },
+      );
+      expect(priorTargetLogin.statusCode, HttpStatus.ok);
+      final priorTargetToken = priorTargetLogin.jsonBody['token'] as String;
+      final priorTargetMe = await _send(
+        httpClient,
+        base,
+        'GET',
+        '/api/admin/auth/me',
+        bearerToken: priorTargetToken,
+      );
+      expect(priorTargetMe.statusCode, HttpStatus.ok);
 
       final dynamicResponse = await _send(
         httpClient,
@@ -683,6 +715,15 @@ void main() {
       );
       expect(provision.statusCode, HttpStatus.noContent);
       expect(provision.responseText, isNot(contains(credentialBody['password']!)));
+      final revokedByPasswordChange = await _send(
+        httpClient,
+        base,
+        'GET',
+        '/api/admin/auth/me',
+        bearerToken: priorTargetToken,
+      );
+      expect(revokedByPasswordChange.statusCode, HttpStatus.unauthorized);
+      expect(revokedByPasswordChange.jsonBody, {'error': 'unauthorized'});
       final provisionedRows = await connection.execute(
         Sql.named('''
           SELECT username, password_hash
@@ -800,6 +841,45 @@ void main() {
         },
       );
       expect(provisionedLogin.statusCode, HttpStatus.ok);
+      final changedPasswordToken = provisionedLogin.jsonBody['token'] as String;
+      final noAccessRole = await _send(
+        httpClient,
+        base,
+        'POST',
+        '/api/admin/roles',
+        bearerToken: adminToken,
+        body: {
+          'roleKey': 't025.no-access-session-role',
+          'displayName': 'T025 No Access Session Role',
+        },
+      );
+      expect(noAccessRole.statusCode, HttpStatus.created);
+      final roleChanged = await _send(
+        httpClient,
+        base,
+        'PUT',
+        '/api/admin/accounts/' + eligibleCredentialTarget.accountId.toString() + '/role',
+        bearerToken: adminToken,
+        body: {'roleId': noAccessRole.jsonBody['roleId']},
+      );
+      expect(roleChanged.statusCode, HttpStatus.ok);
+      final sessionAfterRoleChange = await _send(
+        httpClient,
+        base,
+        'GET',
+        '/api/admin/auth/me',
+        bearerToken: changedPasswordToken,
+      );
+      expect(sessionAfterRoleChange.statusCode, HttpStatus.ok);
+      final authorizationAfterRoleChange = await _send(
+        httpClient,
+        base,
+        'GET',
+        '/api/admin/roles',
+        bearerToken: changedPasswordToken,
+      );
+      expect(authorizationAfterRoleChange.statusCode, HttpStatus.forbidden);
+
       final oldPasswordLogin = await _send(
         httpClient,
         base,
