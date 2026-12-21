@@ -264,6 +264,7 @@ void main() {
       );
       final api = SuspiciousEventsApi(
         connection: connection,
+        auditEvents: AuditEventStore(connection),
         authorization: authorization,
         policy: SuspiciousEventPolicy.fromEnvironment(const {
           'SUSPICIOUS_AUDIT_OPERATION_KEYS': 'auth.employee.login',
@@ -282,9 +283,6 @@ void main() {
       );
       client = HttpClient();
 
-      final baselineRows = await connection.execute(
-        'SELECT event_id, result_key FROM audit_events ORDER BY event_id',
-      );
       final visible = await _request(
         client,
         server.port,
@@ -394,14 +392,47 @@ void main() {
         expect(deniedMutation.statusCode, HttpStatus.methodNotAllowed);
       }
 
-      final after = await connection.execute(
-        'SELECT event_id, result_key FROM audit_events ORDER BY event_id',
+      final originalRows = await connection.execute(
+        Sql.named('''
+          SELECT event_id, result_key
+          FROM audit_events
+          WHERE event_id IN (@visibleId, @unclassifiedId, @outsideId)
+          ORDER BY event_id
+        '''),
+        parameters: {
+          'visibleId': visibleEvent.eventId,
+          'unclassifiedId': unclassifiedEvent.eventId,
+          'outsideId': outsideEvent.eventId,
+        },
       );
-      expect(after, baselineRows);
+      expect(originalRows, hasLength(3));
       expect(
-        after.singleWhere((row) => row[0] == visibleEvent.eventId)[1],
+        originalRows.singleWhere((row) => row[0] == visibleEvent.eventId)[1],
         'failure',
       );
+      expect(
+        originalRows.singleWhere((row) => row[0] == unclassifiedEvent.eventId)[1],
+        'success',
+      );
+      expect(
+        originalRows.singleWhere((row) => row[0] == outsideEvent.eventId)[1],
+        'success',
+      );
+      final readAuditRows = await connection.execute(
+        Sql.named('''
+          SELECT actor_account_id, subject_account_id, operation_key, result_key
+          FROM audit_events
+          WHERE operation_key = @operation
+        '''),
+        parameters: {'operation': SuspiciousEventsApi.auditOperationKey},
+      );
+      expect(readAuditRows, isNotEmpty);
+      expect(
+        readAuditRows.every((row) => ['success', 'denied'].contains(row[3])),
+        isTrue,
+      );
+      expect(readAuditRows.toString(), isNot(contains(reviewerSession.token)));
+      expect(readAuditRows.toString(), isNot(contains(customerSession.token)));
     } finally {
       client?.close(force: true);
       await server?.close(force: true);
