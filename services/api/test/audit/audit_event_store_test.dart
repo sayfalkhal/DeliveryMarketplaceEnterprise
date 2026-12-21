@@ -235,6 +235,72 @@ void main() {
       }
     }
   });
+  test('allows only the defined approval audit keys and outcomes', () async {
+    final settings = _connectionSettings(Platform.environment);
+    final connection = await _connectOrFail(settings);
+    final schema =
+        't027_approval_audit_${pid}_${DateTime.now().microsecondsSinceEpoch}';
+    var schemaCreated = false;
+
+    try {
+      await connection.execute('CREATE SCHEMA "$schema"');
+      schemaCreated = true;
+      await connection.execute('SET search_path TO "$schema"');
+      await applyMigrations(
+        connection: connection,
+        migrationsDirectory: Directory('lib/database/migrations'),
+      );
+
+      final store = AuditEventStore(connection);
+      final cases = <(String, String)>[
+        ('admin.approval.request', 'success'),
+        ('admin.approval.list', 'success'),
+        ('admin.approval.review', 'approved'),
+        ('admin.approval.review', 'rejected'),
+      ];
+      for (final (operationKey, resultKey) in cases) {
+        final event = await store.append(
+          operationKey: operationKey,
+          resultKey: resultKey,
+        );
+        expect(event.operationKey, operationKey);
+        expect(event.resultKey, resultKey);
+      }
+
+      await expectLater(
+        store.append(
+          operationKey: 'admin.approval.execute',
+          resultKey: 'success',
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+      await expectLater(
+        store.append(
+          operationKey: 'admin.approval.review',
+          resultKey: 'approved-with-custom-text',
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+
+      final rows = await connection.execute('''
+        SELECT operation_key, result_key
+        FROM audit_events
+        ORDER BY event_id
+      ''');
+      expect(
+        rows.map((row) => (row[0] as String, row[1] as String)).toList(),
+        cases,
+      );
+    } finally {
+      try {
+        if (schemaCreated) {
+          await connection.execute('DROP SCHEMA "$schema" CASCADE');
+        }
+      } finally {
+        await closePostgresConnection(connection);
+      }
+    }
+  });
 }
 
 _ConnectionSettings _connectionSettings(Map<String, String> environment) {
