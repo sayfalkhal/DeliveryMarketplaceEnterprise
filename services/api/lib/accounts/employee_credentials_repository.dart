@@ -67,33 +67,11 @@ class EmployeeCredentialsRepository {
     return rows.isNotEmpty;
   }
 
-  Future<int> countRecentFailures({
-    required List<int> usernameHmac,
-    required DateTime windowStart,
-    required DateTime now,
-  }) async {
-    _validateDigest(usernameHmac);
-    final rows = await _connection.execute(
-      Sql.named('''
-        SELECT COUNT(*)
-        FROM staff_login_failures
-        WHERE username_hmac = @usernameHmac:bytea
-          AND attempted_at > @windowStart:timestamptz
-          AND attempted_at <= @now:timestamptz
-      '''),
-      parameters: {
-        'usernameHmac': Uint8List.fromList(usernameHmac),
-        'windowStart': windowStart.toUtc(),
-        'now': now.toUtc(),
-      },
-    );
-    return rows.single[0] as int;
-  }
-
-  /// Atomically appends a failure if its username is still below the limit.
+  /// Atomically reserves one attempt without persisting the raw username.
   ///
-  /// Only the keyed digest is persisted; raw unknown usernames are not stored.
-  Future<bool> recordFailedAttemptIfBelowLimit({
+  /// [usernameHmac] is an HMAC-SHA256 digest made with the required external
+  /// rate-limit key. Old attempts are removed before the active window count.
+  Future<int?> reserveLoginAttempt({
     required List<int> usernameHmac,
     required DateTime attemptedAt,
     required DateTime windowStart,
@@ -102,7 +80,7 @@ class EmployeeCredentialsRepository {
     _validateDigest(usernameHmac);
     if (maxAttempts <= 0) throw ArgumentError('maxAttempts must be positive.');
 
-    return _connection.runTx<bool>((transaction) async {
+    return _connection.runTx<int?>((transaction) async {
       final digest = Uint8List.fromList(usernameHmac);
       await transaction.execute(
         Sql.named('''
@@ -114,10 +92,18 @@ class EmployeeCredentialsRepository {
         parameters: {'usernameHmac': digest},
       );
 
+      await transaction.execute(
+        Sql.named('''
+          DELETE FROM staff_login_attempts
+          WHERE attempted_at <= @windowStart:timestamptz
+        '''),
+        parameters: {'windowStart': windowStart.toUtc()},
+      );
+
       final countRows = await transaction.execute(
         Sql.named('''
           SELECT COUNT(*)
-          FROM staff_login_failures
+          FROM staff_login_attempts
           WHERE username_hmac = @usernameHmac:bytea
             AND attempted_at > @windowStart:timestamptz
             AND attempted_at <= @attemptedAt:timestamptz
@@ -128,20 +114,33 @@ class EmployeeCredentialsRepository {
           'attemptedAt': attemptedAt.toUtc(),
         },
       );
-      if ((countRows.single[0] as int) >= maxAttempts) return false;
+      if ((countRows.single[0] as int) >= maxAttempts) return null;
 
-      await transaction.execute(
+      final rows = await transaction.execute(
         Sql.named('''
-          INSERT INTO staff_login_failures (username_hmac, attempted_at)
+          INSERT INTO staff_login_attempts (username_hmac, attempted_at)
           VALUES (@usernameHmac:bytea, @attemptedAt:timestamptz)
+          RETURNING attempt_id
         '''),
         parameters: {
           'usernameHmac': digest,
           'attemptedAt': attemptedAt.toUtc(),
         },
       );
-      return true;
+      return rows.single[0] as int;
     });
+  }
+
+  /// Removes only the successful in-flight reservation. Older failures remain
+  /// in the active window and are removed by the next reservation cleanup.
+  Future<void> completeSuccessfulAttempt(int attemptId) async {
+    await _connection.execute(
+      Sql.named('''
+        DELETE FROM staff_login_attempts
+        WHERE attempt_id = @attemptId
+      '''),
+      parameters: {'attemptId': attemptId},
+    );
   }
 
   void _validateDigest(List<int> usernameHmac) {
