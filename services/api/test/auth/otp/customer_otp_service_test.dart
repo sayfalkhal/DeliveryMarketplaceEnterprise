@@ -290,6 +290,53 @@ void main() {
           secondService.request(phoneNumber: _phoneNumber),
         ]);
         expect(await _countOpenChallenges(firstConnection, account.accountId), 1);
+
+        final otpAuditRows = await firstConnection.execute('''
+          SELECT actor_account_id, subject_account_id, operation_key, result_key
+          FROM audit_events
+          WHERE operation_key IN (
+            'auth.customer.otp.request',
+            'auth.customer.otp.verify'
+          )
+          ORDER BY event_id
+        ''');
+        expect(
+          otpAuditRows.any(
+            (row) =>
+                row[2] == 'auth.customer.otp.request' &&
+                row[3] == 'success',
+          ),
+          isTrue,
+        );
+        expect(
+          otpAuditRows.any(
+            (row) =>
+                row[2] == 'auth.customer.otp.verify' &&
+                row[3] == 'success',
+          ),
+          isTrue,
+        );
+        expect(
+          otpAuditRows.any(
+            (row) =>
+                row[2] == 'auth.customer.otp.verify' &&
+                row[3] == 'denied',
+          ),
+          isTrue,
+        );
+        expect(otpAuditRows.toString(), isNot(contains(_phoneNumber)));
+        for (final code in [
+          '111111',
+          '222222',
+          '333333',
+          '444444',
+          '555555',
+          '666666',
+          '777777',
+        ]) {
+          expect(otpAuditRows.toString(), isNot(contains(code)));
+        }
+
       } finally {
         try {
           if (schemaCreated) {
