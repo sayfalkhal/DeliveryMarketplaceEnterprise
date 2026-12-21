@@ -3,6 +3,13 @@ import 'dart:typed_data';
 import 'package:delivery_marketplace_api/accounts/employee_credential.dart';
 import 'package:postgres/postgres.dart';
 
+enum CredentialUpsertResult {
+  created,
+  updated,
+  notEligible,
+  usernameConflict,
+}
+
 class EmployeeCredentialsRepository {
   EmployeeCredentialsRepository(this._connection);
 
@@ -141,6 +148,89 @@ class EmployeeCredentialsRepository {
       '''),
       parameters: {'attemptId': attemptId},
     );
+  }
+
+  /// Creates or replaces an encoded employee credential after rechecking
+  /// staff role and eligible status while the account row is locked.
+  Future<CredentialUpsertResult> upsertForAccount({
+    required int accountId,
+    required String username,
+    required String passwordHash,
+    required Set<String> eligibleStatusKeys,
+  }) async {
+    if (username.trim().isEmpty ||
+        passwordHash.trim().isEmpty ||
+        eligibleStatusKeys.isEmpty) {
+      throw ArgumentError('Credential fields and eligibility are required.');
+    }
+
+    return _connection.runTx<CredentialUpsertResult>((transaction) async {
+      final accountRows = await transaction.execute(
+        Sql.named('''
+          SELECT a.status, r.is_staff_role
+          FROM accounts AS a
+          INNER JOIN roles AS r ON r.role_id = a.role_id
+          WHERE a.account_id = @accountId
+          FOR UPDATE OF a
+        '''),
+        parameters: {'accountId': accountId},
+      );
+      if (accountRows.isEmpty ||
+          accountRows.single[1] != true ||
+          !eligibleStatusKeys.contains(accountRows.single[0] as String)) {
+        return CredentialUpsertResult.notEligible;
+      }
+
+      // Serialize requests for the same exact username before checking its
+      // owner, avoiding a concurrent unique-key race.
+      await transaction.execute(
+        Sql.named('''
+          SELECT pg_advisory_xact_lock(0, hashtext(@username:text))
+        '''),
+        parameters: {'username': username},
+      );
+
+      final existingRows = await transaction.execute(
+        Sql.named('''
+          SELECT account_id
+          FROM account_credentials
+          WHERE username = @username
+          FOR UPDATE
+        '''),
+        parameters: {'username': username},
+      );
+      if (existingRows.isNotEmpty &&
+          existingRows.single[0] != accountId) {
+        return CredentialUpsertResult.usernameConflict;
+      }
+
+      final currentRows = await transaction.execute(
+        Sql.named('''
+          SELECT account_id FROM account_credentials
+          WHERE account_id = @accountId
+        '''),
+        parameters: {'accountId': accountId},
+      );
+      final result = currentRows.isEmpty
+          ? CredentialUpsertResult.created
+          : CredentialUpsertResult.updated;
+
+      await transaction.execute(
+        Sql.named('''
+          INSERT INTO account_credentials (account_id, username, password_hash)
+          VALUES (@accountId, @username, @passwordHash)
+          ON CONFLICT (account_id) DO UPDATE
+          SET username = EXCLUDED.username,
+              password_hash = EXCLUDED.password_hash
+        '''),
+        parameters: {
+          'accountId': accountId,
+          'username': username,
+          'passwordHash': passwordHash,
+        },
+      );
+      return result;
+    });
   }
 
   void _validateDigest(List<int> usernameHmac) {
