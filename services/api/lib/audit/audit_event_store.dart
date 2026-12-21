@@ -101,10 +101,10 @@ final class AuditEventStore {
       );
     }
     if (!allowedOperationKeys.contains(operationKey)) {
-      throw const ArgumentError('operationKey is not allowed.');
+      throw ArgumentError('operationKey is not allowed.');
     }
     if (!allowedResultKeys.contains(resultKey)) {
-      throw const ArgumentError('resultKey is not allowed.');
+      throw ArgumentError('resultKey is not allowed.');
     }
 
     final rows = await session.execute(
