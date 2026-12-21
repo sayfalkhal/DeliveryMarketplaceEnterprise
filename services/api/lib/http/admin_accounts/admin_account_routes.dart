@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:delivery_marketplace_api/accounts/admin/admin_account_management_service.dart';
-import 'package:delivery_marketplace_api/accounts/admin/role_management_repository.dart';
 
 final class AdminAccountRoutes {
   const AdminAccountRoutes(this._service);
