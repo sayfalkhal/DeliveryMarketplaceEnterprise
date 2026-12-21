@@ -28,6 +28,26 @@ final class AuditEvent {
 final class AuditEventStore {
   const AuditEventStore(this._connection);
 
+  static const allowedOperationKeys = <String>{
+    'auth.customer.otp.request',
+    'auth.customer.otp.verify',
+    'auth.employee.login',
+    'auth.session.rotate',
+    'admin.role.list',
+    'admin.role.create',
+    'admin.role.rename',
+    'admin.role.delete',
+    'admin.role.permissions.replace',
+    'admin.account.role.assign',
+    'admin.account.credentials.set',
+  };
+
+  static const allowedResultKeys = <String>{
+    'success',
+    'failure',
+    'denied',
+  };
+
   final Connection _connection;
 
   Future<AuditEvent> append({
@@ -50,8 +70,12 @@ final class AuditEventStore {
         'must be a positive account ID',
       );
     }
-    _validateKey(operationKey, 'operationKey');
-    _validateKey(resultKey, 'resultKey');
+    if (!allowedOperationKeys.contains(operationKey)) {
+      throw const ArgumentError('operationKey is not allowed.');
+    }
+    if (!allowedResultKeys.contains(resultKey)) {
+      throw const ArgumentError('resultKey is not allowed.');
+    }
 
     final rows = await _connection.execute(
       Sql.named('''
@@ -82,11 +106,3 @@ final class AuditEventStore {
   }
 }
 
-void _validateKey(String value, String name) {
-  if (value.length > 128 ||
-      !RegExp(r'^[a-z][a-z0-9._-]*$').hasMatch(value)) {
-    throw ArgumentError(
-      '$name must be a lowercase application-defined key.',
-    );
-  }
-}
