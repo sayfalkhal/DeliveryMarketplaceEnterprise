@@ -124,6 +124,8 @@ final class AdminAccountManagementService {
       );
     }
     return _repository.createRole(
+      actorAccountId: actorAccountId,
+      roleResourceKey: _roleResourceKey,
       roleKey: roleKey,
       displayName: displayName,
     );
@@ -382,21 +384,38 @@ class _AdminAccountRepository {
   }
 
   Future<int> createRole({
+    required int actorAccountId,
+    required String roleResourceKey,
     required String roleKey,
     required String displayName,
-  }) async {
-    final rows = await _connection.execute(
-      Sql.named('''
-        INSERT INTO roles (role_key, display_name, is_system_role, is_staff_role)
-        VALUES (@roleKey, @displayName, FALSE, TRUE)
-        RETURNING role_id
-      '''),
-      parameters: {
-        'roleKey': roleKey,
-        'displayName': displayName,
-      },
-    );
-    return rows.single[0] as int;
+  }) {
+    return _connection.runTx<int>((transaction) async {
+      final rows = await transaction.execute(
+        Sql.named('''
+          INSERT INTO roles (role_key, display_name, is_system_role, is_staff_role)
+          VALUES (@roleKey, @displayName, FALSE, TRUE)
+          RETURNING role_id
+        '''),
+        parameters: {
+          'roleKey': roleKey,
+          'displayName': displayName,
+        },
+      );
+      final roleId = rows.single[0] as int;
+      await transaction.execute(
+        Sql.named('''
+          INSERT INTO account_resource_scopes
+            (account_id, resource_key, record_key)
+          VALUES (@actorAccountId, @resourceKey, @recordKey)
+        '''),
+        parameters: {
+          'actorAccountId': actorAccountId,
+          'resourceKey': roleResourceKey,
+          'recordKey': roleId.toString(),
+        },
+      );
+      return roleId;
+    });
   }
 
   Future<bool> renameRole({
