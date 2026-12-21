@@ -40,6 +40,7 @@ final class AuditEventStore {
     'admin.role.permissions.replace',
     'admin.account.role.assign',
     'admin.account.credentials.set',
+    'admin.audit.suspicious_events.list',
   };
 
   static const allowedResultKeys = <String>{
