@@ -185,11 +185,11 @@ final class AdminAccountRoutes {
         return true;
       }
     } on RoleManagementConflictException {
-      await _recordOutcomeOrFailClosed(
+      if (!await _recordOutcomeOrFailClosed(
         request,
         actorAccountId,
         'failure',
-      );
+      )) return true;
       await _respond(request.response, HttpStatus.conflict, {
         'error': 'conflict',
       });
@@ -205,11 +205,11 @@ final class AdminAccountRoutes {
       });
       return true;
     } on AdminAuthorizationException {
-      await _recordOutcomeOrFailClosed(
+      if (!await _recordOutcomeOrFailClosed(
         request,
         actorAccountId,
         'denied',
-      );
+      )) return true;
       await _respond(request.response, HttpStatus.forbidden, {
         'error': 'forbidden',
       });
@@ -226,26 +226,27 @@ final class AdminAccountRoutes {
     return true;
   }
 
-  Future<void> _recordOutcomeOrFailClosed(
+  Future<bool> _recordOutcomeOrFailClosed(
     HttpRequest request,
     int actorAccountId,
     String resultKey,
   ) async {
     final operationKey = _operationKey(request);
-    if (operationKey == null) return;
+    if (operationKey == null) return true;
     try {
       await _service.recordOutcome(
         actorAccountId: actorAccountId,
         operationKey: operationKey,
         resultKey: resultKey,
       );
+      return true;
     } catch (_) {
       if (!request.response.headersSent) {
         await _respond(request.response, HttpStatus.internalServerError, {
           'error': 'service_unavailable',
         });
       }
-      throw const _AuditWriteFailed();
+      return false;
     }
   }
 
