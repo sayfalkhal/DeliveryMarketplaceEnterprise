@@ -421,8 +421,10 @@ void main() {
 
       final transport = _TestOtpTransport();
       final customerOtp = CustomerOtpService(
+        auditEvents: AuditEventStore(connection),
         challenges: CustomerOtpChallenges(
           connection: connection,
+          auditEvents: AuditEventStore(connection),
           hmacKey: utf8.encode(_otpKey),
           eligibilityPolicy: customerPolicy,
           now: () => now,
@@ -1393,8 +1395,10 @@ Future<_CredentialSecurityFixture> _createCredentialSecurityFixture({
 
     final transport = _TestOtpTransport();
     final customerOtp = CustomerOtpService(
+      auditEvents: AuditEventStore(connection),
       challenges: CustomerOtpChallenges(
         connection: connection,
+        auditEvents: AuditEventStore(connection),
         hmacKey: utf8.encode(_otpKey),
         eligibilityPolicy: customerPolicy,
         now: () => now,
