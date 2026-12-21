@@ -251,6 +251,9 @@ final class AdminAccountManagementService {
       throw const RoleManagementException('Role was not found.');
     }
 
+    final actorRoleId = await _repository.roleIdForAccount(actorAccountId);
+    if (actorRoleId == null) throw const AdminAuthorizationException();
+    final actorPermissions = await _repository.permissionsForRole(actorRoleId);
     final rolePermissions = await _repository.permissionsForRole(roleId);
     for (final permission in rolePermissions) {
       final action = _actionFromKey(permission.actionKey);
@@ -268,6 +271,10 @@ final class AdminAccountManagementService {
       actorAccountId: actorAccountId,
       targetAccountId: targetAccountId,
       roleId: roleId,
+      expectedActorRoleId: actorRoleId,
+      expectedActorPermissionIds: actorPermissions
+          .map((permission) => permission.permissionId)
+          .toList(growable: false),
       expectedPermissionIds: rolePermissions
           .map((permission) => permission.permissionId)
           .toList(growable: false),
@@ -584,6 +591,14 @@ class _AdminAccountRepository {
     return rows.isNotEmpty;
   }
 
+  Future<int?> roleIdForAccount(int accountId) async {
+    final rows = await _connection.execute(
+      Sql.named('SELECT role_id FROM accounts WHERE account_id = @accountId'),
+      parameters: {'accountId': accountId},
+    );
+    return rows.isEmpty ? null : rows.single[0] as int;
+  }
+
   Future<List<ManagedPermission>> permissionsForRole(int roleId) async {
     final rows = await _connection.execute(
       Sql.named('''
@@ -747,6 +762,8 @@ class _AdminAccountRepository {
     required int actorAccountId,
     required int targetAccountId,
     required int roleId,
+    required int expectedActorRoleId,
+    required List<int> expectedActorPermissionIds,
     required List<int> expectedPermissionIds,
     required String accountScreenKey,
     required String accountResourceKey,
@@ -807,7 +824,8 @@ class _AdminAccountRepository {
       final currentRoleByAccount = <int, int>{
         for (final row in accountRows) row[0] as int: row[1] as int,
       };
-      if (currentRoleByAccount[actorAccountId] !=
+      if (currentRoleByAccount[actorAccountId] != expectedActorRoleId ||
+          currentRoleByAccount[actorAccountId] !=
               initialRoleByAccount[actorAccountId] ||
           currentRoleByAccount[targetAccountId] !=
               initialRoleByAccount[targetAccountId]) {
@@ -823,11 +841,17 @@ class _AdminAccountRepository {
         '''),
         parameters: {'roleIds': roleIds},
       );
+      final currentActorPermissionIds = permissionRows
+          .where((row) => row[0] == expectedActorRoleId)
+          .map((row) => row[1] as int)
+          .toSet();
       final currentTargetPermissionIds = permissionRows
           .where((row) => row[0] == roleId)
           .map((row) => row[1] as int)
           .toSet();
-      if (currentTargetPermissionIds.length != expectedPermissionIds.length ||
+      if (currentActorPermissionIds.length != expectedActorPermissionIds.length ||
+          !currentActorPermissionIds.containsAll(expectedActorPermissionIds) ||
+          currentTargetPermissionIds.length != expectedPermissionIds.length ||
           !currentTargetPermissionIds.containsAll(expectedPermissionIds)) {
         throw const RoleManagementConflictException();
       }
