@@ -71,12 +71,14 @@ void main() {
           '0004_customer_otp_challenges.sql',
           '0005_account_sessions.sql',
           '0006_customer_otp_request_time.sql',
+          '0007_employee_authentication.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
           firstConnection,
         );
         expect(tablesAfterFirstRun, [
+          'account_credentials',
           'account_resource_scopes',
           'account_sessions',
           'accounts',
@@ -85,6 +87,7 @@ void main() {
           'role_permission_grants',
           'roles',
           'schema_migrations',
+          'staff_login_failures',
         ]);
 
         await applyMigrations(
@@ -100,8 +103,10 @@ void main() {
           '0004_customer_otp_challenges.sql',
           '0005_account_sessions.sql',
           '0006_customer_otp_request_time.sql',
+          '0007_employee_authentication.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
+          'account_credentials',
           'account_resource_scopes',
           'account_sessions',
           'accounts',
@@ -110,6 +115,7 @@ void main() {
           'role_permission_grants',
           'roles',
           'schema_migrations',
+          'staff_login_failures',
         ]);
       } finally {
         try {
