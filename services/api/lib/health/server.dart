@@ -19,7 +19,7 @@ Future<HttpServer> startServer({
     if (!allowInsecureHttpForTests ||
         !bindAddress.isLoopback ||
         Platform.environment['APP_ENV'] == 'prod') {
-      throw const StateError(
+      throw StateError(
         'Health service TLS configuration is required; HTTP is limited to isolated loopback tests.',
       );
     }

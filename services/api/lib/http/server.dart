@@ -49,7 +49,7 @@ Future<HttpServer> startApiServer({
     if (!allowInsecureHttpForTests ||
         !bindAddress.isLoopback ||
         Platform.environment['APP_ENV'] == 'prod') {
-      throw const StateError(
+      throw StateError(
         'API TLS configuration is required; HTTP is limited to explicit loopback test fixtures.',
       );
     }
