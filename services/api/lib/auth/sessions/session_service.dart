@@ -342,8 +342,8 @@ final class SessionService {
     required int sessionId,
     required int accountId,
     required SessionPrincipalKind principalKind,
-  }) {
-    return _connection.runTx<SessionTokenReceipt?>((transaction) async {
+  }) async {
+    final receipt = await _connection.runTx<SessionTokenReceipt?>((transaction) async {
       final sessionAccountRows = await transaction.execute(
         Sql.named('''
           SELECT account_id, principal_kind
@@ -453,6 +453,15 @@ final class SessionService {
         expiresAt: expiresAt,
       );
     });
+    if (receipt == null) {
+      await _auditEvents.append(
+        actorAccountId: accountId,
+        subjectAccountId: accountId,
+        operationKey: 'auth.session.rotate',
+        resultKey: 'denied',
+      );
+    }
+    return receipt;
   }
 
   bool _accountSupportsPrincipal({
