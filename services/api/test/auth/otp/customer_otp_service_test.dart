@@ -180,7 +180,7 @@ void main() {
           ]),
         );
         final secondService = CustomerOtpService(
-          auditEvents: AuditEventStore(firstConnection),
+          auditEvents: AuditEventStore(secondConnection),
           challenges: secondChallenges,
           transport: transport,
           policy: policy,
