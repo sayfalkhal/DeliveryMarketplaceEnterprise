@@ -184,6 +184,7 @@ void main() {
           sessionService: sessions,
           employeeAuthenticationService: employeeAuthenticationService,
           adminAccountManagementService: adminAccountManagementService,
+          allowInsecureHttpForTests: true,
           port: 0,
           address: InternetAddress.loopbackIPv4,
         );

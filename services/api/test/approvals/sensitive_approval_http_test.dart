@@ -21,6 +21,8 @@ import 'package:delivery_marketplace_api/authorization/authorization_service.dar
 import 'package:delivery_marketplace_api/database/migrations/runner.dart';
 import 'package:delivery_marketplace_api/database/postgres.dart';
 import 'package:delivery_marketplace_api/http/server.dart';
+import 'package:delivery_marketplace_api/http/api_server_tls_config.dart';
+import 'package:delivery_marketplace_api/health/server.dart' as health;
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
@@ -1348,9 +1350,371 @@ void main() {
       }
     },
   );
+
+  test('TLS configuration rejects missing or invalid credentials', () async {
+    expect(
+      () => ApiServerTlsConfig.fromEnvironment(const {}),
+      throwsA(isA<FormatException>()),
+    );
+    await expectLater(
+      health.startServer(address: InternetAddress.loopbackIPv4, port: 0),
+      throwsA(isA<StateError>()),
+    );
+    final directory = await Directory.systemTemp.createTemp('t027_tls_');
+    try {
+      final certificate = File('${directory.path}/certificate.pem');
+      final privateKey = File('${directory.path}/private-key.pem');
+      final config = ApiServerTlsConfig(
+        certificateChainFile: certificate.path,
+        privateKeyFile: privateKey.path,
+      );
+      expect(
+        () => config.createSecurityContext(),
+        throwsA(isA<FormatException>()),
+      );
+      await certificate.writeAsString('not a certificate');
+      await privateKey.writeAsString('not a private key');
+      await expectLater(
+        health.startServer(
+          address: InternetAddress.loopbackIPv4,
+          port: 0,
+          tlsConfig: config,
+        ),
+        throwsA(anything),
+      );
+      final firstMaterial = await _createTestTlsMaterial();
+      final secondMaterial = await _createTestTlsMaterial();
+      try {
+        final mismatchedPair = ApiServerTlsConfig(
+          certificateChainFile: firstMaterial.certificateFile.path,
+          privateKeyFile: secondMaterial.config.privateKeyFile,
+        );
+        HttpServer? mismatchServer;
+        try {
+          mismatchServer = await health.startServer(
+            address: InternetAddress.loopbackIPv4,
+            port: 0,
+            tlsConfig: mismatchedPair,
+          );
+        } catch (_) {
+          // Invalid certificate/key pairs must fail before opening a listener.
+        }
+        if (mismatchServer != null) {
+          await mismatchServer.close(force: true);
+        }
+        expect(mismatchServer, isNull);
+      } finally {
+        await firstMaterial.directory.delete(recursive: true);
+        await secondMaterial.directory.delete(recursive: true);
+      }
+      final expired = await _createExpiredTestTlsMaterial();
+      try {
+        expect(
+          () => expired.config.createSecurityContext(),
+          throwsA(isA<FormatException>()),
+        );
+        await expectLater(
+          health.startServer(
+            address: InternetAddress.loopbackIPv4,
+            port: 0,
+            tlsConfig: expired.config,
+          ),
+          throwsA(isA<FormatException>()),
+        );
+      } finally {
+        await expired.directory.delete(recursive: true);
+      }
+    } finally {
+      await directory.delete(recursive: true);
+    }
+  });
+
+  test(
+    'TLS verifies hostname and protects staff login and approval execution',
+    () async {
+      final tls = await _createTestTlsMaterial();
+      final fixture = await _createCredentialApprovalFixture(
+        tlsConfig: tls.config,
+      );
+      final trustedContext = SecurityContext(withTrustedRoots: false)
+        ..setTrustedCertificates(tls.certificateFile.path);
+      final trustedClient = HttpClient(context: trustedContext);
+      final untrustedClient = HttpClient();
+      const proposedPassword = 't027-test-only-https-proposed-password';
+      try {
+        await expectLater(
+          _send(
+            untrustedClient,
+            fixture.server.port,
+            'GET',
+            '/health',
+            null,
+            scheme: 'https',
+            host: 'localhost',
+          ),
+          throwsA(anyOf(isA<HandshakeException>(), isA<SocketException>())),
+        );
+        final login = await _send(
+          trustedClient,
+          fixture.server.port,
+          'POST',
+          '/api/admin/auth/login',
+          null,
+          scheme: 'https',
+          host: 'localhost',
+          body: {
+            'username': fixture.requesterUsername,
+            'password': fixture.requesterPassword,
+          },
+        );
+        expect(login.statusCode, HttpStatus.ok);
+        expect(login.body, isNot(contains(fixture.requesterPassword)));
+        final requesterToken = login.jsonBody['token'] as String;
+        final requested = await _send(
+          trustedClient,
+          fixture.server.port,
+          'POST',
+          '/api/admin/accounts/${fixture.targetId}/credentials/approval',
+          requesterToken,
+          scheme: 'https',
+          host: 'localhost',
+          body: {'username': 'fixture.t027.https-new-user'},
+        );
+        expect(requested.statusCode, HttpStatus.created);
+        final approvalId = requested.jsonBody['approvalId'] as int;
+        final reviewed = await _send(
+          trustedClient,
+          fixture.server.port,
+          'POST',
+          '$_approvalPath/$approvalId/review',
+          fixture.reviewerToken,
+          scheme: 'https',
+          host: 'localhost',
+          body: {'decision': 'approve'},
+        );
+        expect(reviewed.statusCode, HttpStatus.ok);
+        final executed = await _send(
+          trustedClient,
+          fixture.server.port,
+          'PUT',
+          '/api/admin/accounts/${fixture.targetId}/credentials',
+          requesterToken,
+          scheme: 'https',
+          host: 'localhost',
+          body: {
+            'username': 'fixture.t027.https-new-user',
+            'password': proposedPassword,
+            'approvalId': approvalId,
+          },
+        );
+        expect(executed.statusCode, HttpStatus.noContent);
+        expect(executed.body, isNot(contains(proposedPassword)));
+        final stored = await fixture.connection.execute(
+          Sql.named('''
+          SELECT r.operation_parameters::text, credential.password_hash,
+                 event.operation_key, event.result_key
+          FROM sensitive_approval_requests AS r
+          INNER JOIN account_credentials AS credential
+            ON credential.account_id = @targetId
+          INNER JOIN audit_events AS event
+            ON event.event_id = r.execution_audit_event_id
+          WHERE r.approval_id = @approvalId
+        '''),
+          parameters: {'targetId': fixture.targetId, 'approvalId': approvalId},
+        );
+        expect(stored, hasLength(1));
+        expect(stored.single[1], isNot(proposedPassword));
+        expect(stored.single[2], 'admin.account.credentials.set');
+        expect(stored.single[3], 'success');
+        expect(
+          stored.single.map((value) => '$value').join(' '),
+          isNot(contains(proposedPassword)),
+        );
+        await expectLater(
+          _send(
+            trustedClient,
+            fixture.server.port,
+            'GET',
+            '/health',
+            null,
+            scheme: 'https',
+            host: '127.0.0.1',
+          ),
+          throwsA(anyOf(isA<HandshakeException>(), isA<SocketException>())),
+        );
+      } finally {
+        trustedClient.close(force: true);
+        untrustedClient.close(force: true);
+        await fixture.close();
+        await tls.directory.delete(recursive: true);
+      }
+    },
+  );
 }
 
-Future<_CredentialApprovalFixture> _createCredentialApprovalFixture() async {
+Future<_TestTlsMaterial> _createTestTlsMaterial() async {
+  final directory = await Directory.systemTemp.createTemp('t027_tls_');
+  final certificate = File('${directory.path}/certificate.pem');
+  final privateKey = File('${directory.path}/private-key.pem');
+  final result = await Process.run('openssl', [
+    'req',
+    '-x509',
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-keyout',
+    privateKey.path,
+    '-out',
+    certificate.path,
+    '-days',
+    '2',
+    '-subj',
+    '/CN=localhost',
+    '-addext',
+    'subjectAltName=DNS:localhost',
+    '-addext',
+    'basicConstraints=critical,CA:TRUE',
+  ]);
+  if (result.exitCode != 0) {
+    await directory.delete(recursive: true);
+    throw StateError(
+      'OpenSSL could not create the ephemeral test certificate.',
+    );
+  }
+  return _TestTlsMaterial(
+    directory: directory,
+    certificateFile: certificate,
+    config: ApiServerTlsConfig(
+      certificateChainFile: certificate.path,
+      privateKeyFile: privateKey.path,
+    ),
+  );
+}
+
+Future<_TestTlsMaterial> _createExpiredTestTlsMaterial() async {
+  final directory = await Directory.systemTemp.createTemp('t027_tls_expired_');
+  final newCertificates = Directory('${directory.path}/newcerts');
+  await newCertificates.create();
+  final caCertificate = File('${directory.path}/ca-cert.pem');
+  final caPrivateKey = File('${directory.path}/ca-key.pem');
+  final request = File('${directory.path}/server.csr');
+  final privateKey = File('${directory.path}/server-key.pem');
+  final certificate = File('${directory.path}/server-cert.pem');
+  final index = File('${directory.path}/index.txt');
+  final serial = File('${directory.path}/serial');
+  final configFile = File('${directory.path}/openssl.cnf');
+  await index.writeAsString('');
+  await serial.writeAsString('01\n');
+  final caResult = await Process.run('openssl', [
+    'req',
+    '-x509',
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-keyout',
+    caPrivateKey.path,
+    '-out',
+    caCertificate.path,
+    '-days',
+    '30',
+    '-subj',
+    '/CN=T027 ephemeral test CA',
+  ]);
+  final requestResult = await Process.run('openssl', [
+    'req',
+    '-new',
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-keyout',
+    privateKey.path,
+    '-out',
+    request.path,
+    '-subj',
+    '/CN=localhost',
+  ]);
+  if (caResult.exitCode != 0 || requestResult.exitCode != 0) {
+    await directory.delete(recursive: true);
+    throw StateError('OpenSSL could not prepare an expired TLS fixture.');
+  }
+  await configFile.writeAsString('''
+[ ca ]
+default_ca = CA_default
+[ CA_default ]
+dir = ${directory.path}
+database = \$dir/index.txt
+new_certs_dir = \$dir/newcerts
+certificate = \$dir/ca-cert.pem
+private_key = \$dir/ca-key.pem
+serial = \$dir/serial
+default_md = sha256
+policy = policy_any
+x509_extensions = server_extensions
+unique_subject = no
+[ policy_any ]
+commonName = supplied
+[ server_extensions ]
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature,keyEncipherment
+extendedKeyUsage = serverAuth
+subjectAltName = DNS:localhost
+''');
+  final signResult = await Process.run('openssl', [
+    'ca',
+    '-batch',
+    '-config',
+    configFile.path,
+    '-startdate',
+    '20200101000000Z',
+    '-enddate',
+    '20210101000000Z',
+    '-in',
+    request.path,
+    '-out',
+    certificate.path,
+    '-notext',
+  ]);
+  if (signResult.exitCode != 0) {
+    await directory.delete(recursive: true);
+    throw StateError('OpenSSL could not create an expired TLS certificate.');
+  }
+  final validity = await Process.run('openssl', [
+    'x509',
+    '-in',
+    certificate.path,
+    '-noout',
+    '-checkend',
+    '0',
+  ]);
+  if (validity.exitCode == 0) {
+    await directory.delete(recursive: true);
+    throw StateError('OpenSSL expired TLS certificate fixture is still valid.');
+  }
+  return _TestTlsMaterial(
+    directory: directory,
+    certificateFile: certificate,
+    config: ApiServerTlsConfig(
+      certificateChainFile: certificate.path,
+      privateKeyFile: privateKey.path,
+    ),
+  );
+}
+
+final class _TestTlsMaterial {
+  const _TestTlsMaterial({
+    required this.directory,
+    required this.certificateFile,
+    required this.config,
+  });
+
+  final Directory directory;
+  final File certificateFile;
+  final ApiServerTlsConfig config;
+}
+
+Future<_CredentialApprovalFixture> _createCredentialApprovalFixture({
+  ApiServerTlsConfig? tlsConfig,
+}) async {
   final settings = _connectionSettings(Platform.environment);
   final connection = await _connectOrFail(settings);
   Connection? secondConnection;
@@ -1441,6 +1805,16 @@ Future<_CredentialApprovalFixture> _createCredentialApprovalFixture() async {
       ),
       isTrue,
     );
+    final requesterUsername = 'fixture.t027.requester.$pid';
+    const requesterPassword = 't027-test-only-requester-login';
+    expect(
+      await credentials.createForAccount(
+        accountId: requester.accountId,
+        username: requesterUsername,
+        passwordHash: await hasher.hash(requesterPassword),
+      ),
+      isTrue,
+    );
 
     final customerPolicy = AccountEligibilityPolicy.fromEnvironment(const {
       'CUSTOMER_ELIGIBLE_STATUS_KEYS': 't027-test-customer-active',
@@ -1481,12 +1855,14 @@ Future<_CredentialApprovalFixture> _createCredentialApprovalFixture() async {
       customerPolicy: customerPolicy,
       staffPolicy: staffPolicy,
       approvalPolicy: policyFor(connection),
+      tlsConfig: tlsConfig,
     );
     secondServer = await _startServer(
       connection: secondConnection,
       customerPolicy: customerPolicy,
       staffPolicy: staffPolicy,
       approvalPolicy: policyFor(secondConnection),
+      tlsConfig: tlsConfig,
     );
 
     return _CredentialApprovalFixture(
@@ -1507,6 +1883,8 @@ Future<_CredentialApprovalFixture> _createCredentialApprovalFixture() async {
       targetToken: targetSession.token,
       originalUsername: originalUsername,
       originalPasswordHash: originalPasswordHash,
+      requesterUsername: requesterUsername,
+      requesterPassword: requesterPassword,
     );
   } catch (_) {
     await server?.close(force: true);
@@ -1539,6 +1917,8 @@ final class _CredentialApprovalFixture {
     required this.targetToken,
     required this.originalUsername,
     required this.originalPasswordHash,
+    required this.requesterUsername,
+    required this.requesterPassword,
   });
 
   final Connection connection;
@@ -1558,6 +1938,8 @@ final class _CredentialApprovalFixture {
   final String targetToken;
   final String originalUsername;
   final String originalPasswordHash;
+  final String requesterUsername;
+  final String requesterPassword;
 
   Future<int> requestApproval(
     HttpClient client, {
@@ -1689,6 +2071,7 @@ Future<HttpServer> _startServer({
   required AccountEligibilityPolicy customerPolicy,
   required EmployeeAuthenticationPolicy staffPolicy,
   required ApprovalPolicy? approvalPolicy,
+  ApiServerTlsConfig? tlsConfig,
 }) async {
   final auditEvents = AuditEventStore(connection);
   final approvals = approvalPolicy == null
@@ -1752,6 +2135,8 @@ Future<HttpServer> _startServer({
     employeeAuthenticationService: employeeAuth,
     adminAccountManagementService: adminService,
     sensitiveApprovalService: approvals,
+    tlsConfig: tlsConfig,
+    allowInsecureHttpForTests: tlsConfig == null,
     address: InternetAddress.loopbackIPv4,
     port: 0,
   );
@@ -1799,10 +2184,12 @@ Future<_HttpResult> _send(
   String path,
   String? token, {
   Map<String, Object?>? body,
+  String scheme = 'http',
+  String host = '127.0.0.1',
 }) async {
   final request = await client.openUrl(
     method,
-    Uri.parse('http://127.0.0.1:$port$path'),
+    Uri.parse('$scheme://$host:$port$path'),
   );
   if (token != null) {
     request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');

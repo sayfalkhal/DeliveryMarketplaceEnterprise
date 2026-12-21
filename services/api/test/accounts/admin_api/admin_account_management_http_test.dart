@@ -305,6 +305,7 @@ void main() {
         employeeAuthenticationService: employeeAuth,
         adminAccountManagementService: adminManagement,
         sensitiveApprovalService: sensitiveApprovals,
+        allowInsecureHttpForTests: true,
         port: 0,
         address: InternetAddress.loopbackIPv4,
       );
@@ -1322,6 +1323,7 @@ Future<_CredentialSecurityFixture> _createCredentialSecurityFixture({
       sessionService: sessions,
       employeeAuthenticationService: employeeAuth,
       adminAccountManagementService: adminManagement,
+      allowInsecureHttpForTests: true,
       port: 0,
       address: InternetAddress.loopbackIPv4,
     );
