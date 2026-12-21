@@ -42,34 +42,33 @@ final class EmployeeAuthenticationService {
       Hmac(sha256, _policy.rateLimitKey).convert(utf8.encode(username)).bytes,
     );
 
-    final failures = await _credentials.countRecentFailures(
+    final attemptId = await _credentials.reserveLoginAttempt(
       usernameHmac: usernameHmac,
+      attemptedAt: now,
       windowStart: windowStart,
-      now: now,
+      maxAttempts: _policy.maxAttempts,
     );
-    if (failures >= _policy.maxAttempts) return null;
+    if (attemptId == null) return null;
 
     final credential = await _credentials.findByUsername(username);
-    var verified = false;
-    if (credential != null &&
-        credential.isStaffRole &&
-        _policy.allowsStatus(credential.status)) {
-      verified = await _passwordHasher.verify(password, credential.passwordHash);
-    }
-
-    if (!verified || credential == null) {
-      await _credentials.recordFailedAttemptIfBelowLimit(
-        usernameHmac: usernameHmac,
-        attemptedAt: now,
-        windowStart: windowStart,
-        maxAttempts: _policy.maxAttempts,
-      );
+    if (credential == null ||
+        !credential.isStaffRole ||
+        !_policy.allowsStatus(credential.status) ||
+        !await _passwordHasher.verify(password, credential.passwordHash)) {
       return null;
     }
 
-    return _sessions.createEmployeeSession(
+    final receipt = await _sessions.createEmployeeSession(
       accountId: credential.accountId,
       deviceId: deviceId,
     );
+    if (receipt == null) return null;
+
+    try {
+      await _credentials.completeSuccessfulAttempt(attemptId);
+    } catch (_) {
+      // A stale successful reservation expires with the configured window.
+    }
+    return receipt;
   }
 }
