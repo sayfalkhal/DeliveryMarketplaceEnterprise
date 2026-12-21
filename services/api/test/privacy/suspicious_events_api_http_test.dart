@@ -193,6 +193,7 @@ void main() {
       );
       final sessions = SessionService(
         connection: connection,
+        auditEvents: AuditEventStore(connection),
         policy: SessionPolicy.fromEnvironment(const {
           'SESSION_TTL_SECONDS': '600',
         }),
