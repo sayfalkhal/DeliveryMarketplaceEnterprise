@@ -131,7 +131,7 @@ Future<void> _handleRequest(
         });
         return;
       }
-      await activeApprovalRoutes!.handle(request, claims: claims);
+      await activeApprovalRoutes.handle(request, claims: claims);
       return;
     }
 
