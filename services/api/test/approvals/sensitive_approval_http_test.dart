@@ -585,8 +585,8 @@ void main() {
 
   test('credential approval is target-bound, single-use, fail-closed, and revokes sessions', () async {
     final fixture = await _createCredentialApprovalFixture();
+    final client = HttpClient();
     try {
-      final client = HttpClient();
       final requestPath =
           '/api/admin/accounts/${fixture.targetId}/credentials/approval';
       final credentialsPath =
@@ -796,8 +796,8 @@ void main() {
 
   test('credential approval is invalidated when privilege, scope, or reviewer authority changes', () async {
     final fixture = await _createCredentialApprovalFixture();
+    final client = HttpClient();
     try {
-      final client = HttpClient();
       final requestPath =
           '/api/admin/accounts/${fixture.targetId}/credentials/approval';
       final credentialsPath =
@@ -1273,8 +1273,8 @@ void main() {
     'concurrent credential requests consume one approved intent once',
     () async {
       final fixture = await _createCredentialApprovalFixture();
+      final client = HttpClient();
       try {
-        final client = HttpClient();
         final approvalId = await fixture.requestApproval(
           client,
           username: 'fixture.t027.concurrent',
@@ -1609,6 +1609,72 @@ final class _CredentialApprovalFixture {
       await closePostgresConnection(secondConnection);
     }
   }
+}
+
+Future<int> _insertRole(
+  Connection connection,
+  String roleKey,
+  String displayName, {
+  required bool staff,
+}) async {
+  final rows = await connection.execute(
+    Sql.named('''
+      INSERT INTO roles (role_key, display_name, is_system_role, is_staff_role)
+      VALUES (@roleKey, @displayName, FALSE, @isStaff)
+      RETURNING role_id
+    '''),
+    parameters: {
+      'roleKey': roleKey,
+      'displayName': displayName,
+      'isStaff': staff,
+    },
+  );
+  return rows.single[0] as int;
+}
+
+Future<int> _insertPermission(
+  Connection connection,
+  String screenKey,
+  String actionKey,
+) async {
+  final rows = await connection.execute(
+    Sql.named('''
+      INSERT INTO permissions (screen_key, action_key)
+      VALUES (@screenKey, @actionKey)
+      RETURNING permission_id
+    '''),
+    parameters: {'screenKey': screenKey, 'actionKey': actionKey},
+  );
+  return rows.single[0] as int;
+}
+
+Future<void> _grant(Connection connection, int roleId, int permissionId) {
+  return connection.execute(
+    Sql.named('''
+      INSERT INTO role_permission_grants (role_id, permission_id)
+      VALUES (@roleId, @permissionId)
+    '''),
+    parameters: {'roleId': roleId, 'permissionId': permissionId},
+  );
+}
+
+Future<void> _insertScope(
+  Connection connection,
+  int accountId,
+  String resourceKey,
+  Object recordKey,
+) {
+  return connection.execute(
+    Sql.named('''
+      INSERT INTO account_resource_scopes (account_id, resource_key, record_key)
+      VALUES (@accountId, @resourceKey, @recordKey)
+    '''),
+    parameters: {
+      'accountId': accountId,
+      'resourceKey': resourceKey,
+      'recordKey': recordKey.toString(),
+    },
+  );
 }
 
 Future<HttpServer> _startServer({
