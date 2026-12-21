@@ -41,6 +41,10 @@ final class EmployeeUsernameConflictException implements Exception {
   const EmployeeUsernameConflictException();
 }
 
+final class RoleManagementConflictException implements Exception {
+  const RoleManagementConflictException();
+}
+
 final class RoleManagementException implements Exception {
   const RoleManagementException(this.message);
 
@@ -260,6 +264,9 @@ final class AdminAccountManagementService {
     return _repository.assignRole(
       accountId: targetAccountId,
       roleId: roleId,
+      expectedPermissionIds: rolePermissions
+          .map((permission) => permission.permissionId)
+          .toList(growable: false),
     );
   }
 
@@ -390,6 +397,22 @@ class _AdminAccountRepository {
     required String displayName,
   }) {
     return _connection.runTx<int>((transaction) async {
+      await transaction.execute(
+        Sql.named('''
+          SELECT pg_advisory_xact_lock(0, hashtext(@roleKey:text))
+        '''),
+        parameters: {'roleKey': roleKey},
+      );
+      final duplicateRows = await transaction.execute(
+        Sql.named('''
+          SELECT role_id FROM roles WHERE role_key = @roleKey
+        '''),
+        parameters: {'roleKey': roleKey},
+      );
+      if (duplicateRows.isNotEmpty) {
+        throw const RoleManagementConflictException();
+      }
+
       final rows = await transaction.execute(
         Sql.named('''
           INSERT INTO roles (role_key, display_name, is_system_role, is_staff_role)
@@ -603,8 +626,34 @@ class _AdminAccountRepository {
   Future<bool> assignRole({
     required int accountId,
     required int roleId,
+    required List<int> expectedPermissionIds,
   }) {
     return _connection.runTx<bool>((transaction) async {
+      final roleRows = await transaction.execute(
+        Sql.named('''
+          SELECT role_id FROM roles
+          WHERE role_id = @roleId
+          FOR SHARE
+        '''),
+        parameters: {'roleId': roleId},
+      );
+      if (roleRows.isEmpty) return false;
+
+      final currentGrantRows = await transaction.execute(
+        Sql.named('''
+          SELECT permission_id
+          FROM role_permission_grants
+          WHERE role_id = @roleId
+          ORDER BY permission_id
+        '''),
+        parameters: {'roleId': roleId},
+      );
+      final currentIds = currentGrantRows.map((row) => row[0] as int).toSet();
+      if (currentIds.length != expectedPermissionIds.length ||
+          !currentIds.containsAll(expectedPermissionIds)) {
+        throw const RoleManagementConflictException();
+      }
+
       final accountRows = await transaction.execute(
         Sql.named('''
           SELECT account_id FROM accounts
@@ -614,12 +663,6 @@ class _AdminAccountRepository {
         parameters: {'accountId': accountId},
       );
       if (accountRows.isEmpty) return false;
-
-      final roleRows = await transaction.execute(
-        Sql.named('SELECT role_id FROM roles WHERE role_id = @roleId'),
-        parameters: {'roleId': roleId},
-      );
-      if (roleRows.isEmpty) return false;
 
       final rows = await transaction.execute(
         Sql.named('''
