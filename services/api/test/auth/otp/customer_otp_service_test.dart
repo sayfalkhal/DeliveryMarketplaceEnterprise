@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:delivery_marketplace_api/accounts/account_repository.dart';
 import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
+import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
 import 'package:delivery_marketplace_api/auth/otp/customer_otp_challenges.dart';
 import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
 import 'package:delivery_marketplace_api/auth/otp_transport/otp_transport.dart';
@@ -144,12 +145,14 @@ void main() {
         var now = DateTime.utc(2030, 1, 2, 3, 4, 5);
         final firstChallenges = CustomerOtpChallenges(
           connection: firstConnection,
+          auditEvents: AuditEventStore(firstConnection),
           hmacKey: utf8.encode(_hmacKey),
           eligibilityPolicy: _testEligibilityPolicy(),
           now: () => now,
         );
         final secondChallenges = CustomerOtpChallenges(
           connection: secondConnection,
+          auditEvents: AuditEventStore(secondConnection),
           hmacKey: utf8.encode(_hmacKey),
           eligibilityPolicy: _testEligibilityPolicy(),
           now: () => now,
@@ -163,6 +166,7 @@ void main() {
           'OTP_RESEND_MAX_REQUESTS': '2',
         });
         final firstService = CustomerOtpService(
+          auditEvents: AuditEventStore(firstConnection),
           challenges: firstChallenges,
           transport: transport,
           policy: policy,
@@ -176,6 +180,7 @@ void main() {
           ]),
         );
         final secondService = CustomerOtpService(
+          auditEvents: AuditEventStore(secondConnection),
           challenges: secondChallenges,
           transport: transport,
           policy: policy,
@@ -285,6 +290,53 @@ void main() {
           secondService.request(phoneNumber: _phoneNumber),
         ]);
         expect(await _countOpenChallenges(firstConnection, account.accountId), 1);
+
+        final otpAuditRows = await firstConnection.execute('''
+          SELECT actor_account_id, subject_account_id, operation_key, result_key
+          FROM audit_events
+          WHERE operation_key IN (
+            'auth.customer.otp.request',
+            'auth.customer.otp.verify'
+          )
+          ORDER BY event_id
+        ''');
+        expect(
+          otpAuditRows.any(
+            (row) =>
+                row[2] == 'auth.customer.otp.request' &&
+                row[3] == 'success',
+          ),
+          isTrue,
+        );
+        expect(
+          otpAuditRows.any(
+            (row) =>
+                row[2] == 'auth.customer.otp.verify' &&
+                row[3] == 'success',
+          ),
+          isTrue,
+        );
+        expect(
+          otpAuditRows.any(
+            (row) =>
+                row[2] == 'auth.customer.otp.verify' &&
+                row[3] == 'denied',
+          ),
+          isTrue,
+        );
+        expect(otpAuditRows.toString(), isNot(contains(_phoneNumber)));
+        for (final code in [
+          '111111',
+          '222222',
+          '333333',
+          '444444',
+          '555555',
+          '666666',
+          '777777',
+        ]) {
+          expect(otpAuditRows.toString(), isNot(contains(code)));
+        }
+
       } finally {
         try {
           if (schemaCreated) {
@@ -355,8 +407,10 @@ void main() {
         final start = now;
         final transport = _RecordingOtpTransport();
         final firstService = CustomerOtpService(
+          auditEvents: AuditEventStore(firstConnection),
           challenges: CustomerOtpChallenges(
             connection: firstConnection,
+            auditEvents: AuditEventStore(firstConnection),
             hmacKey: utf8.encode(_hmacKey),
             eligibilityPolicy: eligibility,
             now: () => now,
@@ -474,8 +528,10 @@ void main() {
           'OTP_RESEND_MAX_REQUESTS': '1',
         });
         final concurrentFirstService = CustomerOtpService(
+          auditEvents: AuditEventStore(firstConnection),
           challenges: CustomerOtpChallenges(
             connection: firstConnection,
+            auditEvents: AuditEventStore(firstConnection),
             hmacKey: utf8.encode(_hmacKey),
             eligibilityPolicy: eligibility,
             now: () => now,
@@ -485,8 +541,10 @@ void main() {
           codeGenerator: _SequenceCodeGenerator(['888888']),
         );
         final concurrentSecondService = CustomerOtpService(
+          auditEvents: AuditEventStore(secondConnection),
           challenges: CustomerOtpChallenges(
             connection: secondConnection,
+            auditEvents: AuditEventStore(secondConnection),
             hmacKey: utf8.encode(_hmacKey),
             eligibilityPolicy: eligibility,
             now: () => now,
@@ -512,8 +570,10 @@ void main() {
 
         const failingCode = '135790';
         final failedTransportService = CustomerOtpService(
+          auditEvents: AuditEventStore(firstConnection),
           challenges: CustomerOtpChallenges(
             connection: firstConnection,
+            auditEvents: AuditEventStore(firstConnection),
             hmacKey: utf8.encode(_hmacKey),
             eligibilityPolicy: eligibility,
             now: () => now,

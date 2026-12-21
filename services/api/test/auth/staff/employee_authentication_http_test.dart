@@ -6,6 +6,7 @@ import 'package:delivery_marketplace_api/accounts/account_repository.dart';
 import 'package:delivery_marketplace_api/accounts/admin/admin_account_management_service.dart';
 import 'package:delivery_marketplace_api/accounts/employee_credentials_repository.dart';
 import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
+import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
 import 'package:delivery_marketplace_api/auth/otp/customer_otp_challenges.dart';
 import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
 import 'package:delivery_marketplace_api/auth/otp_transport/otp_transport.dart';
@@ -94,6 +95,7 @@ void main() {
         );
         final sessions = SessionService(
           connection: serviceConnection,
+          auditEvents: AuditEventStore(serviceConnection),
           policy: SessionPolicy.fromEnvironment(const {
             'SESSION_TTL_SECONDS': '60',
           }),
@@ -135,8 +137,10 @@ void main() {
 
         final otpTransport = _RecordingOtpTransport();
         final customerOtpService = CustomerOtpService(
+          auditEvents: AuditEventStore(connection),
           challenges: CustomerOtpChallenges(
             connection: connection,
+            auditEvents: AuditEventStore(connection),
             hmacKey: utf8.encode(_otpHmacKey),
             eligibilityPolicy: customerEligibility,
             now: () => now,
@@ -153,6 +157,7 @@ void main() {
         );
         final employeeAuthenticationService = EmployeeAuthenticationService(
           credentials: EmployeeCredentialsRepository(serviceConnection),
+          auditEvents: AuditEventStore(serviceConnection),
           passwordHasher: hasher,
           policy: employeePolicy,
           sessions: sessions,
@@ -160,6 +165,7 @@ void main() {
         );
         final adminAccountManagementService = AdminAccountManagementService(
           connection: serviceConnection,
+          auditEventStore: AuditEventStore(serviceConnection),
           authorization: AuthorizationService(
             AuthorizationRepository(serviceConnection),
           ),
@@ -188,6 +194,7 @@ void main() {
         await parallelConnection.execute('SET search_path TO "$schema"');
         final parallelSessions = SessionService(
           connection: parallelConnection,
+          auditEvents: AuditEventStore(parallelConnection),
           policy: SessionPolicy.fromEnvironment(const {
             'SESSION_TTL_SECONDS': '60',
           }),
@@ -198,6 +205,7 @@ void main() {
         final parallelEmployeeAuthentication =
             EmployeeAuthenticationService(
               credentials: EmployeeCredentialsRepository(parallelConnection),
+          auditEvents: AuditEventStore(parallelConnection),
               passwordHasher: hasher,
               policy: employeePolicy,
               sessions: parallelSessions,
@@ -206,6 +214,7 @@ void main() {
         final parallelAdminAccountManagementService =
             AdminAccountManagementService(
               connection: parallelConnection,
+              auditEventStore: AuditEventStore(parallelConnection),
               authorization: AuthorizationService(
                 AuthorizationRepository(parallelConnection),
               ),
@@ -303,6 +312,35 @@ void main() {
           '/api/admin/auth/login',
           body: {'username': staffUsername, 'password': 'wrong-test-password'},
         );
+        final employeeAuditRows = await serviceConnection.execute(
+          Sql.named('''
+            SELECT actor_account_id, subject_account_id, operation_key, result_key
+            FROM audit_events
+            WHERE operation_key = @operation
+            ORDER BY event_id
+          '''),
+          parameters: {'operation': 'auth.employee.login'},
+        );
+        expect(employeeAuditRows, hasLength(2));
+        expect(employeeAuditRows.first[0], employee.accountId);
+        expect(employeeAuditRows.first[1], employee.accountId);
+        expect(employeeAuditRows.first[3], 'success');
+        for (final row in employeeAuditRows.skip(1)) {
+          expect(row[0], isNull);
+          expect(row[1], isNull);
+          expect(row[2], 'auth.employee.login');
+          expect(row[3], 'denied');
+        }
+        expect(
+          employeeAuditRows.toString(),
+          isNot(contains(staffUsername)),
+        );
+        expect(
+          employeeAuditRows.toString(),
+          isNot(contains(staffPassword)),
+        );
+        expect(employeeAuditRows.toString(), isNot(contains(staffHash)));
+
         final wrongCaseUsername = await _send(
           httpClient,
           baseUri,
@@ -359,6 +397,37 @@ void main() {
           },
         );
         expect(customerLogin.statusCode, HttpStatus.ok);
+        final otpAuditRows = await serviceConnection.execute(
+          Sql.named('''
+            SELECT actor_account_id, subject_account_id, operation_key, result_key
+            FROM audit_events
+            WHERE operation_key IN (@requestOperation, @verifyOperation)
+            ORDER BY event_id
+          '''),
+          parameters: {
+            'requestOperation': 'auth.customer.otp.request',
+            'verifyOperation': 'auth.customer.otp.verify',
+          },
+        );
+        expect(
+          otpAuditRows.any(
+            (row) =>
+                row[2] == 'auth.customer.otp.request' &&
+                row[3] == 'success',
+          ),
+          isTrue,
+        );
+        expect(
+          otpAuditRows.any(
+            (row) =>
+                row[2] == 'auth.customer.otp.verify' &&
+                row[3] == 'success',
+          ),
+          isTrue,
+        );
+        expect(otpAuditRows.toString(), isNot(contains('123456')));
+        expect(otpAuditRows.toString(), isNot(contains(_otpHmacKey)));
+
         final customerToken = customerLogin.jsonBody['token'] as String;
         final customerOnAdminIdentity = await _send(
           httpClient,

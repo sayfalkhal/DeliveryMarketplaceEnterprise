@@ -6,6 +6,7 @@ import 'package:delivery_marketplace_api/accounts/account_repository.dart';
 import 'package:delivery_marketplace_api/accounts/admin/admin_account_management_service.dart';
 import 'package:delivery_marketplace_api/accounts/employee_credentials_repository.dart';
 import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
+import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
 import 'package:delivery_marketplace_api/auth/otp/customer_otp_challenges.dart';
 import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
 import 'package:delivery_marketplace_api/auth/otp_transport/otp_transport.dart';
@@ -110,8 +111,10 @@ void main() {
           const {'CUSTOMER_ELIGIBLE_STATUS_KEYS': 'test-eligible'},
         );
         final otpService = CustomerOtpService(
+          auditEvents: AuditEventStore(connection),
           challenges: CustomerOtpChallenges(
             connection: connection,
+            auditEvents: AuditEventStore(connection),
             hmacKey: utf8.encode(_otpHmacKey),
             eligibilityPolicy: eligibilityPolicy,
             now: () => now,
@@ -144,6 +147,7 @@ void main() {
         );
         final sessions = SessionService(
           connection: secondConnection,
+          auditEvents: AuditEventStore(secondConnection),
           policy: SessionPolicy.fromEnvironment(const {
             'SESSION_TTL_SECONDS': '60',
           }),
@@ -153,6 +157,7 @@ void main() {
         );
         final employeeAuthenticationService = EmployeeAuthenticationService(
           credentials: EmployeeCredentialsRepository(secondConnection),
+          auditEvents: AuditEventStore(secondConnection),
           passwordHasher: Argon2idPasswordHasher(),
           policy: employeePolicy,
           sessions: sessions,
@@ -160,6 +165,7 @@ void main() {
         );
         final adminAccountManagementService = AdminAccountManagementService(
           connection: secondConnection,
+          auditEventStore: AuditEventStore(secondConnection),
           authorization: AuthorizationService(
             AuthorizationRepository(secondConnection),
           ),
@@ -420,6 +426,26 @@ void main() {
         );
         expect(rotatedTokenWorks.statusCode, HttpStatus.ok);
         expect(rotatedTokenWorks.jsonBody['sessionId'], ownerSessionId);
+
+        final rotationAuditRows = await connection.execute(
+          Sql.named('''
+            SELECT actor_account_id, subject_account_id, operation_key, result_key
+            FROM audit_events
+            WHERE operation_key = @operation
+            ORDER BY event_id
+          '''),
+          parameters: {'operation': 'auth.session.rotate'},
+        );
+        expect(
+          rotationAuditRows.any((row) => row[3] == 'success'),
+          isTrue,
+        );
+        expect(
+          rotationAuditRows.any((row) => row[3] == 'denied'),
+          isTrue,
+        );
+        expect(rotationAuditRows.toString(), isNot(contains(ownerToken)));
+        expect(rotationAuditRows.toString(), isNot(contains(rotatedToken)));
 
         final ownerSessions = await _send(
           httpClient,

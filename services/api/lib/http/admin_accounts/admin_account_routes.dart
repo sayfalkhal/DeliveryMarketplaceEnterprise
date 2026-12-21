@@ -70,9 +70,7 @@ final class AdminAccountRoutes {
           RegExp(r'^/api/admin/roles/[0-9]+$').hasMatch(path)) {
         final roleId = _pathId(path, r'^/api/admin/roles/([0-9]+)$');
         final body = await _readJsonObject(request);
-        if (roleId == null ||
-            body == null ||
-            body['displayName'] is! String) {
+        if (roleId == null || body == null || body['displayName'] is! String) {
           await _invalidRequest(request.response);
           return true;
         }
@@ -185,26 +183,96 @@ final class AdminAccountRoutes {
         return true;
       }
     } on RoleManagementConflictException {
+      if (!await _recordOutcome(request, actorAccountId, 'failure')) {
+        await _serviceUnavailable(request.response);
+        return true;
+      }
       await _respond(request.response, HttpStatus.conflict, {
         'error': 'conflict',
       });
       return true;
     } on EmployeeUsernameConflictException {
+      if (!await _recordOutcome(request, actorAccountId, 'failure')) {
+        await _serviceUnavailable(request.response);
+        return true;
+      }
       await _respond(request.response, HttpStatus.conflict, {
         'error': 'conflict',
       });
       return true;
     } on AdminAuthorizationException {
+      if (!await _recordOutcome(request, actorAccountId, 'denied')) {
+        await _serviceUnavailable(request.response);
+        return true;
+      }
       await _respond(request.response, HttpStatus.forbidden, {
         'error': 'forbidden',
       });
       return true;
     } on RoleManagementException {
+      if (!await _recordOutcome(request, actorAccountId, 'failure')) {
+        await _serviceUnavailable(request.response);
+        return true;
+      }
       await _invalidRequest(request.response);
+      return true;
+    } catch (_) {
+      await _serviceUnavailable(request.response);
       return true;
     }
     return true;
   }
+
+  Future<bool> _recordOutcome(
+    HttpRequest request,
+    int actorAccountId,
+    String resultKey,
+  ) async {
+    final operationKey = _operationKey(request);
+    if (operationKey == null) return true;
+    try {
+      await _service.recordOutcome(
+        actorAccountId: actorAccountId,
+        operationKey: operationKey,
+        resultKey: resultKey,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  String? _operationKey(HttpRequest request) {
+    final path = request.uri.path;
+    if (path == '/api/admin/roles' && request.method == 'GET') {
+      return 'admin.role.list';
+    }
+    if (path == '/api/admin/roles' && request.method == 'POST') {
+      return 'admin.role.create';
+    }
+    if (RegExp(r'^/api/admin/roles/[0-9]+$').hasMatch(path) &&
+        request.method == 'PATCH') {
+      return 'admin.role.rename';
+    }
+    if (RegExp(r'^/api/admin/roles/[0-9]+/permissions$').hasMatch(path) &&
+        request.method == 'PUT') {
+      return 'admin.role.permissions.replace';
+    }
+    if (RegExp(r'^/api/admin/accounts/[0-9]+/role$').hasMatch(path) &&
+        request.method == 'PUT') {
+      return 'admin.account.role.assign';
+    }
+    if (RegExp(r'^/api/admin/accounts/[0-9]+/credentials$').hasMatch(path) &&
+        request.method == 'PUT') {
+      return 'admin.account.credentials.set';
+    }
+    return null;
+  }
+
+  Future<void> _serviceUnavailable(HttpResponse response) =>
+      _respond(response, HttpStatus.internalServerError, {
+        'error': 'service_unavailable',
+      });
 
   Future<void> _noContent(HttpResponse response) async {
     response.statusCode = HttpStatus.noContent;

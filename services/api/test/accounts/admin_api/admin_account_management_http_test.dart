@@ -5,6 +5,7 @@ import 'package:delivery_marketplace_api/accounts/account_repository.dart';
 import 'package:delivery_marketplace_api/accounts/admin/admin_account_management_service.dart';
 import 'package:delivery_marketplace_api/accounts/employee_credentials_repository.dart';
 import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
+import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
 import 'package:delivery_marketplace_api/auth/otp/customer_otp_challenges.dart';
 import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
 import 'package:delivery_marketplace_api/auth/otp_transport/otp_transport.dart';
@@ -178,6 +179,7 @@ void main() {
       final replacementDatabase = replaceConnection;
       final replacementService = AdminAccountManagementService(
         connection: replacementDatabase,
+        auditEventStore: AuditEventStore(replacementDatabase),
         authorization: AuthorizationService(AuthorizationRepository(replacementDatabase)),
         employeeCredentialsRepository: EmployeeCredentialsRepository(replacementDatabase),
         employeeAuthenticationPolicy: staffPolicy,
@@ -378,6 +380,7 @@ void main() {
       );
       final sessions = SessionService(
         connection: sessionConnection,
+        auditEvents: AuditEventStore(sessionConnection),
         policy: SessionPolicy.fromEnvironment(const {'SESSION_TTL_SECONDS': '900'}),
         customerEligibilityPolicy: customerPolicy,
         employeeEligibilityPolicy: staffPolicy,
@@ -419,8 +422,10 @@ void main() {
 
       final transport = _TestOtpTransport();
       final customerOtp = CustomerOtpService(
+        auditEvents: AuditEventStore(connection),
         challenges: CustomerOtpChallenges(
           connection: connection,
+          auditEvents: AuditEventStore(connection),
           hmacKey: utf8.encode(_otpKey),
           eligibilityPolicy: customerPolicy,
           now: () => now,
@@ -437,6 +442,7 @@ void main() {
       );
       final employeeAuth = EmployeeAuthenticationService(
         credentials: EmployeeCredentialsRepository(sessionConnection),
+        auditEvents: AuditEventStore(sessionConnection),
         passwordHasher: hasher,
         policy: staffPolicy,
         sessions: sessions,
@@ -445,6 +451,7 @@ void main() {
       final authorization = AuthorizationService(AuthorizationRepository(connection));
       final adminManagement = AdminAccountManagementService(
         connection: connection,
+        auditEventStore: AuditEventStore(connection),
         authorization: authorization,
         employeeCredentialsRepository: EmployeeCredentialsRepository(connection),
         employeeAuthenticationPolicy: staffPolicy,
@@ -1369,6 +1376,7 @@ Future<_CredentialSecurityFixture> _createCredentialSecurityFixture({
     );
     final sessions = SessionService(
       connection: sessionConnection,
+      auditEvents: AuditEventStore(sessionConnection),
       policy: SessionPolicy.fromEnvironment(const {'SESSION_TTL_SECONDS': '900'}),
       customerEligibilityPolicy: customerPolicy,
       employeeEligibilityPolicy: staffPolicy,
@@ -1390,8 +1398,10 @@ Future<_CredentialSecurityFixture> _createCredentialSecurityFixture({
 
     final transport = _TestOtpTransport();
     final customerOtp = CustomerOtpService(
+      auditEvents: AuditEventStore(connection),
       challenges: CustomerOtpChallenges(
         connection: connection,
+        auditEvents: AuditEventStore(connection),
         hmacKey: utf8.encode(_otpKey),
         eligibilityPolicy: customerPolicy,
         now: () => now,
@@ -1408,6 +1418,7 @@ Future<_CredentialSecurityFixture> _createCredentialSecurityFixture({
     );
     final employeeAuth = EmployeeAuthenticationService(
       credentials: EmployeeCredentialsRepository(sessionConnection),
+      auditEvents: AuditEventStore(sessionConnection),
       passwordHasher: hasher,
       policy: staffPolicy,
       sessions: sessions,
@@ -1415,6 +1426,7 @@ Future<_CredentialSecurityFixture> _createCredentialSecurityFixture({
     );
     final adminManagement = AdminAccountManagementService(
       connection: connection,
+      auditEventStore: AuditEventStore(connection),
       authorization: AuthorizationService(AuthorizationRepository(connection)),
       employeeCredentialsRepository: credentials,
       employeeAuthenticationPolicy: staffPolicy,

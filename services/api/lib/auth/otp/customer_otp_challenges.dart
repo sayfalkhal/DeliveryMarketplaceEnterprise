@@ -2,16 +2,19 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
 import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
 import 'package:postgres/postgres.dart';
 
 final class CustomerOtpChallenges {
   CustomerOtpChallenges({
     required Connection connection,
+    required AuditEventStore auditEvents,
     required List<int> hmacKey,
     required AccountEligibilityPolicy eligibilityPolicy,
     required DateTime Function() now,
   }) : _connection = connection,
+       _auditEvents = auditEvents,
        _hmac = Hmac(sha256, hmacKey),
        _eligibilityPolicy = eligibilityPolicy,
        _now = now {
@@ -21,6 +24,7 @@ final class CustomerOtpChallenges {
   }
 
   final Connection _connection;
+  final AuditEventStore _auditEvents;
   final Hmac _hmac;
   final AccountEligibilityPolicy _eligibilityPolicy;
   final DateTime Function() _now;
@@ -241,6 +245,13 @@ final class CustomerOtpChallenges {
             'now': now,
             'challenge_id': challengeId,
           },
+        );
+        await _auditEvents.appendInTransaction(
+          transaction,
+          actorAccountId: accountId,
+          subjectAccountId: accountId,
+          operationKey: 'auth.customer.otp.verify',
+          resultKey: 'success',
         );
         return VerifiedCustomerPhone(
           accountId: accountId,

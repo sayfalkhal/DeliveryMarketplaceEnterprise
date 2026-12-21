@@ -1,3 +1,4 @@
+import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
 import 'package:delivery_marketplace_api/authorization/authorization_policy.dart';
 import 'package:delivery_marketplace_api/accounts/employee_credentials_repository.dart';
 import 'package:delivery_marketplace_api/auth/password/password_hasher.dart';
@@ -57,6 +58,7 @@ final class RoleManagementException implements Exception {
 final class AdminAccountManagementService {
   AdminAccountManagementService({
     required Connection connection,
+    required AuditEventStore auditEventStore,
     required AuthorizationService authorization,
     required EmployeeCredentialsRepository employeeCredentialsRepository,
     required EmployeeAuthenticationPolicy employeeAuthenticationPolicy,
@@ -65,11 +67,12 @@ final class AdminAccountManagementService {
     required String roleResourceKey,
     required String accountScreenKey,
     required String accountResourceKey,
-  }) : _authorization = authorization,
+  }) : _auditEvents = auditEventStore,
+       _authorization = authorization,
        _employeeCredentials = employeeCredentialsRepository,
        _employeeEligibilityPolicy = employeeAuthenticationPolicy,
        _passwordHasher = passwordHasher,
-       _repository = _AdminAccountRepository(connection),
+       _repository = _AdminAccountRepository(connection, auditEventStore),
        _roleScreenKey = _requireKey(roleScreenKey, 'roleScreenKey'),
        _roleResourceKey = _requireKey(roleResourceKey, 'roleResourceKey'),
        _accountScreenKey = _requireKey(accountScreenKey, 'accountScreenKey'),
@@ -78,6 +81,7 @@ final class AdminAccountManagementService {
          'accountResourceKey',
        );
 
+  final AuditEventStore _auditEvents;
   final AuthorizationService _authorization;
   final EmployeeCredentialsRepository _employeeCredentials;
   final EmployeeAuthenticationPolicy _employeeEligibilityPolicy;
@@ -109,8 +113,25 @@ final class AdminAccountManagementService {
         visible.add(role);
       }
     }
+    await _auditEvents.append(
+      actorAccountId: actorAccountId,
+      operationKey: 'admin.role.list',
+      resultKey: 'success',
+    );
     return visible;
   }
+
+  /// Records a safe outcome for a route-level attempt that made no mutation.
+  /// Mutation successes are appended inside their repository transaction.
+  Future<void> recordOutcome({
+    required int actorAccountId,
+    required String operationKey,
+    required String resultKey,
+  }) => _auditEvents.append(
+    actorAccountId: actorAccountId,
+    operationKey: operationKey,
+    resultKey: resultKey,
+  );
 
   Future<int> createRole({
     required int actorAccountId,
@@ -150,6 +171,7 @@ final class AdminAccountManagementService {
       throw const RoleManagementException('Display name is required.');
     }
     if (!await _repository.renameRole(
+      actorAccountId: actorAccountId,
       roleId: roleId,
       displayName: displayName,
     )) {
@@ -169,7 +191,10 @@ final class AdminAccountManagementService {
       resourceKey: _roleResourceKey,
       recordKey: roleId.toString(),
     );
-    return _repository.deleteRole(roleId);
+    return _repository.deleteRole(
+      actorAccountId: actorAccountId,
+      roleId: roleId,
+    );
   }
 
   Future<List<ManagedPermission>> listPermissions({
@@ -392,9 +417,10 @@ String _requireKey(String value, String name) {
 }
 
 class _AdminAccountRepository {
-  _AdminAccountRepository(this._connection);
+  _AdminAccountRepository(this._connection, this._auditEvents);
 
   final Connection _connection;
+  final AuditEventStore _auditEvents;
 
   Future<List<ManagedRole>> listRoles() async {
     final rows = await _connection.execute('''
@@ -462,15 +488,23 @@ class _AdminAccountRepository {
           'recordKey': roleId.toString(),
         },
       );
+      await _auditEvents.appendInTransaction(
+        transaction,
+        actorAccountId: actorAccountId,
+        operationKey: 'admin.role.create',
+        resultKey: 'success',
+      );
       return roleId;
     });
   }
 
   Future<bool> renameRole({
+    required int actorAccountId,
     required int roleId,
     required String displayName,
   }) async {
-    final rows = await _connection.execute(
+    return _connection.runTx<bool>((transaction) async {
+      final rows = await transaction.execute(
       Sql.named('''
         UPDATE roles
         SET display_name = @displayName
@@ -483,10 +517,22 @@ class _AdminAccountRepository {
         'displayName': displayName,
       },
     );
-    return rows.isNotEmpty;
+      if (rows.isNotEmpty) {
+        await _auditEvents.appendInTransaction(
+          transaction,
+          actorAccountId: actorAccountId,
+          operationKey: 'admin.role.rename',
+          resultKey: 'success',
+        );
+      }
+      return rows.isNotEmpty;
+    });
   }
 
-  Future<bool> deleteRole(int roleId) {
+  Future<bool> deleteRole({
+    required int actorAccountId,
+    required int roleId,
+  }) {
     return _connection.runTx<bool>((transaction) async {
       // Match credential provisioning: grant-table lock precedes role-row lock.
       await transaction.execute(
@@ -527,6 +573,14 @@ class _AdminAccountRepository {
         '''),
         parameters: {'roleId': roleId},
       );
+      if (deletedRows.isNotEmpty) {
+        await _auditEvents.appendInTransaction(
+          transaction,
+          actorAccountId: actorAccountId,
+          operationKey: 'admin.role.delete',
+          resultKey: 'success',
+        );
+      }
       return deletedRows.isNotEmpty;
     });
   }
@@ -755,6 +809,12 @@ class _AdminAccountRepository {
           },
         );
       }
+      await _auditEvents.appendInTransaction(
+        transaction,
+        actorAccountId: actorAccountId,
+        operationKey: 'admin.role.permissions.replace',
+        resultKey: 'success',
+      );
     });
   }
 
@@ -889,6 +949,15 @@ class _AdminAccountRepository {
           'roleId': roleId,
         },
       );
+      if (rows.isNotEmpty) {
+        await _auditEvents.appendInTransaction(
+          transaction,
+          actorAccountId: actorAccountId,
+          subjectAccountId: targetAccountId,
+          operationKey: 'admin.account.role.assign',
+          resultKey: 'success',
+        );
+      }
       return rows.isNotEmpty;
     });
   }
@@ -1127,6 +1196,13 @@ class _AdminAccountRepository {
             AND revoked_at IS NULL
         '''),
         parameters: {'targetAccountId': targetAccountId},
+      );
+      await _auditEvents.appendInTransaction(
+        transaction,
+        actorAccountId: actorAccountId,
+        subjectAccountId: targetAccountId,
+        operationKey: 'admin.account.credentials.set',
+        resultKey: 'success',
       );
       return result;
     });

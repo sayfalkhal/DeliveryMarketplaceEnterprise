@@ -6,6 +6,7 @@ import 'package:delivery_marketplace_api/accounts/admin/admin_account_management
 import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
 import 'package:delivery_marketplace_api/auth/sessions/session_service.dart';
 import 'package:delivery_marketplace_api/auth/staff/employee_authentication_service.dart';
+import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
 
 import 'admin_accounts/admin_account_routes.dart';
 import 'admin_accounts/employee_auth_routes.dart';
@@ -16,6 +17,7 @@ Future<HttpServer> startApiServer({
   required SessionService sessionService,
   required EmployeeAuthenticationService employeeAuthenticationService,
   required AdminAccountManagementService adminAccountManagementService,
+  SuspiciousEventsApi? suspiciousEventsApi,
   int port = 8080,
   InternetAddress? address,
 }) async {
@@ -37,6 +39,7 @@ Future<HttpServer> startApiServer({
         sessionService,
         employeeRoutes,
         adminAccountRoutes,
+        suspiciousEventsApi,
         authentication,
       ),
     );
@@ -50,6 +53,7 @@ Future<void> _handleRequest(
   SessionService sessionService,
   EmployeeAuthRoutes employeeRoutes,
   AdminAccountRoutes adminAccountRoutes,
+  SuspiciousEventsApi? suspiciousEventsApi,
   BearerTokenMiddleware authentication,
 ) async {
   try {
@@ -79,11 +83,15 @@ Future<void> _handleRequest(
     final isAdminIdentityRoute =
         request.method == 'GET' && path == '/api/admin/auth/me';
     final isAdminManagementRoute = adminAccountRoutes.matches(request);
+    final activeSuspiciousEventsApi = suspiciousEventsApi;
+    final isSuspiciousEventsRoute =
+        activeSuspiciousEventsApi != null && path == SuspiciousEventsApi.path;
     final isCustomerIdentityRoute =
         request.method == 'GET' && path == '/api/me';
     final isProtectedRoute =
         isAdminIdentityRoute ||
         isAdminManagementRoute ||
+        isSuspiciousEventsRoute ||
         (request.method == 'GET' &&
             (path == '/api/me' || path == '/api/sessions')) ||
         (request.method == 'POST' &&
@@ -98,6 +106,11 @@ Future<void> _handleRequest(
     }
 
     final claims = await authentication.authenticate(request);
+    if (isSuspiciousEventsRoute) {
+      await activeSuspiciousEventsApi.handle(request, claims: claims);
+      return;
+    }
+
     if (claims == null ||
         ((isAdminIdentityRoute || isAdminManagementRoute) &&
             claims.principalKind != SessionPrincipalKind.employee) ||

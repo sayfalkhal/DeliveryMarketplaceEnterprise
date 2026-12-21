@@ -72,6 +72,7 @@ void main() {
           '0005_account_sessions.sql',
           '0006_customer_otp_request_time.sql',
           '0007_employee_authentication.sql',
+          '0008_audit_events.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -82,6 +83,7 @@ void main() {
           'account_resource_scopes',
           'account_sessions',
           'accounts',
+          'audit_events',
           'customer_otp_challenges',
           'permissions',
           'role_permission_grants',
@@ -104,12 +106,14 @@ void main() {
           '0005_account_sessions.sql',
           '0006_customer_otp_request_time.sql',
           '0007_employee_authentication.sql',
+          '0008_audit_events.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
           'account_resource_scopes',
           'account_sessions',
           'accounts',
+          'audit_events',
           'customer_otp_challenges',
           'permissions',
           'role_permission_grants',
