@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:delivery_marketplace_api/accounts/admin/admin_account_management_service.dart';
+import 'package:delivery_marketplace_api/approvals/sensitive_approval_service.dart';
 import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
 import 'package:delivery_marketplace_api/auth/sessions/session_service.dart';
 import 'package:delivery_marketplace_api/auth/staff/employee_authentication_service.dart';
@@ -10,6 +11,7 @@ import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.
 
 import 'admin_accounts/admin_account_routes.dart';
 import 'admin_accounts/employee_auth_routes.dart';
+import 'approvals/sensitive_approval_routes.dart';
 import 'authentication/bearer_token_middleware.dart';
 
 Future<HttpServer> startApiServer({
@@ -18,6 +20,7 @@ Future<HttpServer> startApiServer({
   required EmployeeAuthenticationService employeeAuthenticationService,
   required AdminAccountManagementService adminAccountManagementService,
   SuspiciousEventsApi? suspiciousEventsApi,
+  SensitiveApprovalService? sensitiveApprovalService,
   int port = 8080,
   InternetAddress? address,
 }) async {
@@ -26,6 +29,9 @@ Future<HttpServer> startApiServer({
   );
   final employeeRoutes = EmployeeAuthRoutes(employeeAuthenticationService);
   final adminAccountRoutes = AdminAccountRoutes(adminAccountManagementService);
+  final approvalRoutes = sensitiveApprovalService == null
+      ? null
+      : SensitiveApprovalRoutes(sensitiveApprovalService);
   final server = await HttpServer.bind(
     address ?? InternetAddress.anyIPv4,
     port,
@@ -40,6 +46,7 @@ Future<HttpServer> startApiServer({
         employeeRoutes,
         adminAccountRoutes,
         suspiciousEventsApi,
+        approvalRoutes,
         authentication,
       ),
     );
@@ -54,6 +61,7 @@ Future<void> _handleRequest(
   EmployeeAuthRoutes employeeRoutes,
   AdminAccountRoutes adminAccountRoutes,
   SuspiciousEventsApi? suspiciousEventsApi,
+  SensitiveApprovalRoutes? approvalRoutes,
   BearerTokenMiddleware authentication,
 ) async {
   try {
@@ -83,6 +91,9 @@ Future<void> _handleRequest(
     final isAdminIdentityRoute =
         request.method == 'GET' && path == '/api/admin/auth/me';
     final isAdminManagementRoute = adminAccountRoutes.matches(request);
+    final activeApprovalRoutes = approvalRoutes;
+    final isSensitiveApprovalRoute =
+        activeApprovalRoutes != null && activeApprovalRoutes.matches(request);
     final activeSuspiciousEventsApi = suspiciousEventsApi;
     final isSuspiciousEventsRoute =
         activeSuspiciousEventsApi != null && path == SuspiciousEventsApi.path;
@@ -92,6 +103,7 @@ Future<void> _handleRequest(
         isAdminIdentityRoute ||
         isAdminManagementRoute ||
         isSuspiciousEventsRoute ||
+        isSensitiveApprovalRoute ||
         (request.method == 'GET' &&
             (path == '/api/me' || path == '/api/sessions')) ||
         (request.method == 'POST' &&
@@ -108,6 +120,18 @@ Future<void> _handleRequest(
     final claims = await authentication.authenticate(request);
     if (isSuspiciousEventsRoute) {
       await activeSuspiciousEventsApi.handle(request, claims: claims);
+      return;
+    }
+
+    if (isSensitiveApprovalRoute) {
+      if (claims == null ||
+          claims.principalKind != SessionPrincipalKind.employee) {
+        await _respond(request.response, HttpStatus.unauthorized, {
+          'error': 'unauthorized',
+        });
+        return;
+      }
+      await activeApprovalRoutes!.handle(request, claims: claims);
       return;
     }
 
