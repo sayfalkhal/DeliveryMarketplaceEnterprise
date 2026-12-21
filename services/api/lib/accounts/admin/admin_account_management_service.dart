@@ -291,6 +291,14 @@ final class AdminAccountManagementService {
     }
 
     final eligibleStatusKeys = _employeeEligibilityPolicy.eligibleStatusKeys;
+    if (!await _employeeCredentials.isEligibleStaffAccount(
+      accountId: targetAccountId,
+      eligibleStatusKeys: eligibleStatusKeys,
+    )) {
+      throw const RoleManagementException(
+        'Account is not eligible for employee credentials.',
+      );
+    }
     if (!await _repository.canManageEmployeeCredentials(
       actorAccountId: actorAccountId,
       targetAccountId: targetAccountId,
@@ -804,6 +812,13 @@ class _AdminAccountRepository {
       if (lockedRoleRows.length != roleIds.length) {
         return CredentialUpsertResult.notEligible;
       }
+
+      // Keep grant membership stable until the credential write commits.
+      // This follows role locks so replaceRolePermissions cannot form a
+      // role/grant lock cycle with this transaction.
+      await transaction.execute(
+        'LOCK TABLE role_permission_grants IN SHARE MODE',
+      );
 
       final accountRows = await transaction.execute(
         Sql.named('''
