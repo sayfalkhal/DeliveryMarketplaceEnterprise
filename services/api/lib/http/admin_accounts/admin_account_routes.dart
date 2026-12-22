@@ -14,9 +14,13 @@ final class AdminAccountRoutes {
     final path = request.uri.path;
     return (path == '/api/admin/roles' &&
             (method == 'GET' || method == 'POST')) ||
+        (path == '/api/admin/auth/permissions' && method == 'GET') ||
+        (path == '/api/admin/accounts' && method == 'GET') ||
         (path == '/api/admin/permissions' && method == 'GET') ||
         (RegExp(r'^/api/admin/roles/[0-9]+$').hasMatch(path) &&
             method == 'PATCH') ||
+        (RegExp(r'^/api/admin/roles/[0-9]+/permissions$').hasMatch(path) &&
+            method == 'GET') ||
         (RegExp(r'^/api/admin/roles/[0-9]+/permissions$').hasMatch(path) &&
             method == 'PUT') ||
         (RegExp(r'^/api/admin/accounts/[0-9]+/role$').hasMatch(path) &&
@@ -44,6 +48,42 @@ final class AdminAccountRoutes {
                 'displayName': role.displayName,
                 'isSystemRole': role.isSystemRole,
                 'isStaffRole': role.isStaffRole,
+              },
+          ],
+        });
+        return true;
+      }
+
+      if (request.method == 'GET' && path == '/api/admin/auth/permissions') {
+        final permissions = await _service.listCurrentPermissions(
+          actorAccountId: actorAccountId,
+        );
+        await _respond(request.response, HttpStatus.ok, {
+          'permissions': [
+            for (final permission in permissions)
+              {
+                'permissionId': permission.permissionId,
+                'screenKey': permission.screenKey,
+                'actionKey': permission.actionKey,
+              },
+          ],
+        });
+        return true;
+      }
+
+      if (request.method == 'GET' && path == '/api/admin/accounts') {
+        final accounts = await _service.listAccounts(
+          actorAccountId: actorAccountId,
+        );
+        await _respond(request.response, HttpStatus.ok, {
+          'accounts': [
+            for (final account in accounts)
+              {
+                'accountId': account.accountId,
+                'status': account.status,
+                'roleId': account.roleId,
+                'roleKey': account.roleKey,
+                'roleName': account.roleName,
               },
           ],
         });
@@ -89,6 +129,33 @@ final class AdminAccountRoutes {
       if (request.method == 'GET' && path == '/api/admin/permissions') {
         final permissions = await _service.listPermissions(
           actorAccountId: actorAccountId,
+        );
+        await _respond(request.response, HttpStatus.ok, {
+          'permissions': [
+            for (final permission in permissions)
+              {
+                'permissionId': permission.permissionId,
+                'screenKey': permission.screenKey,
+                'actionKey': permission.actionKey,
+              },
+          ],
+        });
+        return true;
+      }
+
+      if (request.method == 'GET' &&
+          RegExp(r'^/api/admin/roles/[0-9]+/permissions$').hasMatch(path)) {
+        final roleId = _pathId(
+          path,
+          r'^/api/admin/roles/([0-9]+)/permissions$',
+        );
+        if (roleId == null) {
+          await _invalidRequest(request.response);
+          return true;
+        }
+        final permissions = await _service.listRolePermissions(
+          actorAccountId: actorAccountId,
+          roleId: roleId,
         );
         await _respond(request.response, HttpStatus.ok, {
           'permissions': [
@@ -260,6 +327,9 @@ final class AdminAccountRoutes {
 
   String? _operationKey(HttpRequest request) {
     final path = request.uri.path;
+    if (path == '/api/admin/accounts' && request.method == 'GET') {
+      return 'admin.account.list';
+    }
     if (path == '/api/admin/roles' && request.method == 'GET') {
       return 'admin.role.list';
     }
@@ -273,6 +343,10 @@ final class AdminAccountRoutes {
     if (RegExp(r'^/api/admin/roles/[0-9]+/permissions$').hasMatch(path) &&
         request.method == 'PUT') {
       return 'admin.role.permissions.replace';
+    }
+    if (RegExp(r'^/api/admin/roles/[0-9]+/permissions$').hasMatch(path) &&
+        request.method == 'GET') {
+      return 'admin.role.permissions.list';
     }
     if (RegExp(r'^/api/admin/accounts/[0-9]+/role$').hasMatch(path) &&
         request.method == 'PUT') {

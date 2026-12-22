@@ -35,6 +35,23 @@ final class ManagedPermission {
   final String actionKey;
 }
 
+/// Privacy-safe account projection for permission-scoped admin screens.
+final class ManagedAccount {
+  const ManagedAccount({
+    required this.accountId,
+    required this.status,
+    required this.roleId,
+    required this.roleKey,
+    required this.roleName,
+  });
+
+  final int accountId;
+  final String status;
+  final int roleId;
+  final String roleKey;
+  final String roleName;
+}
+
 final class AdminAuthorizationException implements Exception {
   const AdminAuthorizationException();
 }
@@ -121,6 +138,68 @@ final class AdminAccountManagementService {
       resultKey: 'success',
     );
     return visible;
+  }
+
+  /// Returns only accounts for which the actor has both view and record scope.
+  Future<List<ManagedAccount>> listAccounts({
+    required int actorAccountId,
+  }) async {
+    await _requireAction(
+      actorAccountId: actorAccountId,
+      screenKey: _accountScreenKey,
+      action: AuthorizationAction.view,
+    );
+    final accounts = await _repository.listAccounts();
+    final visible = <ManagedAccount>[];
+    for (final account in accounts) {
+      if (await _authorization.allowsRecordAction(
+        accountId: actorAccountId,
+        screenKey: _accountScreenKey,
+        action: AuthorizationAction.view,
+        resourceKey: _accountResourceKey,
+        recordKey: account.accountId.toString(),
+      )) {
+        visible.add(account);
+      }
+    }
+    await _auditEvents.append(
+      actorAccountId: actorAccountId,
+      operationKey: 'admin.account.list',
+      resultKey: 'success',
+    );
+    return visible;
+  }
+
+  /// Returns the authenticated employee's own effective permissions.
+  Future<List<ManagedPermission>> listCurrentPermissions({
+    required int actorAccountId,
+  }) async {
+    final roleId = await _repository.roleIdForAccount(actorAccountId);
+    if (roleId == null) throw const AdminAuthorizationException();
+    return _repository.permissionsForRole(roleId);
+  }
+
+  /// Returns grants only when the actor can view the specific role record.
+  Future<List<ManagedPermission>> listRolePermissions({
+    required int actorAccountId,
+    required int roleId,
+  }) async {
+    await _requireRecordAction(
+      actorAccountId: actorAccountId,
+      action: AuthorizationAction.view,
+      resourceKey: _roleResourceKey,
+      recordKey: roleId.toString(),
+    );
+    if (!await _repository.roleExists(roleId)) {
+      throw const RoleManagementException('Role was not found.');
+    }
+    final permissions = await _repository.permissionsForRole(roleId);
+    await _auditEvents.append(
+      actorAccountId: actorAccountId,
+      operationKey: 'admin.role.permissions.list',
+      resultKey: 'success',
+    );
+    return permissions;
   }
 
   /// Records a safe outcome for a route-level attempt that made no mutation.
@@ -519,6 +598,26 @@ class _AdminAccountRepository {
             displayName: row[2] as String,
             isSystemRole: row[3] as bool,
             isStaffRole: row[4] as bool,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  Future<List<ManagedAccount>> listAccounts() async {
+    final rows = await _connection.execute('''
+      SELECT a.account_id, a.status, r.role_id, r.role_key, r.display_name
+      FROM accounts AS a
+      INNER JOIN roles AS r ON r.role_id = a.role_id
+      ORDER BY a.account_id
+    ''');
+    return rows
+        .map(
+          (row) => ManagedAccount(
+            accountId: row[0] as int,
+            status: row[1] as String,
+            roleId: row[2] as int,
+            roleKey: row[3] as String,
+            roleName: row[4] as String,
           ),
         )
         .toList(growable: false);
