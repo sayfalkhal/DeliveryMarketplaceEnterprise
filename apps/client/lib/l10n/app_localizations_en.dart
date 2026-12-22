@@ -320,4 +320,73 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminAccountSortDescending => 'Descending';
+
+  @override
+  String get adminCreateStaffAccount => 'Create staff account';
+
+  @override
+  String get adminCreateAccount => 'Create account';
+
+  @override
+  String get adminAccountCreated => 'Account created.';
+
+  @override
+  String get adminAccountCreateFailed => 'Could not create this account.';
+
+  @override
+  String get adminCredentialUsername => 'New username';
+
+  @override
+  String get adminRequestCredentialApproval =>
+      'Request credential change approval';
+
+  @override
+  String get adminApprovalReference => 'Approval reference';
+
+  @override
+  String get adminApprovalPending => 'Waiting for a reviewer.';
+
+  @override
+  String get adminApprovalApproved =>
+      'Approved. Set the password once to apply this change.';
+
+  @override
+  String get adminApprovalRejectedStatus => 'Rejected.';
+
+  @override
+  String get adminApprovalConsumed => 'Credentials were set.';
+
+  @override
+  String get adminApprovalStatusUnavailable =>
+      'Could not load approval status.';
+
+  @override
+  String get adminCredentialRequestFailed => 'Could not request approval.';
+
+  @override
+  String get adminSetPassword => 'Set password';
+
+  @override
+  String get adminOneTimePassword => 'New password';
+
+  @override
+  String get adminCredentialsSaved => 'Credentials updated.';
+
+  @override
+  String get adminCredentialsSaveFailed =>
+      'Could not set credentials. The approval may no longer be usable.';
+
+  @override
+  String get adminRequestCredentials => 'Request credential change';
+
+  @override
+  String get adminMyRequests => 'My approval requests';
+
+  @override
+  String get adminTargetAccount => 'Target account';
+
+  @override
+  String adminAccountCreatedReference(Object accountId) {
+    return 'Account $accountId created.';
+  }
 }

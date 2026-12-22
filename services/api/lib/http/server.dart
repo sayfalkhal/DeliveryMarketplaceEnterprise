@@ -91,6 +91,21 @@ Future<void> _handleRequest(
       return;
     }
 
+    if (request.method == 'GET' && request.uri.path == '/ws') {
+      try {
+        final webSocket = await WebSocketTransformer.upgrade(request);
+        webSocket.listen((_) {}, onError: (_) {});
+      } catch (_) {
+        try {
+          request.response.statusCode = HttpStatus.badRequest;
+          await request.response.close();
+        } catch (_) {
+          // The failed WebSocket upgrade may already have closed the response.
+        }
+      }
+      return;
+    }
+
     if (request.method == 'POST' &&
         request.uri.path == '/api/auth/request-otp') {
       await _requestOtp(request, customerOtpService);

@@ -40,6 +40,7 @@ final class AuditEventStore {
     'admin.role.delete',
     'admin.role.permissions.replace',
     'admin.account.role.assign',
+    'admin.account.create',
     'admin.account.list',
     'admin.account.credentials.set',
     'admin.audit.suspicious_events.list',

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:delivery_marketplace_client/config/environment.dart';
 import 'package:delivery_marketplace_client/core/network/api_client.dart';
 import 'package:delivery_marketplace_client/core/session/session_token_store.dart';
@@ -22,11 +24,13 @@ class DeliveryMarketplaceApp extends StatelessWidget {
     this.environmentConfig,
     this.locale,
     this.tokenStore,
+    this.httpClient,
   });
 
   final EnvironmentConfig? environmentConfig;
   final Locale? locale;
   final SessionTokenStore? tokenStore;
+  final HttpClient? httpClient;
 
   @override
   Widget build(BuildContext context) {
@@ -41,16 +45,22 @@ class DeliveryMarketplaceApp extends StatelessWidget {
       home: _ApplicationShell(
         environmentConfig: environmentConfig ?? EnvironmentConfig.current,
         tokenStore: tokenStore,
+        httpClient: httpClient,
       ),
     );
   }
 }
 
 final class _ApplicationShell extends StatefulWidget {
-  const _ApplicationShell({required this.environmentConfig, this.tokenStore});
+  const _ApplicationShell({
+    required this.environmentConfig,
+    this.tokenStore,
+    this.httpClient,
+  });
 
   final EnvironmentConfig environmentConfig;
   final SessionTokenStore? tokenStore;
+  final HttpClient? httpClient;
 
   @override
   State<_ApplicationShell> createState() => _ApplicationShellState();
@@ -71,6 +81,7 @@ final class _ApplicationShellState extends State<_ApplicationShell> {
     _apiClient = ApiClient(
       baseUri: widget.environmentConfig.apiBaseUrl,
       tokenStore: _tokenStore,
+      httpClient: widget.httpClient,
     );
     _authService = AuthService(apiClient: _apiClient, tokenStore: _tokenStore);
     _initialSession = _readInitialSession();

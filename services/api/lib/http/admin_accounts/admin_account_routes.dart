@@ -15,7 +15,9 @@ final class AdminAccountRoutes {
     return (path == '/api/admin/roles' &&
             (method == 'GET' || method == 'POST')) ||
         (path == '/api/admin/auth/permissions' && method == 'GET') ||
-        (path == '/api/admin/accounts' && method == 'GET') ||
+        (path == '/api/admin/accounts/creation-options' && method == 'GET') ||
+        (path == '/api/admin/accounts' &&
+            (method == 'GET' || method == 'POST')) ||
         (path == '/api/admin/permissions' && method == 'GET') ||
         (RegExp(r'^/api/admin/roles/[0-9]+$').hasMatch(path) &&
             method == 'PATCH') ||
@@ -86,6 +88,52 @@ final class AdminAccountRoutes {
                 'roleName': account.roleName,
               },
           ],
+        });
+        return true;
+      }
+
+      if (request.method == 'GET' &&
+          path == '/api/admin/accounts/creation-options') {
+        final options = await _service.staffAccountCreationOptions(
+          actorAccountId: actorAccountId,
+        );
+        await _respond(request.response, HttpStatus.ok, {
+          'statuses': options.statuses,
+          'roles': [
+            for (final role in options.roles)
+              {
+                'roleId': role.roleId,
+                'roleKey': role.roleKey,
+                'displayName': role.displayName,
+              },
+          ],
+        });
+        return true;
+      }
+
+      if (request.method == 'POST' && path == '/api/admin/accounts') {
+        final body = await _readJsonObject(request);
+        if (body == null ||
+            body.keys.toSet().length != 2 ||
+            !body.keys.toSet().containsAll({'roleId', 'status'}) ||
+            body['roleId'] is! int ||
+            (body['roleId'] as int) <= 0 ||
+            body['status'] is! String ||
+            (body['status'] as String).trim().isEmpty) {
+          await _invalidRequest(request.response);
+          return true;
+        }
+        final account = await _service.createStaffAccount(
+          actorAccountId: actorAccountId,
+          roleId: body['roleId'] as int,
+          status: body['status'] as String,
+        );
+        await _respond(request.response, HttpStatus.created, {
+          'accountId': account.accountId,
+          'status': account.status,
+          'roleId': account.roleId,
+          'roleKey': account.roleKey,
+          'roleName': account.roleName,
         });
         return true;
       }
@@ -329,6 +377,9 @@ final class AdminAccountRoutes {
     final path = request.uri.path;
     if (path == '/api/admin/accounts' && request.method == 'GET') {
       return 'admin.account.list';
+    }
+    if (path == '/api/admin/accounts' && request.method == 'POST') {
+      return 'admin.account.create';
     }
     if (path == '/api/admin/roles' && request.method == 'GET') {
       return 'admin.role.list';

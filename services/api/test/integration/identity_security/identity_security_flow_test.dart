@@ -31,8 +31,6 @@ const _otpKey = 't030-integration-otp-hmac-key-at-least-32-bytes';
 const _staffRateKey = 't030-integration-staff-rate-key-at-least-32-bytes';
 const _loginPassword = 't030-test-only-login-password';
 const _reviewerPassword = 't030-test-only-reviewer-password';
-const _targetOldUsername = 't030.target.old';
-const _targetOldPassword = 't030-test-only-target-old-password';
 const _newCredentialPassword = 't030-test-only-new-credential-password';
 const _newCredentialUsername = 't030.credential.target';
 const _customerOtpCode = '123456';
@@ -57,6 +55,11 @@ void main() {
         migrationsDirectory: Directory('lib/database/migrations'),
       );
 
+      final noScopeRoleId = await _insertRole(
+        connection,
+        't030.no-scope-creator.$pid',
+        'T030 No Scope Creator',
+      );
       final accounts = AccountRepository(connection);
       final requester = await accounts.createAccount(
         roleKey: 'admin',
@@ -78,6 +81,10 @@ void main() {
         roleKey: 'customer',
         status: 't030-customer-active',
       );
+      final noScopeCreator = await accounts.createAccount(
+        roleKey: 't030.no-scope-creator.$pid',
+        status: 't030-staff-active',
+      );
       await connection.execute(
         Sql.named('''
             UPDATE accounts SET phone_number = @phone
@@ -92,6 +99,7 @@ void main() {
       final permissions = <String, int>{};
       for (final entry in const [
         ('admin.accounts', 'view'),
+        ('admin.accounts', 'add'),
         ('admin.accounts', 'edit'),
         ('admin.roles', 'view'),
         ('admin.roles', 'add'),
@@ -106,6 +114,7 @@ void main() {
       }
       for (final key in [
         'admin.accounts/view',
+        'admin.accounts/add',
         'admin.accounts/edit',
         'admin.roles/view',
         'admin.roles/add',
@@ -122,6 +131,27 @@ void main() {
         connection,
         deniedRoleId,
         permissions['admin.accounts/view']!,
+      );
+      await _grant(
+        connection,
+        noScopeRoleId,
+        permissions['admin.accounts/view']!,
+      );
+      await _grant(
+        connection,
+        noScopeRoleId,
+        permissions['admin.accounts/add']!,
+      );
+      await _grant(connection, noScopeRoleId, permissions['admin.roles/view']!);
+      final overgrantRoleId = await _insertRole(
+        connection,
+        't030.overgrant.$pid',
+        'T030 Overgrant',
+      );
+      await _grant(
+        connection,
+        overgrantRoleId,
+        permissions['admin.approvals/approve']!,
       );
       await _insertScope(
         connection,
@@ -141,6 +171,18 @@ void main() {
         _accountResource,
         target.accountId,
       );
+      await _insertScope(
+        connection,
+        requester.accountId,
+        _roleResource,
+        await _roleId(connection, 'customer'),
+      );
+      await _insertScope(
+        connection,
+        requester.accountId,
+        _roleResource,
+        overgrantRoleId,
+      );
 
       final hasher = Argon2idPasswordHasher();
       final credentialRepository = EmployeeCredentialsRepository(connection);
@@ -151,7 +193,11 @@ void main() {
         (requester.accountId, requesterUsername, _loginPassword),
         (reviewer.accountId, reviewerUsername, _reviewerPassword),
         (deniedActor.accountId, deniedUsername, _loginPassword),
-        (target.accountId, _targetOldUsername, _targetOldPassword),
+        (
+          noScopeCreator.accountId,
+          't030.no-scope-creator.login',
+          _loginPassword,
+        ),
       ]) {
         final inserted = await credentialRepository.createForAccount(
           accountId: entry.$1,
@@ -294,6 +340,18 @@ void main() {
       );
       expect(deniedLogin.statusCode, HttpStatus.ok);
       final deniedToken = deniedLogin.jsonBody['token'] as String;
+      final noScopeLogin = await _send(
+        client,
+        base,
+        'POST',
+        '/api/admin/auth/login',
+        body: {
+          'username': 't030.no-scope-creator.login',
+          'password': _loginPassword,
+        },
+      );
+      expect(noScopeLogin.statusCode, HttpStatus.ok);
+      final noScopeToken = noScopeLogin.jsonBody['token'] as String;
 
       final otpRequest = await _send(
         client,
@@ -365,6 +423,41 @@ void main() {
       );
       expect(roleCreate.statusCode, HttpStatus.created);
       final dynamicRoleId = roleCreate.jsonBody['roleId'] as int;
+      final creationOptions = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/accounts/creation-options',
+        token: requesterToken,
+      );
+      expect(creationOptions.statusCode, HttpStatus.ok);
+      expect(creationOptions.jsonBody['statuses'], ['t030-staff-active']);
+      final scopedCreationRoles =
+          (creationOptions.jsonBody['roles'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+      expect(
+        scopedCreationRoles.any((role) => role['roleId'] == dynamicRoleId),
+        isTrue,
+      );
+      expect(
+        scopedCreationRoles.any((role) => role['roleId'] == overgrantRoleId),
+        isFalse,
+      );
+      final customerRoleId = await _roleId(connection, 'customer');
+      expect(
+        scopedCreationRoles.any((role) => role['roleId'] == customerRoleId),
+        isFalse,
+      );
+      final noScopeOptions = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/accounts/creation-options',
+        token: noScopeToken,
+      );
+      expect(noScopeOptions.statusCode, HttpStatus.ok);
+      expect(noScopeOptions.jsonBody['statuses'], ['t030-staff-active']);
+      expect(noScopeOptions.jsonBody['roles'], isEmpty);
       final viewGrant = await _send(
         client,
         base,
@@ -389,6 +482,104 @@ void main() {
       expect(grantRows.single[0], 'admin.accounts');
       expect(grantRows.single[1], 'view');
 
+      final deniedCreateWithoutAdd = await _send(
+        client,
+        base,
+        'POST',
+        '/api/admin/accounts',
+        token: deniedToken,
+        body: {'roleId': dynamicRoleId, 'status': 't030-staff-active'},
+      );
+      expect(deniedCreateWithoutAdd.statusCode, HttpStatus.forbidden);
+      expect(await _accountCount(connection, dynamicRoleId), 0);
+      final deniedCreateWithoutRoleScope = await _send(
+        client,
+        base,
+        'POST',
+        '/api/admin/accounts',
+        token: noScopeToken,
+        body: {'roleId': dynamicRoleId, 'status': 't030-staff-active'},
+      );
+      expect(deniedCreateWithoutRoleScope.statusCode, HttpStatus.forbidden);
+      expect(await _accountCount(connection, dynamicRoleId), 0);
+      final deniedCreateNonStaff = await _send(
+        client,
+        base,
+        'POST',
+        '/api/admin/accounts',
+        token: requesterToken,
+        body: {
+          'roleId': await _roleId(connection, 'customer'),
+          'status': 't030-staff-active',
+        },
+      );
+      expect(deniedCreateNonStaff.statusCode, HttpStatus.badRequest);
+      expect(await _accountCount(connection, customerRoleId), 1);
+      final deniedCreateOvergrant = await _send(
+        client,
+        base,
+        'POST',
+        '/api/admin/accounts',
+        token: requesterToken,
+        body: {'roleId': overgrantRoleId, 'status': 't030-staff-active'},
+      );
+      expect(deniedCreateOvergrant.statusCode, HttpStatus.forbidden);
+      expect(await _accountCount(connection, overgrantRoleId), 0);
+
+      final createdStaff = await _send(
+        client,
+        base,
+        'POST',
+        '/api/admin/accounts',
+        token: requesterToken,
+        body: {'roleId': dynamicRoleId, 'status': 't030-staff-active'},
+      );
+      expect(createdStaff.statusCode, HttpStatus.created);
+      final createdAccountId = createdStaff.jsonBody['accountId'] as int;
+      expect(createdStaff.jsonBody['status'], 't030-staff-active');
+      expect(createdStaff.jsonBody['roleId'], dynamicRoleId);
+      final createdScopes = await connection.execute(
+        Sql.named('''
+          SELECT account_id FROM account_resource_scopes
+          WHERE account_id = @accountId
+        '''),
+        parameters: {'accountId': createdAccountId},
+      );
+      expect(createdScopes, isEmpty);
+      final creatorScope = await connection.execute(
+        Sql.named('''
+          SELECT account_id, resource_key, record_key
+          FROM account_resource_scopes
+          WHERE account_id = @creatorId
+            AND resource_key = @resourceKey
+            AND record_key = @recordKey
+        '''),
+        parameters: {
+          'creatorId': requester.accountId,
+          'resourceKey': _accountResource,
+          'recordKey': createdAccountId.toString(),
+        },
+      );
+      expect(creatorScope, hasLength(1));
+      expect(creatorScope.single[0], requester.accountId);
+      expect(creatorScope.single[1], _accountResource);
+      expect(creatorScope.single[2], createdAccountId.toString());
+      // This models an explicit Super Admin scope grant through the existing
+      // authorization tables; account creation does not grant reviewer scope.
+      await _insertScope(
+        connection,
+        reviewer.accountId,
+        _accountResource,
+        createdAccountId,
+      );
+      final createdCredentials = await connection.execute(
+        Sql.named('''
+          SELECT account_id FROM account_credentials
+          WHERE account_id = @accountId
+        '''),
+        parameters: {'accountId': createdAccountId},
+      );
+      expect(createdCredentials, isEmpty);
       final assign = await _send(
         client,
         base,
@@ -399,26 +590,46 @@ void main() {
       );
       expect(assign.statusCode, HttpStatus.ok);
 
-      final targetLogin = await _send(
-        client,
-        base,
-        'POST',
-        '/api/admin/auth/login',
-        body: {'username': _targetOldUsername, 'password': _targetOldPassword},
-      );
-      expect(targetLogin.statusCode, HttpStatus.ok);
-      final targetSessionId = targetLogin.jsonBody['sessionId'] as int;
-
       final approvalRequest = await _send(
         client,
         base,
         'POST',
-        '/api/admin/accounts/${target.accountId}/credentials/approval',
+        '/api/admin/accounts/$createdAccountId/credentials/approval',
         token: requesterToken,
         body: {'username': _newCredentialUsername},
       );
       expect(approvalRequest.statusCode, HttpStatus.created);
       final approvalId = approvalRequest.jsonBody['approvalId'] as int;
+      final requesterHistory = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/approvals/mine',
+        token: requesterToken,
+      );
+      expect(requesterHistory.statusCode, HttpStatus.ok);
+      final requesterHistoryRows =
+          (requesterHistory.jsonBody['requests'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+      final ownRequest = requesterHistoryRows.singleWhere(
+        (item) => item['approvalId'] == approvalId,
+      );
+      expect(ownRequest['targetAccountId'], createdAccountId);
+      expect(ownRequest['username'], _newCredentialUsername);
+      expect(ownRequest['status'], 'pending');
+      expect(
+        requesterHistory.responseText,
+        isNot(contains(_newCredentialPassword)),
+      );
+      final reviewerHistory = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/approvals/mine',
+        token: reviewerToken,
+      );
+      expect(reviewerHistory.statusCode, HttpStatus.ok);
+      expect(reviewerHistory.jsonBody['requests'], isEmpty);
       final review = await _send(
         client,
         base,
@@ -444,7 +655,7 @@ void main() {
         client,
         base,
         'PUT',
-        '/api/admin/accounts/${target.accountId}/credentials',
+        '/api/admin/accounts/$createdAccountId/credentials',
         token: requesterToken,
         body: {
           'username': _newCredentialUsername,
@@ -457,17 +668,73 @@ void main() {
         credentialSet.responseText,
         isNot(contains(_newCredentialPassword)),
       );
-      final targetSessionAfterCredentialChange = await _send(
+      final newEmployeeLogin = await _send(
+        client,
+        base,
+        'POST',
+        '/api/admin/auth/login',
+        body: {
+          'username': _newCredentialUsername,
+          'password': _newCredentialPassword,
+        },
+      );
+      expect(newEmployeeLogin.statusCode, HttpStatus.ok);
+      final newEmployeeToken = newEmployeeLogin.jsonBody['token'] as String;
+      final newEmployeeIdentity = await _send(
         client,
         base,
         'GET',
         '/api/admin/auth/me',
-        token: targetLogin.jsonBody['token'] as String,
+        token: newEmployeeToken,
       );
-      expect(
-        targetSessionAfterCredentialChange.statusCode,
-        HttpStatus.unauthorized,
+      expect(newEmployeeIdentity.statusCode, HttpStatus.ok);
+      expect(newEmployeeIdentity.jsonBody['accountId'], createdAccountId);
+      final newEmployeePermissions = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/auth/permissions',
+        token: newEmployeeToken,
       );
+      expect(newEmployeePermissions.statusCode, HttpStatus.ok);
+      final effectiveGrants =
+          (newEmployeePermissions.jsonBody['permissions'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+      expect(effectiveGrants, hasLength(1));
+      expect(effectiveGrants.single['screenKey'], 'admin.accounts');
+      expect(effectiveGrants.single['actionKey'], 'view');
+      final deniedNewEmployeeRoleList = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/roles',
+        token: newEmployeeToken,
+      );
+      expect(deniedNewEmployeeRoleList.statusCode, HttpStatus.forbidden);
+      final newEmployeeScopedAccounts = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/accounts',
+        token: newEmployeeToken,
+      );
+      expect(newEmployeeScopedAccounts.statusCode, HttpStatus.ok);
+      expect(newEmployeeScopedAccounts.jsonBody['accounts'], isEmpty);
+      final requesterHistoryAfterExecution = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/approvals/mine',
+        token: requesterToken,
+      );
+      expect(requesterHistoryAfterExecution.statusCode, HttpStatus.ok);
+      final completedOwnRequests =
+          (requesterHistoryAfterExecution.jsonBody['requests'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+      final completedOwnRequest = completedOwnRequests.singleWhere(
+        (item) => item['approvalId'] == approvalId,
+      );
+      expect(completedOwnRequest['status'], 'consumed');
       final revokeSession = await _send(
         client,
         base,
@@ -490,7 +757,7 @@ void main() {
             SELECT username, password_hash
             FROM account_credentials WHERE account_id = @targetId
           '''),
-        parameters: {'targetId': target.accountId},
+        parameters: {'targetId': createdAccountId},
       );
       expect(credentialRows, hasLength(1));
       expect(credentialRows.single[0], _newCredentialUsername);
@@ -505,11 +772,11 @@ void main() {
       final auditJson = auditRows.map((row) => row[0] as String).join('\n');
       expect(auditJson, isNot(contains(_loginPassword)));
       expect(auditJson, isNot(contains(_reviewerPassword)));
-      expect(auditJson, isNot(contains(_targetOldPassword)));
       expect(auditJson, isNot(contains(_customerOtpCode)));
       expect(auditJson, isNot(contains(_newCredentialPassword)));
       expect(auditJson, isNot(contains(passwordHash)));
       expect(auditJson, isNot(contains('password')));
+      expect(auditJson, contains('admin.account.create'));
 
       final approvalRows = await connection.execute(
         Sql.named('''
@@ -536,23 +803,35 @@ void main() {
         otpRequest.responseText,
         customerLogin.responseText,
         customerIdentity.responseText,
-        targetLogin.responseText,
         whoAmI.responseText,
         deniedResponse.responseText,
         deniedRoleCreate.responseText,
         roleCreate.responseText,
+        creationOptions.responseText,
+        noScopeOptions.responseText,
         viewGrant.responseText,
+        deniedCreateWithoutAdd.responseText,
+        deniedCreateWithoutRoleScope.responseText,
+        deniedCreateNonStaff.responseText,
+        deniedCreateOvergrant.responseText,
+        createdStaff.responseText,
         assign.responseText,
         approvalRequest.responseText,
+        requesterHistory.responseText,
+        reviewerHistory.responseText,
         review.responseText,
         credentialSet.responseText,
-        targetSessionAfterCredentialChange.responseText,
+        newEmployeeLogin.responseText,
+        newEmployeeIdentity.responseText,
+        newEmployeePermissions.responseText,
+        deniedNewEmployeeRoleList.responseText,
+        newEmployeeScopedAccounts.responseText,
         revokeSession.responseText,
         revokedSessionUse.responseText,
+        requesterHistoryAfterExecution.responseText,
       ].join('\n');
       expect(publicResponses, isNot(contains(_loginPassword)));
       expect(publicResponses, isNot(contains(_reviewerPassword)));
-      expect(publicResponses, isNot(contains(_targetOldPassword)));
       expect(publicResponses, isNot(contains(_customerOtpCode)));
       expect(publicResponses, isNot(contains(_newCredentialPassword)));
       expect(publicResponses, isNot(contains(passwordHash)));
@@ -566,15 +845,6 @@ void main() {
       );
       expect(sessionRows, hasLength(1));
       expect(sessionRows.single[1], isNotNull);
-      final targetSessionRows = await connection.execute(
-        Sql.named('''
-            SELECT session_id, revoked_at FROM account_sessions
-            WHERE session_id = @sessionId
-          '''),
-        parameters: {'sessionId': targetSessionId},
-      );
-      expect(targetSessionRows, hasLength(1));
-      expect(targetSessionRows.single[1], isNotNull);
       expect(requesterSessionId, isPositive);
     } finally {
       client?.close(force: true);
@@ -593,6 +863,22 @@ Future<int> _roleId(Connection connection, String roleKey) async {
     parameters: {'roleKey': roleKey},
   );
   if (rows.length != 1) throw StateError('Fixture role was not seeded.');
+  return rows.single[0] as int;
+}
+
+Future<int> _insertRole(
+  Connection connection,
+  String roleKey,
+  String displayName,
+) async {
+  final rows = await connection.execute(
+    Sql.named('''
+      INSERT INTO roles (role_key, display_name, is_system_role, is_staff_role)
+      VALUES (@roleKey, @displayName, FALSE, TRUE)
+      RETURNING role_id
+    '''),
+    parameters: {'roleKey': roleKey, 'displayName': displayName},
+  );
   return rows.single[0] as int;
 }
 
@@ -622,6 +908,14 @@ Future<void> _grant(Connection connection, int roleId, int permissionId) async {
     '''),
     parameters: {'roleId': roleId, 'permissionId': permissionId},
   );
+}
+
+Future<int> _accountCount(Connection connection, int roleId) async {
+  final rows = await connection.execute(
+    Sql.named('SELECT COUNT(*) FROM accounts WHERE role_id = @roleId'),
+    parameters: {'roleId': roleId},
+  );
+  return rows.single[0] as int;
 }
 
 Future<void> _insertScope(

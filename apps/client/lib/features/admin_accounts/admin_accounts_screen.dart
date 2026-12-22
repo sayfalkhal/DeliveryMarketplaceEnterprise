@@ -8,10 +8,16 @@ final class AdminAccountsScreen extends StatefulWidget {
     super.key,
     required this.service,
     required this.canAssignRoles,
+    this.canCreateAccounts = false,
+    this.canRequestCredentialApproval = false,
+    this.canViewRoles = false,
   });
 
   final AdminAccountsService service;
   final bool canAssignRoles;
+  final bool canCreateAccounts;
+  final bool canRequestCredentialApproval;
+  final bool canViewRoles;
 
   @override
   State<AdminAccountsScreen> createState() => _AdminAccountsScreenState();
@@ -22,13 +28,22 @@ final class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
   final _searchController = TextEditingController();
   List<AdminAccountSummary> _accounts = const [];
   List<AdminRoleSummary> _roles = const [];
+  List<AdminRoleSummary> _creationRoles = const [];
   final Map<int, int?> _selectedRoleIds = {};
+  final Map<int, TextEditingController> _credentialUsernameControllers = {};
+  final Map<int, int> _approvalReferences = {};
+  final _createAccountRoleController = ValueNotifier<int?>(null);
+  List<String> _creationStatuses = const [];
+  String? _selectedAccountStatus;
   final Map<int, Future<List<AdminPermissionSummary>>> _permissionRequests = {};
   bool _loading = true;
   final Set<int> _assigningAccountIds = {};
   String? _loadError;
   String? _assignmentError;
   String? _statusMessage;
+  int? _createdAccountId;
+  bool _creatingAccount = false;
+  final Set<int> _requestingCredentialApproval = {};
   String _sortBy = 'accountId';
   bool _sortAscending = true;
   int _pageIndex = 0;
@@ -36,6 +51,10 @@ final class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
   @override
   void dispose() {
     _searchController.dispose();
+    _createAccountRoleController.dispose();
+    for (final controller in _credentialUsernameControllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -67,17 +86,33 @@ final class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
                     onRetry: _load,
                   )
                 : _accounts.isEmpty
-                ? Center(
-                    child: Text(
-                      l10n.adminAccountsEmpty,
-                      key: const Key('admin-accounts-empty'),
-                      textAlign: TextAlign.center,
-                    ),
-                  )
+                ? _emptyAccountsState(l10n)
                 : _accountContent(l10n),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _emptyAccountsState(AppLocalizations l10n) {
+    final message = Text(
+      l10n.adminAccountsEmpty,
+      key: const Key('admin-accounts-empty'),
+      textAlign: TextAlign.center,
+    );
+    if (!widget.canCreateAccounts || !widget.canViewRoles) {
+      return Center(child: message);
+    }
+    return ListView(
+      key: const Key('admin-empty-account-create-list'),
+      padding: const EdgeInsets.all(16),
+      children: [
+        _createAccountCard(l10n),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 24),
+          child: message,
+        ),
+      ],
     );
   }
 
@@ -110,6 +145,8 @@ final class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
       key: const Key('admin-accounts-list'),
       padding: const EdgeInsets.all(16),
       children: [
+        if (widget.canCreateAccounts && widget.canViewRoles)
+          _createAccountCard(l10n),
         TextField(
           key: const Key('admin-account-search'),
           controller: _searchController,
@@ -220,7 +257,11 @@ final class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text(
-              l10n.adminAssignmentFailed,
+              switch (_assignmentError) {
+                'account' => l10n.adminAccountCreateFailed,
+                'credential' => l10n.adminCredentialRequestFailed,
+                _ => l10n.adminAssignmentFailed,
+              },
               key: const Key('admin-assignment-error'),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
@@ -229,7 +270,11 @@ final class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text(
-              _statusMessage!,
+              _createdAccountId == null
+                  ? _statusMessage!
+                  : l10n.adminAccountCreatedReference(
+                      _createdAccountId.toString(),
+                    ),
               key: const Key('admin-assignment-status'),
             ),
           ),
@@ -244,12 +289,16 @@ final class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
     scrollDirection: Axis.horizontal,
     child: DataTable(
       key: const Key('admin-accounts-table'),
+      dataRowMinHeight: widget.canRequestCredentialApproval ? 184 : 48,
+      dataRowMaxHeight: widget.canRequestCredentialApproval ? 220 : 56,
       columns: [
         DataColumn(label: Text(l10n.adminAccountId)),
         DataColumn(label: Text(l10n.adminAccountStatus)),
         DataColumn(label: Text(l10n.adminAccountRole)),
         if (widget.canAssignRoles)
           DataColumn(label: Text(l10n.adminRolePicker)),
+        if (widget.canRequestCredentialApproval)
+          DataColumn(label: Text(l10n.adminRequestCredentialApproval)),
       ],
       rows: [
         for (final account in accounts)
@@ -261,6 +310,8 @@ final class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
               DataCell(Text(account.roleName)),
               if (widget.canAssignRoles)
                 DataCell(_roleAssignmentControl(account, l10n)),
+              if (widget.canRequestCredentialApproval)
+                DataCell(_credentialApprovalControl(account, l10n)),
             ],
           ),
       ],
@@ -287,10 +338,171 @@ final class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
               const SizedBox(height: 14),
               _roleAssignmentControl(account, l10n),
             ],
+            if (widget.canRequestCredentialApproval) ...[
+              _credentialApprovalControl(account, l10n),
+            ],
           ],
         ),
       ),
     );
+  }
+
+  Widget _credentialApprovalControl(
+    AdminAccountSummary account,
+    AppLocalizations l10n,
+  ) => SizedBox(
+    width: 240,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          key: Key('admin-credential-username-${account.accountId}'),
+          controller: _credentialUsernameControllers.putIfAbsent(
+            account.accountId,
+            TextEditingController.new,
+          ),
+          decoration: InputDecoration(labelText: l10n.adminCredentialUsername),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton(
+          key: Key('admin-request-credential-approval-${account.accountId}'),
+          onPressed: _requestingCredentialApproval.contains(account.accountId)
+              ? null
+              : () => _requestCredentialApproval(account.accountId),
+          child: Text(l10n.adminRequestCredentialApproval),
+        ),
+        if (_approvalReferences.containsKey(account.accountId))
+          Text(
+            '${l10n.adminApprovalReference}: ${_approvalReferences[account.accountId]}',
+          ),
+      ],
+    ),
+  );
+
+  Widget _createAccountCard(AppLocalizations l10n) => Card(
+    key: const Key('admin-create-account-card'),
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.adminCreateStaffAccount,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<int>(
+            key: const Key('admin-create-account-role'),
+            initialValue:
+                _roles
+                    .where((role) => role.isStaffRole && !role.isSystemRole)
+                    .any(
+                      (role) =>
+                          role.roleId == _createAccountRoleController.value,
+                    )
+                ? _createAccountRoleController.value
+                : null,
+            decoration: InputDecoration(labelText: l10n.adminRolePicker),
+            items: [
+              for (final role in _creationRoles)
+                DropdownMenuItem(
+                  value: role.roleId,
+                  child: Text(role.displayName),
+                ),
+            ],
+            onChanged: _creatingAccount
+                ? null
+                : (roleId) => setState(
+                    () => _createAccountRoleController.value = roleId,
+                  ),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            key: const Key('admin-create-account-status'),
+            initialValue: _creationStatuses.contains(_selectedAccountStatus)
+                ? _selectedAccountStatus
+                : null,
+            decoration: InputDecoration(labelText: l10n.adminAccountStatus),
+            items: [
+              for (final status in _creationStatuses)
+                DropdownMenuItem(value: status, child: Text(status)),
+            ],
+            onChanged: _creatingAccount
+                ? null
+                : (status) => setState(() => _selectedAccountStatus = status),
+          ),
+          const SizedBox(height: 8),
+          FilledButton(
+            key: const Key('admin-create-account'),
+            onPressed:
+                _creatingAccount ||
+                    _createAccountRoleController.value == null ||
+                    _selectedAccountStatus == null
+                ? null
+                : _createStaffAccount,
+            child: Text(l10n.adminCreateAccount),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Future<void> _createStaffAccount() async {
+    final roleId = _createAccountRoleController.value;
+    final status = _selectedAccountStatus;
+    if (roleId == null || status == null) return;
+    setState(() {
+      _creatingAccount = true;
+      _assignmentError = null;
+      _statusMessage = null;
+      _createdAccountId = null;
+    });
+    try {
+      final created = await widget.service.createStaffAccount(
+        roleId: roleId,
+        status: status,
+      );
+      await _load();
+      if (mounted)
+        setState(() {
+          _creatingAccount = false;
+          _createdAccountId = created.accountId;
+          _statusMessage = AppLocalizations.of(context)!.adminAccountCreated;
+        });
+    } catch (_) {
+      if (mounted)
+        setState(() {
+          _creatingAccount = false;
+          _assignmentError = 'account';
+        });
+    }
+  }
+
+  Future<void> _requestCredentialApproval(int accountId) async {
+    final username =
+        _credentialUsernameControllers[accountId]?.text.trim() ?? '';
+    if (username.isEmpty) return;
+    setState(() {
+      _requestingCredentialApproval.add(accountId);
+      _assignmentError = null;
+    });
+    try {
+      final approvalId = await widget.service.requestCredentialApproval(
+        targetAccountId: accountId,
+        username: username,
+      );
+      if (mounted)
+        setState(() {
+          _approvalReferences[accountId] = approvalId;
+          _requestingCredentialApproval.remove(accountId);
+        });
+    } catch (_) {
+      if (mounted)
+        setState(() {
+          _requestingCredentialApproval.remove(accountId);
+          _assignmentError = 'credential';
+        });
+    }
   }
 
   Widget _roleAssignmentControl(
@@ -413,13 +625,21 @@ final class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
     });
     try {
       final accounts = await widget.service.listAccounts();
+      final creationOptions = widget.canCreateAccounts && widget.canViewRoles
+          ? await widget.service.accountCreationOptions()
+          : null;
       final roles = widget.canAssignRoles
           ? await widget.service.listRoles()
-          : const <AdminRoleSummary>[];
+          : (creationOptions?.roles ?? const <AdminRoleSummary>[]);
       if (!mounted) return;
       setState(() {
         _accounts = accounts;
         _roles = roles;
+        _creationRoles = creationOptions?.roles ?? const [];
+        _creationStatuses = creationOptions?.statuses ?? const [];
+        if (!_creationStatuses.contains(_selectedAccountStatus)) {
+          _selectedAccountStatus = null;
+        }
         _selectedRoleIds.removeWhere(
           (accountId, roleId) => !accounts.any(
             (account) =>

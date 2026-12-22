@@ -20,6 +20,7 @@ final class SensitiveApprovalRoutes {
     final method = request.method;
     return (path == '/api/admin/approvals' &&
             (method == 'GET' || method == 'POST')) ||
+        (path == '/api/admin/approvals/mine' && method == 'GET') ||
         (method == 'POST' &&
             RegExp(r'^/api/admin/accounts/[0-9]+/credentials/approval$')
                 .hasMatch(path)) ||
@@ -63,6 +64,34 @@ final class SensitiveApprovalRoutes {
                 'operationParameters': item.operationParameters,
                 'requesterAccountId': item.requesterAccountId,
                 'requestedAt': item.requestedAt.toUtc().toIso8601String(),
+              },
+          ],
+        });
+        return true;
+      }
+
+      if (request.method == 'GET' &&
+          request.uri.path == '/api/admin/approvals/mine') {
+        final requests = await _service.listMine(
+          requesterAccountId: claims.accountId,
+        );
+        await _respond(request.response, HttpStatus.ok, {
+          'requests': [
+            for (final item in requests)
+              {
+                'approvalId': item.approvalId,
+                'operationKey': item.operationKey,
+                'targetAccountId':
+                    item.operationKey == 'admin.account.credentials.set'
+                    ? int.tryParse(item.targetRecordKey)
+                    : null,
+                'username': item.operationKey == 'admin.account.credentials.set'
+                    ? item.operationParameters['username']
+                    : null,
+                'status': item.status,
+                'requestedAt': item.requestedAt.toUtc().toIso8601String(),
+                'reviewerAccountId': item.reviewerAccountId,
+                'reviewedAt': item.reviewedAt?.toUtc().toIso8601String(),
               },
           ],
         });

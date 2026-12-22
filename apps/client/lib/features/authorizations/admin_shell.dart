@@ -71,6 +71,15 @@ final class _AdminShellState extends State<AdminShell> {
     return _grants.any((grant) => grant.allows(screenKey, 'view'));
   }
 
+  bool get _canOpenApprovalCenter =>
+      _allows(_AdminDestination.approvals) ||
+      _grants.any((grant) => grant.allows(widget.accountsScreenKey, 'edit'));
+
+  bool _canNavigate(_AdminDestination destination) =>
+      destination == _AdminDestination.approvals
+      ? _canOpenApprovalCenter
+      : _allows(destination);
+
   Future<void> _loadGrants() async {
     setState(() {
       _loading = true;
@@ -82,7 +91,7 @@ final class _AdminShellState extends State<AdminShell> {
       setState(() {
         _grants = grants;
         _loading = false;
-        if (_selected != null && !_allows(_selected!)) _selected = null;
+        if (_selected != null && !_canNavigate(_selected!)) _selected = null;
       });
     } catch (_) {
       if (mounted)
@@ -149,6 +158,15 @@ final class _AdminShellState extends State<AdminShell> {
                 _grants.any(
                   (grant) => grant.allows(widget.rolesScreenKey, 'view'),
                 ),
+            canCreateAccounts: _grants.any(
+              (grant) => grant.allows(widget.accountsScreenKey, 'add'),
+            ),
+            canRequestCredentialApproval: _grants.any(
+              (grant) => grant.allows(widget.accountsScreenKey, 'edit'),
+            ),
+            canViewRoles: _grants.any(
+              (grant) => grant.allows(widget.rolesScreenKey, 'view'),
+            ),
           )
         : selected == _AdminDestination.roles &&
               _allows(_AdminDestination.roles)
@@ -168,11 +186,11 @@ final class _AdminShellState extends State<AdminShell> {
               (grant) => grant.allows(widget.rolesScreenKey, 'edit'),
             ),
           )
-        : selected == _AdminDestination.approvals &&
-              _allows(_AdminDestination.approvals)
+        : selected == _AdminDestination.approvals && _canOpenApprovalCenter
         ? ApprovalsScreen(
             key: const ValueKey('admin-approvals-route'),
             apiClient: widget.apiClient,
+            canViewPending: _allows(_AdminDestination.approvals),
             canReview: _grants.any(
               (grant) => grant.allows(widget.approvalsScreenKey, 'approve'),
             ),
@@ -197,7 +215,7 @@ final class _AdminShellState extends State<AdminShell> {
           l10n.adminAccountsTitle,
           Icons.manage_accounts_outlined,
         ),
-      if (_allows(_AdminDestination.approvals))
+      if (_canOpenApprovalCenter)
         (
           _AdminDestination.approvals,
           l10n.adminApprovalsNav,
@@ -240,7 +258,8 @@ final class _AdminShellState extends State<AdminShell> {
                 : destinations.indexWhere((item) => item.$1 == selected),
             onDestinationSelected: (index) {
               final destination = destinations[index].$1;
-              if (_allows(destination)) setState(() => _selected = destination);
+              if (_canNavigate(destination))
+                setState(() => _selected = destination);
             },
             labelType: NavigationRailLabelType.all,
             destinations: [
@@ -261,7 +280,7 @@ final class _AdminShellState extends State<AdminShell> {
                       : destinations.indexWhere((item) => item.$1 == selected),
                   onDestinationSelected: (index) {
                     final d = destinations[index].$1;
-                    if (_allows(d)) setState(() => _selected = d);
+                    if (_canNavigate(d)) setState(() => _selected = d);
                   },
                   destinations: [
                     for (final item in destinations)
