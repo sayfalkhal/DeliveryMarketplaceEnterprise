@@ -160,6 +160,10 @@ def is_placeholder(value: str) -> bool:
         or normalized.startswith(
             ("${", "{{", "<", "test-only-", "test_only_", "fixture-", "fixture_")
         )
+        or any(
+            part.startswith(("test-only-", "test_only_", "fixture-", "fixture_"))
+            for part in normalized.replace("\\", "/").split("/")
+        )
         or re.match(r"^t[0-9]+-test-only-", normalized) is not None
         or any(marker in normalized for marker in placeholder_markers)
     )
@@ -211,6 +215,7 @@ def run_self_tests() -> None:
         ('environment key name', "const privateKeyEnvironmentKey = 'API_TLS_PRIVATE_KEY_FILE';"),
         ('generated key fixture path', r'private_key = \$dir/ca-key.pem'),
         ('fixture marker', "const token = 'fixture-test-only-token';"),
+        ('fixture path marker', "API_TLS_PRIVATE_KEY_FILE=/run/test-only-api-server.key"),
         ('test marker', "const password = 'test-only-password';"),
         ('task-scoped test marker', "const password = 't027-test-only-password';"),
     )

@@ -76,7 +76,8 @@ jobs:
           cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
           ## T030 identity/security evidence
 
-          - W1 API flow ran against the isolated PostgreSQL service and real HTTP server with generated accounts, permissions, sessions, OTP, and approval fixtures.
-          - W2 Flutter flow ran the application widget integration test against a loopback HTTP fixture with synthetic credentials and session data.
-          - These checks do not verify a production SMS provider, real customer data, deployment TLS certificates, or production readiness. Android and Windows builds remain in the existing platform workflow; iOS remains a manual final gate.
+          - W1 API flow ran against isolated PostgreSQL and the real HTTP server with generated accounts, permissions, sessions, OTP, and approval fixtures.
+          - The compiled API runtime container was exercised against isolated PostgreSQL over a generated, explicitly trusted TLS certificate. The Flutter app stages used this live API for manager account creation, reviewer approval, requester status and one-time credential setup, and restricted new employee login. The run also checked `/health`, `/ws`, account creation and denials, scoped role selection, and allowed/denied access.
+          - SUP-B03-10 owner clarification authorizes only an exact creator scope for the new account, atomically at creation. Reviewer scope is seeded explicitly through existing authorization tables as a Super Admin fixture; the new employee receives no scope or default grants.
+          - No production SMS provider, real customer data, deployment TLS certificate, or production readiness is claimed. Android and Windows builds remain in the existing platform workflow; iOS is deferred to B14 per the owner's decision.
           EOF

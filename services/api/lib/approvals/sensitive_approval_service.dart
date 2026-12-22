@@ -221,6 +221,44 @@ final class SensitiveApprovalService {
     }
   }
 
+  /// Returns only the authenticated requester's own approval history. The
+  /// requester ID is part of the SQL predicate, so records for other requesters
+  /// are never loaded for projection.
+  Future<List<ApprovalRequest>> listMine({
+    required int requesterAccountId,
+  }) async {
+    if (requesterAccountId <= 0) {
+      throw const ApprovalValidationException();
+    }
+    try {
+      final rows = await _connection.execute(
+        Sql.named('''
+          SELECT approval_id, operation_key, target_resource_key,
+                 target_record_key, operation_parameters,
+                 requester_account_id, requested_at, status,
+                 reviewer_account_id, reviewed_at
+          FROM sensitive_approval_requests
+          WHERE requester_account_id = @requesterAccountId
+          ORDER BY requested_at DESC, approval_id DESC
+        '''),
+        parameters: {'requesterAccountId': requesterAccountId},
+      );
+      await _auditEvents.append(
+        actorAccountId: requesterAccountId,
+        operationKey: 'admin.approval.list',
+        resultKey: 'success',
+      );
+      return rows.map(_requestFromRow).toList(growable: false);
+    } catch (_) {
+      await _auditEvents.append(
+        actorAccountId: requesterAccountId,
+        operationKey: 'admin.approval.list',
+        resultKey: 'failure',
+      );
+      rethrow;
+    }
+  }
+
   Future<void> review({
     required int reviewerAccountId,
     required int approvalId,

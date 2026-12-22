@@ -1,18 +1,282 @@
 import 'dart:io';
 
+import 'package:delivery_marketplace_api/accounts/admin/admin_account_management_service.dart';
+import 'package:delivery_marketplace_api/accounts/employee_credentials_repository.dart';
+import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
+import 'package:delivery_marketplace_api/approvals/database_approval_policy.dart';
+import 'package:delivery_marketplace_api/approvals/sensitive_approval_service.dart';
+import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
+import 'package:delivery_marketplace_api/auth/otp/customer_otp_challenges.dart';
+import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
+import 'package:delivery_marketplace_api/auth/otp_transport/otp_transport.dart';
+import 'package:delivery_marketplace_api/auth/password/password_hasher.dart';
+import 'package:delivery_marketplace_api/auth/sessions/session_policy.dart';
+import 'package:delivery_marketplace_api/auth/sessions/session_service.dart';
+import 'package:delivery_marketplace_api/auth/staff/employee_authentication_policy.dart';
+import 'package:delivery_marketplace_api/auth/staff/employee_authentication_service.dart';
+import 'package:delivery_marketplace_api/authorization/authorization_repository.dart';
+import 'package:delivery_marketplace_api/authorization/authorization_service.dart';
 import 'package:delivery_marketplace_api/config/environment.dart';
-import 'package:delivery_marketplace_api/health/server.dart';
+import 'package:delivery_marketplace_api/database/postgres.dart';
 import 'package:delivery_marketplace_api/http/api_server_tls_config.dart';
+import 'package:delivery_marketplace_api/http/server.dart';
+import 'package:delivery_marketplace_api/security/privacy/suspicious_event_policy.dart';
+import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
+import 'package:postgres/postgres.dart';
+
+const _accountScreenKey = 'admin.accounts';
+const _roleScreenKey = 'admin.roles';
+const _auditScreenKey = 'admin.audit.suspicious_events';
 
 Future<void> main(List<String> args) async {
-  final config = RuntimeConfig.fromEnvironment(
-    Platform.environment,
-    args: args,
-  );
-  final tlsConfig = ApiServerTlsConfig.fromEnvironment(Platform.environment);
-  final server = await startServer(port: config.apiPort, tlsConfig: tlsConfig);
+  Connection? connection;
+  var serverStarted = false;
+  try {
+    final environment = Platform.environment;
+    final runtimeConfig = RuntimeConfig.fromEnvironment(
+      environment,
+      args: args,
+    );
+    final tlsConfig = ApiServerTlsConfig.fromEnvironment(environment);
+    // Validate files, validity dates, key pairing, and OpenSSL before the
+    // database connection or any listener is opened.
+    tlsConfig.createSecurityContext();
+    final resourceKeys = _resourceKeys(environment);
+    _requireDisabledOtpDelivery(environment);
+    final postgresConfig = _postgresConfig(environment, runtimeConfig.appEnv);
+    connection = await openPostgresConnection(
+      host: postgresConfig.host,
+      port: postgresConfig.port,
+      database: postgresConfig.database,
+      username: postgresConfig.username,
+      password: postgresConfig.password,
+      sslMode: postgresConfig.sslMode,
+    );
+    await _verifySchemaReady(connection);
 
-  stdout.writeln(
-    'Health service listening on ${server.address.address}:${server.port}',
+    final auditEvents = AuditEventStore(connection);
+    final customerEligibilityPolicy = AccountEligibilityPolicy.fromEnvironment(
+      environment,
+    );
+    final employeePolicy = EmployeeAuthenticationPolicy.fromEnvironment(
+      environment,
+    );
+    final sessionPolicy = SessionPolicy.fromEnvironment(environment);
+    final otpPolicy = OtpPolicy.fromEnvironment(environment);
+    final otpHmacKey = otpHmacKeyFromEnvironment(environment);
+    final suspiciousPolicy = SuspiciousEventPolicy.fromEnvironment(environment);
+    final authorization = AuthorizationService(
+      AuthorizationRepository(connection),
+    );
+    final sessions = SessionService(
+      connection: connection,
+      auditEvents: auditEvents,
+      policy: sessionPolicy,
+      customerEligibilityPolicy: customerEligibilityPolicy,
+      employeeEligibilityPolicy: employeePolicy,
+    );
+    final approvals = SensitiveApprovalService(
+      connection: connection,
+      policy: DatabaseApprovalPolicy(
+        connection: connection,
+        eligibleStatusKeys: employeePolicy.eligibleStatusKeys,
+        accountResourceKey: resourceKeys.account,
+        accountScreenKey: _accountScreenKey,
+      ),
+      auditEvents: auditEvents,
+    );
+    final credentials = EmployeeCredentialsRepository(connection);
+    final passwordHasher = Argon2idPasswordHasher();
+    final employeeAuthentication = EmployeeAuthenticationService(
+      credentials: credentials,
+      auditEvents: auditEvents,
+      passwordHasher: passwordHasher,
+      policy: employeePolicy,
+      sessions: sessions,
+      clock: DateTime.now,
+    );
+    final adminAccounts = AdminAccountManagementService(
+      connection: connection,
+      auditEventStore: auditEvents,
+      authorization: authorization,
+      employeeCredentialsRepository: credentials,
+      employeeAuthenticationPolicy: employeePolicy,
+      passwordHasher: passwordHasher,
+      roleScreenKey: _roleScreenKey,
+      roleResourceKey: resourceKeys.role,
+      accountScreenKey: _accountScreenKey,
+      accountResourceKey: resourceKeys.account,
+      sensitiveApprovalService: approvals,
+    );
+    final customerOtp = CustomerOtpService(
+      auditEvents: auditEvents,
+      challenges: CustomerOtpChallenges(
+        connection: connection,
+        auditEvents: auditEvents,
+        hmacKey: otpHmacKey,
+        eligibilityPolicy: customerEligibilityPolicy,
+        now: DateTime.now,
+      ),
+      transport: const _UnavailableOtpTransport(),
+      policy: otpPolicy,
+      codeGenerator: SecureOtpCodeGenerator(),
+    );
+    final suspiciousEvents = SuspiciousEventsApi(
+      connection: connection,
+      authorization: authorization,
+      auditEvents: auditEvents,
+      policy: suspiciousPolicy,
+      reviewScreenKey: _auditScreenKey,
+      eventResourceKey: resourceKeys.auditEvent,
+    );
+
+    final server = await startApiServer(
+      customerOtpService: customerOtp,
+      sessionService: sessions,
+      employeeAuthenticationService: employeeAuthentication,
+      adminAccountManagementService: adminAccounts,
+      sensitiveApprovalService: approvals,
+      suspiciousEventsApi: suspiciousEvents,
+      tlsConfig: tlsConfig,
+      port: runtimeConfig.apiPort,
+      address: InternetAddress.anyIPv4,
+    );
+    serverStarted = true;
+    stdout.writeln(
+      'API service listening with TLS on ${server.address.address}:${server.port}.',
+    );
+    stdout.writeln(
+      'Customer OTP delivery is disabled until an approved provider is configured.',
+    );
+  } on FormatException catch (error) {
+    stderr.writeln('API startup configuration error: ${error.message}');
+    exitCode = 64;
+  } catch (_) {
+    stderr.writeln('API startup failed; check configuration and dependencies.');
+    exitCode = 1;
+  } finally {
+    if (connection != null && !serverStarted) {
+      try {
+        await closePostgresConnection(connection);
+      } catch (_) {
+        stderr.writeln('API database connection cleanup failed.');
+        exitCode = 1;
+      }
+    }
+  }
+}
+
+_ResourceKeys _resourceKeys(Map<String, String> environment) => _ResourceKeys(
+  account: _requiredSetting(environment, 'API_ACCOUNT_RESOURCE_KEY'),
+  role: _requiredSetting(environment, 'API_ROLE_RESOURCE_KEY'),
+  auditEvent: _requiredSetting(environment, 'API_AUDIT_EVENT_RESOURCE_KEY'),
+);
+
+void _requireDisabledOtpDelivery(Map<String, String> environment) {
+  if (environment['OTP_DELIVERY_MODE'] != 'disabled') {
+    throw const FormatException(
+      'OTP_DELIVERY_MODE must be explicitly set to disabled until an approved delivery provider is available.',
+    );
+  }
+}
+
+_PostgresConfig _postgresConfig(
+  Map<String, String> environment,
+  String appEnv,
+) {
+  final rawPort = environment['PGPORT'];
+  final port = rawPort == null ? 5432 : int.tryParse(rawPort);
+  if (port == null || port < 1 || port > 65535) {
+    throw const FormatException('PGPORT must be from 1 to 65535.');
+  }
+  final rawSslMode = environment['PGSSLMODE'];
+  final sslMode = switch (rawSslMode) {
+    null || 'require' => SslMode.require,
+    'disable' when appEnv != 'prod' => SslMode.disable,
+    _ => throw const FormatException(
+      'PGSSLMODE must be require; disable is allowed only outside prod.',
+    ),
+  };
+  return _PostgresConfig(
+    host: _requiredSetting(environment, 'PGHOST'),
+    port: port,
+    database: _requiredSetting(environment, 'PGDATABASE'),
+    username: _requiredSetting(environment, 'PGUSER'),
+    password: _requiredSetting(environment, 'PGPASSWORD', trim: false),
+    sslMode: sslMode,
   );
+}
+
+String _requiredSetting(
+  Map<String, String> environment,
+  String name, {
+  bool trim = true,
+}) {
+  final raw = environment[name];
+  final value = trim ? raw?.trim() : raw;
+  if (value == null || value.isEmpty) {
+    throw FormatException('Required environment variable $name is missing.');
+  }
+  return value;
+}
+
+Future<void> _verifySchemaReady(Connection connection) async {
+  final rows = await connection.execute('''
+    SELECT to_regclass('accounts'),
+           to_regclass('permissions'),
+           to_regclass('role_permission_grants'),
+           to_regclass('account_resource_scopes'),
+           to_regclass('account_sessions'),
+           to_regclass('account_credentials'),
+           to_regclass('audit_events'),
+           to_regclass('sensitive_approval_requests')
+  ''');
+  if (rows.length != 1 || rows.single.any((value) => value == null)) {
+    throw const FormatException(
+      'Database schema is not ready; apply migrations before starting the API.',
+    );
+  }
+}
+
+final class _PostgresConfig {
+  const _PostgresConfig({
+    required this.host,
+    required this.port,
+    required this.database,
+    required this.username,
+    required this.password,
+    required this.sslMode,
+  });
+
+  final String host;
+  final int port;
+  final String database;
+  final String username;
+  final String password;
+  final SslMode sslMode;
+}
+
+final class _ResourceKeys {
+  const _ResourceKeys({
+    required this.account,
+    required this.role,
+    required this.auditEvent,
+  });
+
+  final String account;
+  final String role;
+  final String auditEvent;
+}
+
+/// No provider has been authorized. Returning an error here causes the OTP
+/// service to invalidate the challenge and respond with a generic failure;
+/// this transport never sends or exposes a code.
+final class _UnavailableOtpTransport implements OtpTransport {
+  const _UnavailableOtpTransport();
+
+  @override
+  Future<void> sendCode({
+    required String phoneNumber,
+    required String code,
+  }) async => throw const OtpDeliveryException();
 }

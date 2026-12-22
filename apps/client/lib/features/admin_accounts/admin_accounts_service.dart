@@ -44,11 +44,133 @@ final class AdminPermissionSummary {
   final String actionKey;
 }
 
+final class AdminAccountCreationOptions {
+  const AdminAccountCreationOptions({
+    required this.statuses,
+    required this.roles,
+  });
+  final List<String> statuses;
+  final List<AdminRoleSummary> roles;
+}
+
 /// Authenticated client-side calls for the server-scoped account and role APIs.
 final class AdminAccountsService {
   const AdminAccountsService(this._apiClient);
 
   final ApiClient _apiClient;
+
+  Future<AdminAccountCreationOptions> accountCreationOptions() async {
+    final response = await _apiClient.getJson(
+      '/api/admin/accounts/creation-options',
+      authenticated: true,
+    );
+    final rawStatuses = response['statuses'];
+    final rawRoles = response['roles'];
+    if (rawStatuses is! List || rawRoles is! List) {
+      throw const ApiProtocolException();
+    }
+    if (rawStatuses.any((status) => status is! String)) {
+      throw const ApiProtocolException();
+    }
+    final statuses = rawStatuses.cast<String>().toList(growable: false);
+    final roles = rawRoles
+        .map((value) {
+          if (value is! Map<String, dynamic> ||
+              value['roleId'] is! int ||
+              value['roleKey'] is! String ||
+              value['displayName'] is! String) {
+            throw const ApiProtocolException();
+          }
+          return AdminRoleSummary(
+            roleId: value['roleId'] as int,
+            roleKey: value['roleKey'] as String,
+            displayName: value['displayName'] as String,
+            isSystemRole: false,
+            isStaffRole: true,
+          );
+        })
+        .toList(growable: false);
+    if (statuses.isEmpty || statuses.any((status) => status.trim().isEmpty)) {
+      throw const ApiProtocolException();
+    }
+    return AdminAccountCreationOptions(statuses: statuses, roles: roles);
+  }
+
+  Future<AdminAccountSummary> createStaffAccount({
+    required int roleId,
+    required String status,
+  }) async {
+    if (roleId <= 0 || status.trim().isEmpty) {
+      throw const ApiProtocolException();
+    }
+    final response = await _apiClient.postJson('/api/admin/accounts', {
+      'roleId': roleId,
+      'status': status,
+    }, authenticated: true);
+    final accountId = response['accountId'];
+    final returnedStatus = response['status'];
+    final returnedRoleId = response['roleId'];
+    final roleKey = response['roleKey'];
+    final roleName = response['roleName'];
+    if (accountId is! int ||
+        accountId <= 0 ||
+        returnedStatus is! String ||
+        returnedRoleId is! int ||
+        returnedRoleId <= 0 ||
+        roleKey is! String ||
+        roleName is! String) {
+      throw const ApiProtocolException();
+    }
+    return AdminAccountSummary(
+      accountId: accountId,
+      status: returnedStatus,
+      roleId: returnedRoleId,
+      roleKey: roleKey,
+      roleName: roleName,
+    );
+  }
+
+  Future<int> requestCredentialApproval({
+    required int targetAccountId,
+    required String username,
+  }) async {
+    if (targetAccountId <= 0 || username.trim().isEmpty) {
+      throw const ApiProtocolException();
+    }
+    final response = await _apiClient.postJson(
+      '/api/admin/accounts/$targetAccountId/credentials/approval',
+      {'username': username.trim()},
+      authenticated: true,
+    );
+    final approvalId = response['approvalId'];
+    if (approvalId is! int || approvalId <= 0) {
+      throw const ApiProtocolException();
+    }
+    return approvalId;
+  }
+
+  Future<void> setEmployeeCredentials({
+    required int targetAccountId,
+    required int approvalId,
+    required String username,
+    required String password,
+  }) async {
+    if (targetAccountId <= 0 ||
+        approvalId <= 0 ||
+        username.trim().isEmpty ||
+        password.isEmpty) {
+      throw const ApiProtocolException();
+    }
+    await _apiClient.putJson(
+      '/api/admin/accounts/$targetAccountId/credentials',
+      {
+        'username': username.trim(),
+        'password': password,
+        'approvalId': approvalId,
+      },
+      authenticated: true,
+    );
+  }
 
   Future<List<AdminAccountSummary>> listAccounts() async {
     final response = await _apiClient.getJson(

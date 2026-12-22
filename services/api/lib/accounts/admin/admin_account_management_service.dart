@@ -170,6 +170,61 @@ final class AdminAccountManagementService {
     return visible;
   }
 
+  /// Creates an employee account only for a staff role the actor can already
+  /// manage. The role scope and grant containment are rechecked atomically;
+  /// The transaction gives the creator an exact scope for the new account;
+  /// the new employee receives no account scope or credentials.
+  Future<ManagedAccount> createStaffAccount({
+    required int actorAccountId,
+    required int roleId,
+    required String status,
+  }) async {
+    if (actorAccountId <= 0 ||
+        roleId <= 0 ||
+        status.trim().isEmpty ||
+        !_employeeEligibilityPolicy.allowsStatus(status)) {
+      throw const RoleManagementException('Account status or role is invalid.');
+    }
+    return _repository.createStaffAccount(
+      actorAccountId: actorAccountId,
+      roleId: roleId,
+      status: status,
+      eligibleStatusKeys: _employeeEligibilityPolicy.eligibleStatusKeys,
+      accountScreenKey: _accountScreenKey,
+      accountResourceKey: _accountResourceKey,
+      roleScreenKey: _roleScreenKey,
+      roleResourceKey: _roleResourceKey,
+    );
+  }
+
+  Future<({List<String> statuses, List<ManagedRole> roles})>
+  staffAccountCreationOptions({required int actorAccountId}) async {
+    await _requireAction(
+      actorAccountId: actorAccountId,
+      screenKey: _accountScreenKey,
+      action: AuthorizationAction.add,
+    );
+    final visibleRoles = await listRoles(actorAccountId: actorAccountId);
+    final actorRoleId = await _repository.roleIdForAccount(actorAccountId);
+    if (actorRoleId == null) throw const AdminAuthorizationException();
+    final actorPermissionIds = (await _repository.permissionsForRole(
+      actorRoleId,
+    )).map((permission) => permission.permissionId).toSet();
+    final grantableStaffRoles = <ManagedRole>[];
+    for (final role in visibleRoles.where((role) => role.isStaffRole)) {
+      final rolePermissionIds = (await _repository.permissionsForRole(
+        role.roleId,
+      )).map((permission) => permission.permissionId).toSet();
+      if (actorPermissionIds.containsAll(rolePermissionIds)) {
+        grantableStaffRoles.add(role);
+      }
+    }
+    return (
+      statuses: _employeeEligibilityPolicy.eligibleStatusKeys.toList()..sort(),
+      roles: grantableStaffRoles,
+    );
+  }
+
   /// Returns the authenticated employee's own effective permissions.
   Future<List<ManagedPermission>> listCurrentPermissions({
     required int actorAccountId,
@@ -621,6 +676,163 @@ class _AdminAccountRepository {
           ),
         )
         .toList(growable: false);
+  }
+
+  Future<ManagedAccount> createStaffAccount({
+    required int actorAccountId,
+    required int roleId,
+    required String status,
+    required Set<String> eligibleStatusKeys,
+    required String accountScreenKey,
+    required String accountResourceKey,
+    required String roleScreenKey,
+    required String roleResourceKey,
+  }) {
+    return _connection.runTx<ManagedAccount>((transaction) async {
+      await transaction.execute(
+        'LOCK TABLE account_resource_scopes IN SHARE MODE',
+      );
+      await transaction.execute(
+        'LOCK TABLE role_permission_grants IN SHARE MODE',
+      );
+
+      final initialActorRows = await transaction.execute(
+        Sql.named('''
+          SELECT a.account_id, a.status, a.role_id
+          FROM accounts AS a
+          WHERE a.account_id = @actorAccountId
+        '''),
+        parameters: {'actorAccountId': actorAccountId},
+      );
+      if (initialActorRows.length != 1) {
+        throw const AdminAuthorizationException();
+      }
+      final initialActor = initialActorRows.single;
+      final actorRoleId = initialActor[2] as int;
+      final roleIds = <int>{actorRoleId, roleId}.toList()..sort();
+      final roleRows = await transaction.execute(
+        Sql.named('''
+          SELECT role_id, role_key, display_name, is_staff_role
+          FROM roles
+          WHERE role_id = ANY(@roleIds)
+          ORDER BY role_id
+          FOR SHARE
+        '''),
+        parameters: {'roleIds': roleIds},
+      );
+      if (roleRows.length != roleIds.length) {
+        throw const RoleManagementException('Staff role was not found.');
+      }
+      final selectedRole = roleRows.singleWhere((row) => row[0] == roleId);
+      if (selectedRole[3] != true) {
+        throw const RoleManagementException('A staff role is required.');
+      }
+
+      final lockedActorRows = await transaction.execute(
+        Sql.named('''
+          SELECT account_id, status, role_id
+          FROM accounts
+          WHERE account_id = @actorAccountId
+          FOR SHARE
+        '''),
+        parameters: {'actorAccountId': actorAccountId},
+      );
+      if (lockedActorRows.length != 1 ||
+          lockedActorRows.single[2] != actorRoleId ||
+          lockedActorRows.single[1] != initialActor[1] ||
+          !eligibleStatusKeys.contains(lockedActorRows.single[1] as String)) {
+        throw const AdminAuthorizationException();
+      }
+
+      final actorGrantRows = await transaction.execute(
+        Sql.named('''
+          SELECT p.permission_id, p.screen_key, p.action_key
+          FROM role_permission_grants AS g
+          INNER JOIN permissions AS p ON p.permission_id = g.permission_id
+          WHERE g.role_id = @roleId
+          FOR SHARE OF g, p
+        '''),
+        parameters: {'roleId': actorRoleId},
+      );
+      final actorPermissionIds = actorGrantRows
+          .map((row) => row[0] as int)
+          .toSet();
+      final hasAccountAdd = actorGrantRows.any(
+        (row) => row[1] == accountScreenKey && row[2] == 'add',
+      );
+      final hasRoleView = actorGrantRows.any(
+        (row) => row[1] == roleScreenKey && row[2] == 'view',
+      );
+      final roleScopeRows = await transaction.execute(
+        Sql.named('''
+          SELECT 1
+          FROM account_resource_scopes
+          WHERE account_id = @actorAccountId
+            AND resource_key = @roleResourceKey
+            AND record_key = @roleRecordKey
+          FOR SHARE
+        '''),
+        parameters: {
+          'actorAccountId': actorAccountId,
+          'roleResourceKey': roleResourceKey,
+          'roleRecordKey': roleId.toString(),
+        },
+      );
+      final roleGrantRows = await transaction.execute(
+        Sql.named('''
+          SELECT permission_id
+          FROM role_permission_grants
+          WHERE role_id = @roleId
+          FOR SHARE
+        '''),
+        parameters: {'roleId': roleId},
+      );
+      final rolePermissionIds = roleGrantRows
+          .map((row) => row[0] as int)
+          .toSet();
+      if (!hasAccountAdd ||
+          !hasRoleView ||
+          roleScopeRows.isEmpty ||
+          !actorPermissionIds.containsAll(rolePermissionIds)) {
+        throw const AdminAuthorizationException();
+      }
+
+      final createdRows = await transaction.execute(
+        Sql.named('''
+          INSERT INTO accounts (role_id, status)
+          VALUES (@roleId, @status)
+          RETURNING account_id
+        '''),
+        parameters: {'roleId': roleId, 'status': status},
+      );
+      final accountId = createdRows.single[0] as int;
+      await transaction.execute(
+        Sql.named('''
+          INSERT INTO account_resource_scopes
+            (account_id, resource_key, record_key)
+          VALUES (@actorAccountId, @resourceKey, @recordKey)
+        '''),
+        parameters: {
+          'actorAccountId': actorAccountId,
+          'resourceKey': accountResourceKey,
+          'recordKey': accountId.toString(),
+        },
+      );
+      await _auditEvents.appendInTransaction(
+        transaction,
+        actorAccountId: actorAccountId,
+        subjectAccountId: accountId,
+        operationKey: 'admin.account.create',
+        resultKey: 'success',
+      );
+      return ManagedAccount(
+        accountId: accountId,
+        status: status,
+        roleId: roleId,
+        roleKey: selectedRole[1] as String,
+        roleName: selectedRole[2] as String,
+      );
+    });
   }
 
   Future<int> createRole({

@@ -689,6 +689,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Descending'**
   String get adminAccountSortDescending;
+
+  /// No description provided for @adminCreateStaffAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Create staff account'**
+  String get adminCreateStaffAccount;
+
+  /// No description provided for @adminCreateAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Create account'**
+  String get adminCreateAccount;
+
+  /// No description provided for @adminAccountCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Account created.'**
+  String get adminAccountCreated;
+
+  /// No description provided for @adminAccountCreateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not create this account.'**
+  String get adminAccountCreateFailed;
+
+  /// No description provided for @adminCredentialUsername.
+  ///
+  /// In en, this message translates to:
+  /// **'New username'**
+  String get adminCredentialUsername;
+
+  /// No description provided for @adminRequestCredentialApproval.
+  ///
+  /// In en, this message translates to:
+  /// **'Request credential change approval'**
+  String get adminRequestCredentialApproval;
+
+  /// No description provided for @adminApprovalReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Approval reference'**
+  String get adminApprovalReference;
+
+  /// No description provided for @adminApprovalPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a reviewer.'**
+  String get adminApprovalPending;
+
+  /// No description provided for @adminApprovalApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved. Set the password once to apply this change.'**
+  String get adminApprovalApproved;
+
+  /// No description provided for @adminApprovalRejectedStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected.'**
+  String get adminApprovalRejectedStatus;
+
+  /// No description provided for @adminApprovalConsumed.
+  ///
+  /// In en, this message translates to:
+  /// **'Credentials were set.'**
+  String get adminApprovalConsumed;
+
+  /// No description provided for @adminApprovalStatusUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load approval status.'**
+  String get adminApprovalStatusUnavailable;
+
+  /// No description provided for @adminCredentialRequestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not request approval.'**
+  String get adminCredentialRequestFailed;
+
+  /// No description provided for @adminSetPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Set password'**
+  String get adminSetPassword;
+
+  /// No description provided for @adminOneTimePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'New password'**
+  String get adminOneTimePassword;
+
+  /// No description provided for @adminCredentialsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Credentials updated.'**
+  String get adminCredentialsSaved;
+
+  /// No description provided for @adminCredentialsSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not set credentials. The approval may no longer be usable.'**
+  String get adminCredentialsSaveFailed;
+
+  /// No description provided for @adminRequestCredentials.
+  ///
+  /// In en, this message translates to:
+  /// **'Request credential change'**
+  String get adminRequestCredentials;
+
+  /// No description provided for @adminMyRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'My approval requests'**
+  String get adminMyRequests;
+
+  /// No description provided for @adminTargetAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Target account'**
+  String get adminTargetAccount;
+
+  /// No description provided for @adminAccountCreatedReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Account {accountId} created.'**
+  String adminAccountCreatedReference(Object accountId);
 }
 
 class _AppLocalizationsDelegate

@@ -314,4 +314,72 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get adminAccountSortDescending => 'تنازلي';
+
+  @override
+  String get adminCreateStaffAccount => 'إنشاء حساب موظف';
+
+  @override
+  String get adminCreateAccount => 'إنشاء حساب';
+
+  @override
+  String get adminAccountCreated => 'تم إنشاء الحساب.';
+
+  @override
+  String get adminAccountCreateFailed => 'تعذر إنشاء هذا الحساب.';
+
+  @override
+  String get adminCredentialUsername => 'اسم المستخدم الجديد';
+
+  @override
+  String get adminRequestCredentialApproval =>
+      'طلب الموافقة على تغيير بيانات الاعتماد';
+
+  @override
+  String get adminApprovalReference => 'مرجع الموافقة';
+
+  @override
+  String get adminApprovalPending => 'بانتظار المراجع.';
+
+  @override
+  String get adminApprovalApproved =>
+      'تمت الموافقة. عيّن كلمة المرور مرة واحدة لتطبيق التغيير.';
+
+  @override
+  String get adminApprovalRejectedStatus => 'مرفوض.';
+
+  @override
+  String get adminApprovalConsumed => 'تم تعيين بيانات الاعتماد.';
+
+  @override
+  String get adminApprovalStatusUnavailable => 'تعذر تحميل حالة الموافقة.';
+
+  @override
+  String get adminCredentialRequestFailed => 'تعذر طلب الموافقة.';
+
+  @override
+  String get adminSetPassword => 'تعيين كلمة المرور';
+
+  @override
+  String get adminOneTimePassword => 'كلمة المرور الجديدة';
+
+  @override
+  String get adminCredentialsSaved => 'تم تحديث بيانات الاعتماد.';
+
+  @override
+  String get adminCredentialsSaveFailed =>
+      'تعذر تعيين بيانات الاعتماد. ربما لم تعد الموافقة صالحة.';
+
+  @override
+  String get adminRequestCredentials => 'طلب تغيير بيانات الاعتماد';
+
+  @override
+  String get adminMyRequests => 'طلبات الموافقة الخاصة بي';
+
+  @override
+  String get adminTargetAccount => 'الحساب المستهدف';
+
+  @override
+  String adminAccountCreatedReference(Object accountId) {
+    return 'تم إنشاء الحساب $accountId.';
+  }
 }

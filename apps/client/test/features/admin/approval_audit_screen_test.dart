@@ -50,6 +50,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls.map((call) => '${call.method} ${call.path}'), [
         'GET /api/admin/approvals',
+        'GET /api/admin/approvals/mine',
         'POST /api/admin/approvals/17/review',
       ]);
       expect(calls.last.body, '{"decision":"reject"}');
