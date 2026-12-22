@@ -100,4 +100,224 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sessionRevoking => 'Signing out session…';
+
+  @override
+  String get adminAccountsTitle => 'Accounts';
+
+  @override
+  String get adminAccountsLoadFailed =>
+      'Could not load accounts. Check your access and try again.';
+
+  @override
+  String get adminAccountsEmpty => 'No accounts found.';
+
+  @override
+  String get adminAccountId => 'Account';
+
+  @override
+  String get adminAccountStatus => 'Status';
+
+  @override
+  String get adminAccountRole => 'Role';
+
+  @override
+  String get adminAssignRole => 'Assign role';
+
+  @override
+  String get adminRolePicker => 'Select a role';
+
+  @override
+  String get adminAssign => 'Assign';
+
+  @override
+  String get adminAssignmentFailed => 'Could not assign this role.';
+
+  @override
+  String get adminAssignmentComplete => 'Role assignment saved.';
+
+  @override
+  String get adminNoDynamicRoles => 'No roles are available for assignment.';
+
+  @override
+  String get adminPermissions => 'Permissions';
+
+  @override
+  String get adminApprovalsTitle => 'Sensitive approvals';
+
+  @override
+  String get adminApprovalsEmpty => 'No pending approvals.';
+
+  @override
+  String get adminApprovalsLoadFailed =>
+      'Could not load approvals. Check your access and try again.';
+
+  @override
+  String get adminApprovalTarget => 'Target';
+
+  @override
+  String get adminApprovalRequester => 'Requested by account';
+
+  @override
+  String get adminApprovalApprove => 'Approve';
+
+  @override
+  String get adminApprovalReject => 'Reject';
+
+  @override
+  String get adminApprovalSaving => 'Saving…';
+
+  @override
+  String get adminApprovalRecorded => 'Approval recorded.';
+
+  @override
+  String get adminApprovalRejected => 'Request rejected.';
+
+  @override
+  String get adminApprovalReviewFailed =>
+      'Could not review this request. It may have changed; refresh and try again.';
+
+  @override
+  String get adminSecurityTitle => 'Security review';
+
+  @override
+  String get adminSecurityLoadFailed =>
+      'Could not load security events. Check your access and try again.';
+
+  @override
+  String get adminSecurityEmpty => 'No events available for review.';
+
+  @override
+  String get adminEventId => 'Event';
+
+  @override
+  String get adminSystemActor => 'system';
+
+  @override
+  String get adminAdministration => 'Administration';
+
+  @override
+  String get adminRefreshPermissions => 'Refresh permissions';
+
+  @override
+  String get adminApprovalsNav => 'Approvals';
+
+  @override
+  String get adminSecurityNav => 'Security events';
+
+  @override
+  String get adminSessionsNav => 'Sessions';
+
+  @override
+  String get adminChooseArea => 'Choose an authorized administration area.';
+
+  @override
+  String get adminNoAreas =>
+      'No administration areas are available for this account.';
+
+  @override
+  String get adminPermissionsLoadFailed =>
+      'Could not load your current permissions.';
+
+  @override
+  String get adminRetry => 'Retry';
+
+  @override
+  String get adminRolePermissions => 'Role permissions';
+
+  @override
+  String get adminPermissionsUnavailable =>
+      'Permission details are unavailable.';
+
+  @override
+  String get adminNoPermissions => 'No permissions assigned.';
+
+  @override
+  String get adminRolesTitle => 'Roles';
+
+  @override
+  String get adminRolesLoadFailed => 'Could not load roles.';
+
+  @override
+  String get adminRolesEmpty => 'No roles found.';
+
+  @override
+  String get adminCreateRole => 'Create role';
+
+  @override
+  String get adminRoleKey => 'Role key';
+
+  @override
+  String get adminDisplayName => 'Display name';
+
+  @override
+  String get adminRenameRole => 'Rename role';
+
+  @override
+  String get adminSaveRole => 'Save role';
+
+  @override
+  String get adminRoleCreated => 'Role created.';
+
+  @override
+  String get adminRoleUpdated => 'Role updated.';
+
+  @override
+  String get adminRoleActionFailed => 'Could not save this role.';
+
+  @override
+  String get adminRoleGrants => 'Role permissions';
+
+  @override
+  String get adminSaveGrants => 'Save permissions';
+
+  @override
+  String get adminGrantsSaved => 'Permissions saved.';
+
+  @override
+  String get adminRoleSystem => 'System role';
+
+  @override
+  String get adminRoleDynamic => 'Dynamic role';
+
+  @override
+  String get adminNoGrantablePermissions =>
+      'No permissions are available to grant.';
+
+  @override
+  String get adminSelectRole => 'Select a role';
+
+  @override
+  String get adminRoleKeyRequired => 'Enter a role key.';
+
+  @override
+  String get adminAccountSearch => 'Search accounts';
+
+  @override
+  String get adminAccountSortBy => 'Sort by';
+
+  @override
+  String get adminAccountSortId => 'Account ID';
+
+  @override
+  String get adminAccountSortStatus => 'Status';
+
+  @override
+  String get adminAccountSortRole => 'Role';
+
+  @override
+  String get adminAccountPreviousPage => 'Previous page';
+
+  @override
+  String get adminAccountNextPage => 'Next page';
+
+  @override
+  String adminAccountPage(Object page, Object total) {
+    return 'Page $page of $total';
+  }
+
+  @override
+  String get adminAccountSortAscending => 'Ascending';
+
+  @override
+  String get adminAccountSortDescending => 'Descending';
 }
