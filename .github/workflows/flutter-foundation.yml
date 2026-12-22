@@ -60,6 +60,9 @@ jobs:
 
   ios:
     name: Build iOS without code signing
+    # Owner-directed deferral: keep iOS available as a manually dispatched
+    # final-release gate while excluding it from development PR gates.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - name: Check out pull request source
