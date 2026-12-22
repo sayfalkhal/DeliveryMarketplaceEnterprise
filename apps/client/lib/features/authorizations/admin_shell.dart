@@ -4,6 +4,8 @@ import 'package:delivery_marketplace_client/features/approvals/approvals_screen.
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_accounts_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_roles_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_accounts_service.dart';
+import 'package:delivery_marketplace_client/features/admin_stores/admin_stores_screen.dart';
+import 'package:delivery_marketplace_client/features/admin_stores/admin_stores_service.dart';
 import 'package:delivery_marketplace_client/features/audit/suspicious_events_screen.dart';
 import 'package:delivery_marketplace_client/features/authorizations/authorization_grant.dart';
 import 'package:delivery_marketplace_client/features/authorizations/authorization_service.dart';
@@ -19,6 +21,8 @@ final class AdminShell extends StatefulWidget {
     this.initialGrants,
     this.accountsScreenKey = 'admin.accounts',
     this.rolesScreenKey = 'admin.roles',
+    this.storesScreenKey = 'admin.stores',
+    this.storeCategoriesScreenKey = 'admin.store_categories',
     this.approvalsScreenKey = 'admin.approvals',
     this.auditScreenKey = 'admin.audit.suspicious_events',
     required this.onSignedOut,
@@ -29,6 +33,8 @@ final class AdminShell extends StatefulWidget {
   final Set<AuthorizationGrant>? initialGrants;
   final String accountsScreenKey;
   final String rolesScreenKey;
+  final String storesScreenKey;
+  final String storeCategoriesScreenKey;
   final String approvalsScreenKey;
   final String auditScreenKey;
   final ValueChanged<StoredSessionToken> onSignedOut;
@@ -37,7 +43,7 @@ final class AdminShell extends StatefulWidget {
   State<AdminShell> createState() => _AdminShellState();
 }
 
-enum _AdminDestination { accounts, roles, approvals, audit, sessions }
+enum _AdminDestination { accounts, stores, roles, approvals, audit, sessions }
 
 final class _AdminShellState extends State<AdminShell> {
   late final AuthorizationService _authorizationService;
@@ -60,8 +66,10 @@ final class _AdminShellState extends State<AdminShell> {
   }
 
   bool _allows(_AdminDestination destination) {
+    if (destination == _AdminDestination.stores) return _canOpenStores;
     final screenKey = switch (destination) {
       _AdminDestination.accounts => widget.accountsScreenKey,
+      _AdminDestination.stores => widget.storesScreenKey,
       _AdminDestination.roles => widget.rolesScreenKey,
       _AdminDestination.approvals => widget.approvalsScreenKey,
       _AdminDestination.audit => widget.auditScreenKey,
@@ -71,12 +79,20 @@ final class _AdminShellState extends State<AdminShell> {
     return _grants.any((grant) => grant.allows(screenKey, 'view'));
   }
 
+  bool get _canOpenStores =>
+      _grants.any((grant) => grant.allows(widget.storesScreenKey, 'view')) ||
+      _grants.any(
+        (grant) => grant.allows(widget.storeCategoriesScreenKey, 'view'),
+      );
+
   bool get _canOpenApprovalCenter =>
       _allows(_AdminDestination.approvals) ||
       _grants.any((grant) => grant.allows(widget.accountsScreenKey, 'edit'));
 
   bool _canNavigate(_AdminDestination destination) =>
-      destination == _AdminDestination.approvals
+      destination == _AdminDestination.stores
+      ? _canOpenStores
+      : destination == _AdminDestination.approvals
       ? _canOpenApprovalCenter
       : _allows(destination);
 
@@ -186,6 +202,36 @@ final class _AdminShellState extends State<AdminShell> {
               (grant) => grant.allows(widget.rolesScreenKey, 'edit'),
             ),
           )
+        : selected == _AdminDestination.stores && _canOpenStores
+        ? AdminStoresScreen(
+            key: const ValueKey('admin-stores-route'),
+            service: AdminStoresService(widget.apiClient),
+            canViewStores: _grants.any(
+              (grant) => grant.allows(widget.storesScreenKey, 'view'),
+            ),
+            canCreate: _grants.any(
+              (grant) => grant.allows(widget.storesScreenKey, 'add'),
+            ),
+            canEdit: _grants.any(
+              (grant) => grant.allows(widget.storesScreenKey, 'edit'),
+            ),
+            canDelete: _grants.any(
+              (grant) => grant.allows(widget.storesScreenKey, 'delete'),
+            ),
+            canViewCategories: _grants.any(
+              (grant) => grant.allows(widget.storeCategoriesScreenKey, 'view'),
+            ),
+            canCreateCategory: _grants.any(
+              (grant) => grant.allows(widget.storeCategoriesScreenKey, 'add'),
+            ),
+            canEditCategory: _grants.any(
+              (grant) => grant.allows(widget.storeCategoriesScreenKey, 'edit'),
+            ),
+            canDeleteCategory: _grants.any(
+              (grant) =>
+                  grant.allows(widget.storeCategoriesScreenKey, 'delete'),
+            ),
+          )
         : selected == _AdminDestination.approvals && _canOpenApprovalCenter
         ? ApprovalsScreen(
             key: const ValueKey('admin-approvals-route'),
@@ -214,6 +260,12 @@ final class _AdminShellState extends State<AdminShell> {
           _AdminDestination.accounts,
           l10n.adminAccountsTitle,
           Icons.manage_accounts_outlined,
+        ),
+      if (_canOpenStores)
+        (
+          _AdminDestination.stores,
+          l10n.storesTitle,
+          Icons.store_mall_directory_outlined,
         ),
       if (_canOpenApprovalCenter)
         (

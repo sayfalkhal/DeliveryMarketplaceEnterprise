@@ -522,6 +522,44 @@ abstract class AppLocalizations {
   /// **'Roles'**
   String get adminRolesTitle;
 
+  String get storesTitle;
+  String get storesLoadFailed;
+  String get storesEmpty;
+  String get storeCreate;
+  String get storeEdit;
+  String get storeDelete;
+  String get storeNameArabic;
+  String get storeNameEnglish;
+  String get storeCategories;
+  String get storeStatus;
+  String get storeStatusUnavailable;
+  String get storeVisibility;
+  String get storeVisible;
+  String get storeHidden;
+  String get storeOpen;
+  String get storeClosed;
+  String get storeSuspended;
+  String get storeSave;
+  String get storeCancel;
+  String get storeSaved;
+  String get storeDeleted;
+  String get storeSaveFailed;
+  String get storeRequiredFields;
+  String get storeDeleteFailed;
+  String get storeCategoryTitle;
+  String get storeCategoryCreate;
+  String get storeCategoryEdit;
+  String get storeCategoryDelete;
+  String get storeCategoryDeleteFailed;
+  String get storeCategoryNameArabic;
+  String get storeCategoryNameEnglish;
+  String get storeCategorySaved;
+  String get storeCategorySaveFailed;
+  String get storeCategoryRequiredFields;
+  String get storeCategoryDeleted;
+  String get storeCategoryEmpty;
+  String get storeCategoryLoadFailed;
+
   /// No description provided for @adminRolesLoadFailed.
   ///
   /// In en, this message translates to:

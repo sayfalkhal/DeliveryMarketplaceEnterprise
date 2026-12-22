@@ -99,6 +99,7 @@ void main() {
           '0009_sensitive_approval_requests.sql',
           '0010_approval_permission_action.sql',
           '0011_credential_versions.sql',
+          '0012_stores.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -117,6 +118,9 @@ void main() {
           'schema_migrations',
           'sensitive_approval_requests',
           'staff_login_attempts',
+          'store_categories',
+          'store_category_links',
+          'stores',
         ]);
 
         await applyMigrations(
@@ -137,6 +141,7 @@ void main() {
           '0009_sensitive_approval_requests.sql',
           '0010_approval_permission_action.sql',
           '0011_credential_versions.sql',
+          '0012_stores.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -151,6 +156,9 @@ void main() {
           'schema_migrations',
           'sensitive_approval_requests',
           'staff_login_attempts',
+          'store_categories',
+          'store_category_links',
+          'stores',
         ]);
       } finally {
         try {

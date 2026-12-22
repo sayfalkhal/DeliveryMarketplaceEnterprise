@@ -4,10 +4,12 @@ on:
   push:
     branches:
       - 'batch/B03'
+      - 'batch/B04'
       - 'task/T030-identity-security-integration'
   pull_request:
     branches:
       - 'batch/B03'
+      - 'batch/B04'
   workflow_dispatch:
 
 permissions:
