@@ -39,3 +39,21 @@ the chain verifies successfully. Do not pass the private key to this command.
 The `allowInsecureHttpForTests` option exists for isolated test fixtures only.
 It requires an explicit caller opt-in and a loopback bind address; production
 startup does not opt in.
+
+## PostgreSQL connection TLS
+
+The API server and the migration command use the same PostgreSQL TLS policy.
+Set `APP_ENV` explicitly to `dev`, `test`, or `prod`, and set
+`PGSSLMODE` explicitly. In production, the only accepted mode is
+`verify-full`; provide `PGSSLROOTCERT_FILE` as a mounted path to the trusted
+PEM CA certificate. The driver verifies the certificate chain and checks the
+certificate name against `PGHOST`. Missing, unreadable, malformed, or
+untrusted CA material, a hostname mismatch, and any production mode other than
+`verify-full` prevent the database connection.
+
+For isolated development or test environments, `disable` and `require` remain
+available as explicit settings. `require` encrypts the connection but does
+not verify the server certificate. `verify-full` is also available outside
+production and requires `PGSSLROOTCERT_FILE`. Keep CA files outside the
+repository and provide them through the deployment or test runner's file-mount
+mechanism; do not put CA private keys in application configuration.

@@ -10,12 +10,17 @@ void main() {
     const host = 'fixture-host-value';
     const database = 'fixture-database-value';
     const username = 'fixture-username-value';
-    final missingHost = await _runMigrationCli({});
+    final missingHost = await _runMigrationCli({
+      'APP_ENV': 'test',
+      'PGSSLMODE': 'disable',
+    });
     final missingHostOutput = '${missingHost.stdout}\n${missingHost.stderr}';
     expect(missingHost.exitCode, isNot(0));
     expect(missingHostOutput, contains('PGHOST'));
 
     final missingPassword = await _runMigrationCli({
+      'APP_ENV': 'test',
+      'PGSSLMODE': 'disable',
       'PGHOST': host,
       'PGDATABASE': database,
       'PGUSER': username,

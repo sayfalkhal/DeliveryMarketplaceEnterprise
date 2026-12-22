@@ -8,13 +8,19 @@ Future<void> main() async {
   Connection? connection;
   try {
     final environment = Platform.environment;
+    final appEnv = _requiredSetting(environment, 'APP_ENV');
+    if (!const {'dev', 'test', 'prod'}.contains(appEnv)) {
+      throw const FormatException('APP_ENV must be dev, test, or prod.');
+    }
+    final (sslMode, sslRootCertFile) = _sslConfig(environment, appEnv);
     connection = await openPostgresConnection(
       host: _requiredSetting(environment, 'PGHOST'),
       port: _port(environment),
       database: _requiredSetting(environment, 'PGDATABASE'),
       username: _requiredSetting(environment, 'PGUSER'),
       password: _requiredSetting(environment, 'PGPASSWORD'),
-      sslMode: _sslMode(environment),
+      sslMode: sslMode,
+      sslRootCertFile: sslRootCertFile,
     );
 
     final migrationsDirectory = Directory.fromUri(
@@ -63,14 +69,41 @@ int _port(Map<String, String> environment) {
   return port;
 }
 
-SslMode _sslMode(Map<String, String> environment) {
-  switch (environment['PGSSLMODE']) {
-    case null:
-    case 'require':
-      return SslMode.require;
+(SslMode, String?) _sslConfig(Map<String, String> environment, String appEnv) {
+  final rawMode = environment['PGSSLMODE'];
+  if (appEnv == 'prod') {
+    if (rawMode != 'verify-full') {
+      throw const FormatException('Production requires PGSSLMODE=verify-full.');
+    }
+    return (
+      SslMode.verifyFull,
+      _requiredSetting(environment, 'PGSSLROOTCERT_FILE'),
+    );
+  }
+
+  switch (rawMode) {
     case 'disable':
-      return SslMode.disable;
+      if (environment.containsKey('PGSSLROOTCERT_FILE')) {
+        throw const FormatException(
+          'PGSSLROOTCERT_FILE is only valid with PostgreSQL TLS verify-full.',
+        );
+      }
+      return (SslMode.disable, null);
+    case 'require':
+      if (environment.containsKey('PGSSLROOTCERT_FILE')) {
+        throw const FormatException(
+          'PGSSLROOTCERT_FILE is only valid with PostgreSQL TLS verify-full.',
+        );
+      }
+      return (SslMode.require, null);
+    case 'verify-full':
+      return (
+        SslMode.verifyFull,
+        _requiredSetting(environment, 'PGSSLROOTCERT_FILE'),
+      );
     default:
-      throw const FormatException('PGSSLMODE must be require or disable.');
+      throw const FormatException(
+        'Non-production PGSSLMODE must be explicitly set to disable, require, or verify-full.',
+      );
   }
 }
