@@ -20,6 +20,200 @@ const _newEmployeeUsername = 'b03.runtime.new.employee';
 const _newEmployeePassword = 'test-only-b03-runtime-approved-password';
 
 void main() {
+  test('PostgreSQL verify-full trusts the supplied CA and verifies hostnames', () async {
+    final temp = Directory(
+      '${Directory.current.path}/.b03-pg-tls-test-$pid-${DateTime.now().microsecondsSinceEpoch}',
+    );
+    await temp.create();
+    final caKey = File('${temp.path}/test-ca.key');
+    final caCertificate = File('${temp.path}/test-ca.pem');
+    final wrongCaKey = File('${temp.path}/wrong-ca.key');
+    final wrongCaCertificate = File('${temp.path}/wrong-ca.pem');
+    final serverKey = File('${temp.path}/server.key');
+    final serverRequest = File('${temp.path}/server.csr');
+    final serverCertificate = File('${temp.path}/server.pem');
+    final extensions = File('${temp.path}/server.ext');
+    final malformedCa = File('${temp.path}/malformed-ca.pem');
+    final postgresPort = await _freePort();
+    final containerName = 'dme-b03-pg-tls-$pid';
+    Process? container;
+    final containerOutput = StringBuffer();
+
+    try {
+      await _generatePostgresTlsFixtures(
+        caKey: caKey,
+        caCertificate: caCertificate,
+        wrongCaKey: wrongCaKey,
+        wrongCaCertificate: wrongCaCertificate,
+        serverKey: serverKey,
+        serverRequest: serverRequest,
+        serverCertificate: serverCertificate,
+        extensions: extensions,
+        malformedCa: malformedCa,
+      );
+      await Process.run('chmod', ['0755', temp.path]);
+      await Process.run('chmod', [
+        '0444',
+        caCertificate.path,
+        wrongCaCertificate.path,
+        serverCertificate.path,
+        serverKey.path,
+      ]);
+
+      container = await Process.start('docker', [
+        'run',
+        '--rm',
+        '--network',
+        'host',
+        '--name',
+        containerName,
+        '--mount',
+        'type=bind,src=${temp.path},dst=/b03-pg-tls,readonly',
+        '--env',
+        'POSTGRES_DB=b03_pg_tls_test',
+        '--env',
+        'POSTGRES_USER=b03_pg_tls_test',
+        '--env',
+        'POSTGRES_PASSWORD=test-only-b03-pg-tls-password',
+        'postgres:17.5-alpine',
+        'sh',
+        '-ec',
+        'cp /b03-pg-tls/server.pem /tmp/b03-server.pem && '
+            'cp /b03-pg-tls/server.key /tmp/b03-server.key && '
+            'chown postgres:postgres /tmp/b03-server.pem /tmp/b03-server.key && '
+            'chmod 0644 /tmp/b03-server.pem && '
+            'chmod 0600 /tmp/b03-server.key && '
+            'exec /usr/local/bin/docker-entrypoint.sh postgres '
+            '-c port=$postgresPort -c ssl=on '
+            '-c ssl_cert_file=/tmp/b03-server.pem '
+            '-c ssl_key_file=/tmp/b03-server.key',
+      ], runInShell: false);
+      unawaited(
+        container.stdout.transform(utf8.decoder).forEach(containerOutput.write),
+      );
+      unawaited(
+        container.stderr.transform(utf8.decoder).forEach(containerOutput.write),
+      );
+
+      final Connection tlsConnection;
+      try {
+        tlsConnection = await _waitForVerifiedPostgres(
+          host: 'localhost',
+          port: postgresPort,
+          database: 'b03_pg_tls_test',
+          username: 'b03_pg_tls_test',
+          password: 'test-only-b03-pg-tls-password',
+          caFile: caCertificate.path,
+        );
+      } catch (error) {
+        throw StateError(
+          'TLS PostgreSQL fixture startup failed: $error\n$containerOutput',
+        );
+      }
+      try {
+        final result = await tlsConnection.execute('SELECT 1');
+        expect(result.single[0], 1);
+      } finally {
+        await closePostgresConnection(tlsConnection);
+      }
+
+      await expectLater(
+        openPostgresConnection(
+          host: 'localhost',
+          port: postgresPort,
+          database: 'b03_pg_tls_test',
+          username: 'b03_pg_tls_test',
+          password: 'test-only-b03-pg-tls-password',
+          sslMode: SslMode.verifyFull,
+          sslRootCertFile: wrongCaCertificate.path,
+        ),
+        throwsA(anything),
+      );
+      await expectLater(
+        openPostgresConnection(
+          host: '127.0.0.1',
+          port: postgresPort,
+          database: 'b03_pg_tls_test',
+          username: 'b03_pg_tls_test',
+          password: 'test-only-b03-pg-tls-password',
+          sslMode: SslMode.verifyFull,
+          sslRootCertFile: caCertificate.path,
+        ),
+        throwsA(anything),
+      );
+
+      final configPort = await _freePort();
+      final baseEnvironment = <String, String>{
+        ...Platform.environment,
+        'APP_ENV': 'prod',
+        'API_PORT': '$configPort',
+        'API_TLS_CERTIFICATE_CHAIN_FILE': serverCertificate.path,
+        'API_TLS_PRIVATE_KEY_FILE': serverKey.path,
+        'API_ACCOUNT_RESOURCE_KEY': 'b03.tls.accounts',
+        'API_ROLE_RESOURCE_KEY': 'b03.tls.roles',
+        'API_AUDIT_EVENT_RESOURCE_KEY': 'b03.tls.audit',
+        'OTP_DELIVERY_MODE': 'disabled',
+        'PGHOST': 'localhost',
+        'PGPORT': '$postgresPort',
+        'PGDATABASE': 'b03_pg_tls_test',
+        'PGUSER': 'b03_pg_tls_test',
+        'PGPASSWORD': 'test-only-b03-pg-tls-password',
+      };
+      for (final sslMode in ['require', 'disable']) {
+        final environment = Map<String, String>.from(baseEnvironment)
+          ..['PGSSLMODE'] = sslMode
+          ..['PGSSLROOTCERT_FILE'] = caCertificate.path;
+        await _expectApiConfigRejected(environment);
+        await _expectMigratorConfigRejected(
+          environment,
+          expectedMessage: 'Production requires PGSSLMODE=verify-full.',
+        );
+      }
+      final missingMode = Map<String, String>.from(baseEnvironment)
+        ..remove('PGSSLMODE')
+        ..['PGSSLROOTCERT_FILE'] = caCertificate.path;
+      await _expectApiConfigRejected(missingMode);
+      await _expectMigratorConfigRejected(
+        missingMode,
+        expectedMessage: 'Production requires PGSSLMODE=verify-full.',
+      );
+      final missingCa = Map<String, String>.from(baseEnvironment)
+        ..['PGSSLMODE'] = 'verify-full';
+      await _expectApiConfigRejected(missingCa);
+      await _expectMigratorConfigRejected(
+        missingCa,
+        expectedMessage:
+            'Required environment variable PGSSLROOTCERT_FILE is missing.',
+      );
+      final malformedCaEnvironment = Map<String, String>.from(baseEnvironment)
+        ..['PGSSLMODE'] = 'verify-full'
+        ..['PGSSLROOTCERT_FILE'] = malformedCa.path;
+      await _expectApiConfigRejected(malformedCaEnvironment);
+      await _expectMigratorConfigRejected(
+        malformedCaEnvironment,
+        expectedMessage:
+            'PGSSLROOTCERT_FILE must point to a readable CA certificate file.',
+      );
+
+      for (final sslMode in ['require', 'disable']) {
+        final nonProdMismatch = Map<String, String>.from(baseEnvironment)
+          ..['APP_ENV'] = 'test'
+          ..['PGSSLMODE'] = sslMode
+          ..['PGSSLROOTCERT_FILE'] = caCertificate.path;
+        await _expectApiConfigRejected(nonProdMismatch);
+        await _expectMigratorConfigRejected(
+          nonProdMismatch,
+          expectedMessage: 'PGSSLROOTCERT_FILE is only valid with PostgreSQL TLS verify-full.',
+        );
+      }
+    } finally {
+      if (container != null) {
+        await Process.run('docker', ['rm', '--force', containerName]);
+      }
+      await temp.delete(recursive: true);
+    }
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
   test('compiled API container serves TLS identity, scoped account and approval routes', () async {
     final image = Platform.environment['B03_API_RUNTIME_IMAGE'];
     if (image == null || image.trim().isEmpty) {
@@ -413,6 +607,168 @@ _PgSettings _pgSettings(Map<String, String> environment) {
 }
 
 String _quoteIdentifier(String value) => '"${value.replaceAll('"', '""')}"';
+
+Future<void> _generatePostgresTlsFixtures({
+  required File caKey,
+  required File caCertificate,
+  required File wrongCaKey,
+  required File wrongCaCertificate,
+  required File serverKey,
+  required File serverRequest,
+  required File serverCertificate,
+  required File extensions,
+  required File malformedCa,
+}) async {
+  Future<void> runOpenSsl(List<String> arguments) async {
+    final result = await Process.run('openssl', arguments, runInShell: false);
+    if (result.exitCode != 0) {
+      throw StateError(
+        'OpenSSL test fixture generation failed: ${result.stderr}',
+      );
+    }
+  }
+
+  await runOpenSsl([
+    'req',
+    '-x509',
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-days',
+    '2',
+    '-keyout',
+    caKey.path,
+    '-out',
+    caCertificate.path,
+    '-subj',
+    '/CN=B03 PostgreSQL test CA',
+  ]);
+  await runOpenSsl([
+    'req',
+    '-x509',
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-days',
+    '2',
+    '-keyout',
+    wrongCaKey.path,
+    '-out',
+    wrongCaCertificate.path,
+    '-subj',
+    '/CN=B03 untrusted PostgreSQL test CA',
+  ]);
+  await runOpenSsl([
+    'req',
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-keyout',
+    serverKey.path,
+    '-out',
+    serverRequest.path,
+    '-subj',
+    '/CN=localhost',
+  ]);
+  extensions.writeAsStringSync(
+    'subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\n',
+  );
+  await runOpenSsl([
+    'x509',
+    '-req',
+    '-in',
+    serverRequest.path,
+    '-CA',
+    caCertificate.path,
+    '-CAkey',
+    caKey.path,
+    '-CAcreateserial',
+    '-days',
+    '2',
+    '-out',
+    serverCertificate.path,
+    '-extfile',
+    extensions.path,
+  ]);
+  malformedCa.writeAsStringSync('not a valid CA certificate\n');
+}
+
+Future<Connection> _waitForVerifiedPostgres({
+  required String host,
+  required int port,
+  required String database,
+  required String username,
+  required String password,
+  required String caFile,
+}) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 45));
+  Object? lastError;
+  while (DateTime.now().isBefore(deadline)) {
+    try {
+      return await openPostgresConnection(
+        host: host,
+        port: port,
+        database: database,
+        username: username,
+        password: password,
+        sslMode: SslMode.verifyFull,
+        sslRootCertFile: caFile,
+      );
+    } on Object catch (error) {
+      lastError = error;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+  }
+  throw StateError('TLS PostgreSQL fixture did not start: $lastError');
+}
+
+Future<void> _expectApiConfigRejected(Map<String, String> environment) async {
+  final process = await Process.run(
+    Platform.resolvedExecutable,
+    ['run', 'bin/server.dart'],
+    workingDirectory: Directory.current.path,
+    environment: environment,
+    runInShell: false,
+  );
+  expect(
+    process.exitCode,
+    64,
+    reason: 'Production PostgreSQL TLS config must fail before DB connect.',
+  );
+  final port = int.parse(environment['API_PORT']!);
+  var listenerOpened = false;
+  try {
+    final socket = await Socket.connect(
+      InternetAddress.loopbackIPv4,
+      port,
+      timeout: const Duration(milliseconds: 250),
+    );
+    listenerOpened = true;
+    socket.destroy();
+  } on SocketException {
+    // Expected: invalid production database TLS never opens an API listener.
+  }
+  expect(listenerOpened, isFalse);
+}
+
+Future<void> _expectMigratorConfigRejected(
+  Map<String, String> environment, {
+  required String expectedMessage,
+}) async {
+  final result = await Process.run(
+    Platform.resolvedExecutable,
+    ['run', 'bin/migrate.dart'],
+    workingDirectory: Directory.current.path,
+    environment: environment,
+    runInShell: false,
+  );
+  expect(
+    result.exitCode,
+    isNot(0),
+    reason: 'Migrations must reject invalid PostgreSQL TLS configuration before connecting.',
+  );
+  expect('${result.stdout}${result.stderr}', contains(expectedMessage));
+}
 
 Future<int> _insertStaffRole(Connection connection, String suffix) async {
   final rows = await connection.execute(

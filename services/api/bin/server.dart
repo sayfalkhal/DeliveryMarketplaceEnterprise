@@ -51,6 +51,7 @@ Future<void> main(List<String> args) async {
       username: postgresConfig.username,
       password: postgresConfig.password,
       sslMode: postgresConfig.sslMode,
+      sslRootCertFile: postgresConfig.sslRootCertFile,
     );
     await _verifySchemaReady(connection);
 
@@ -190,13 +191,42 @@ _PostgresConfig _postgresConfig(
     throw const FormatException('PGPORT must be from 1 to 65535.');
   }
   final rawSslMode = environment['PGSSLMODE'];
-  final sslMode = switch (rawSslMode) {
-    null || 'require' => SslMode.require,
-    'disable' when appEnv != 'prod' => SslMode.disable,
-    _ => throw const FormatException(
-      'PGSSLMODE must be require; disable is allowed only outside prod.',
-    ),
-  };
+  final String? sslRootCertFile;
+  final SslMode sslMode;
+  if (appEnv == 'prod') {
+    if (rawSslMode != 'verify-full') {
+      throw const FormatException('Production requires PGSSLMODE=verify-full.');
+    }
+    sslMode = SslMode.verifyFull;
+    sslRootCertFile = _requiredSetting(environment, 'PGSSLROOTCERT_FILE');
+  } else {
+    switch (rawSslMode) {
+      case 'disable':
+        if (environment.containsKey('PGSSLROOTCERT_FILE')) {
+          throw const FormatException(
+            'PGSSLROOTCERT_FILE is only valid with PostgreSQL TLS verify-full.',
+          );
+        }
+        sslMode = SslMode.disable;
+        sslRootCertFile = null;
+      case 'require':
+        if (environment.containsKey('PGSSLROOTCERT_FILE')) {
+          throw const FormatException(
+            'PGSSLROOTCERT_FILE is only valid with PostgreSQL TLS verify-full.',
+          );
+        }
+        sslMode = SslMode.require;
+        sslRootCertFile = null;
+      case 'verify-full':
+        sslMode = SslMode.verifyFull;
+        sslRootCertFile = _requiredSetting(environment, 'PGSSLROOTCERT_FILE');
+      case null:
+      default:
+        throw const FormatException(
+          'Non-production PGSSLMODE must be explicitly set to disable, require, or verify-full.',
+        );
+    }
+  }
   return _PostgresConfig(
     host: _requiredSetting(environment, 'PGHOST'),
     port: port,
@@ -204,6 +234,7 @@ _PostgresConfig _postgresConfig(
     username: _requiredSetting(environment, 'PGUSER'),
     password: _requiredSetting(environment, 'PGPASSWORD', trim: false),
     sslMode: sslMode,
+    sslRootCertFile: sslRootCertFile,
   );
 }
 
@@ -246,6 +277,7 @@ final class _PostgresConfig {
     required this.username,
     required this.password,
     required this.sslMode,
+    required this.sslRootCertFile,
   });
 
   final String host;
@@ -254,6 +286,7 @@ final class _PostgresConfig {
   final String username;
   final String password;
   final SslMode sslMode;
+  final String? sslRootCertFile;
 }
 
 final class _ResourceKeys {
