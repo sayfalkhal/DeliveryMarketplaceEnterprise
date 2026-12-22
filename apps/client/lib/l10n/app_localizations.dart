@@ -1044,6 +1044,78 @@ abstract class AppLocalizations {
   /// **'Branches'**
   String get branchesTitle;
 
+  /// No description provided for @storeLogo.
+  ///
+  /// In en, this message translates to:
+  /// **'Store logo'**
+  String get storeLogo;
+
+  /// No description provided for @storeCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover image'**
+  String get storeCover;
+
+  /// No description provided for @storeMediaMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'No image uploaded.'**
+  String get storeMediaMissing;
+
+  /// No description provided for @storeMediaUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload image'**
+  String get storeMediaUpload;
+
+  /// No description provided for @storeMediaReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace image'**
+  String get storeMediaReplace;
+
+  /// No description provided for @storeMediaDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete image'**
+  String get storeMediaDelete;
+
+  /// No description provided for @storeMediaLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load this image.'**
+  String get storeMediaLoadFailed;
+
+  /// No description provided for @storeMediaUploadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not upload this image.'**
+  String get storeMediaUploadFailed;
+
+  /// No description provided for @storeMediaDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete this image.'**
+  String get storeMediaDeleteFailed;
+
+  /// No description provided for @storeMediaUploading.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading image…'**
+  String get storeMediaUploading;
+
+  /// No description provided for @storeMediaInvalidFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a PNG, JPEG, or WebP image within the configured size limit.'**
+  String get storeMediaInvalidFile;
+
+  /// No description provided for @storeMediaSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Image saved.'**
+  String get storeMediaSaved;
+
   /// No description provided for @branchesStore.
   ///
   /// In en, this message translates to:

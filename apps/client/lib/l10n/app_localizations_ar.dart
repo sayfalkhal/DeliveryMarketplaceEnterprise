@@ -500,6 +500,43 @@ class AppLocalizationsAr extends AppLocalizations {
   String get branchesTitle => 'الفروع';
 
   @override
+  String get storeLogo => 'شعار المتجر';
+
+  @override
+  String get storeCover => 'صورة الغلاف';
+
+  @override
+  String get storeMediaMissing => 'لم تُرفع صورة.';
+
+  @override
+  String get storeMediaUpload => 'رفع صورة';
+
+  @override
+  String get storeMediaReplace => 'استبدال الصورة';
+
+  @override
+  String get storeMediaDelete => 'حذف الصورة';
+
+  @override
+  String get storeMediaLoadFailed => 'تعذر تحميل الصورة.';
+
+  @override
+  String get storeMediaUploadFailed => 'تعذر رفع الصورة.';
+
+  @override
+  String get storeMediaDeleteFailed => 'تعذر حذف الصورة.';
+
+  @override
+  String get storeMediaUploading => 'جارٍ رفع الصورة…';
+
+  @override
+  String get storeMediaInvalidFile =>
+      'اختر صورة PNG أو JPEG أو WebP ضمن حد الحجم المُعدّ.';
+
+  @override
+  String get storeMediaSaved => 'تم حفظ الصورة.';
+
+  @override
   String get branchesStore => 'المتجر';
 
   @override
