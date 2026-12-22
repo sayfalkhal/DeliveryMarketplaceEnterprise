@@ -1265,6 +1265,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter valid latitude and longitude values. The location is required.'**
   String get branchInvalidCoordinates;
+
+  /// No description provided for @catalogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Product catalog'**
+  String get catalogTitle;
+
+  /// No description provided for @catalogCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Categories'**
+  String get catalogCategories;
+
+  /// No description provided for @catalogProducts.
+  ///
+  /// In en, this message translates to:
+  /// **'Products'**
+  String get catalogProducts;
+
+  /// No description provided for @catalogNameArabic.
+  ///
+  /// In en, this message translates to:
+  /// **'Name in Arabic'**
+  String get catalogNameArabic;
+
+  /// No description provided for @catalogNameEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'Name in English'**
+  String get catalogNameEnglish;
+
+  /// No description provided for @catalogParentCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Parent category'**
+  String get catalogParentCategory;
+
+  /// No description provided for @catalogCreateCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Add category'**
+  String get catalogCreateCategory;
+
+  /// No description provided for @catalogEditCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit category'**
+  String get catalogEditCategory;
+
+  /// No description provided for @catalogDeleteCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete category'**
+  String get catalogDeleteCategory;
+
+  /// No description provided for @catalogCreateProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Add product'**
+  String get catalogCreateProduct;
+
+  /// No description provided for @catalogEditProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit product'**
+  String get catalogEditProduct;
+
+  /// No description provided for @catalogDeleteProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete product'**
+  String get catalogDeleteProduct;
+
+  /// No description provided for @catalogBarcode.
+  ///
+  /// In en, this message translates to:
+  /// **'Barcode'**
+  String get catalogBarcode;
+
+  /// No description provided for @catalogInternalCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Internal code'**
+  String get catalogInternalCode;
+
+  /// No description provided for @catalogDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get catalogDescription;
+
+  /// No description provided for @catalogCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Category'**
+  String get catalogCategory;
+
+  /// No description provided for @catalogSubcategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Subcategory'**
+  String get catalogSubcategory;
+
+  /// No description provided for @catalogWeightValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Weight'**
+  String get catalogWeightValue;
+
+  /// No description provided for @catalogWeightUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'Weight unit'**
+  String get catalogWeightUnit;
+
+  /// No description provided for @catalogSizeValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get catalogSizeValue;
+
+  /// No description provided for @catalogSizeUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'Size unit'**
+  String get catalogSizeUnit;
+
+  /// No description provided for @catalogLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the product catalog.'**
+  String get catalogLoadFailed;
+
+  /// No description provided for @catalogSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this catalog item.'**
+  String get catalogSaveFailed;
+
+  /// No description provided for @catalogDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete this catalog item.'**
+  String get catalogDeleteFailed;
+
+  /// No description provided for @catalogEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No catalog items found.'**
+  String get catalogEmpty;
+
+  /// No description provided for @catalogRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter both names, barcode and internal code, then choose a category.'**
+  String get catalogRequired;
+
+  /// No description provided for @catalogRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again.'**
+  String get catalogRetry;
 }
 
 class _AppLocalizationsDelegate

@@ -620,4 +620,86 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get branchInvalidCoordinates =>
       'Enter valid latitude and longitude values. The location is required.';
+
+  @override
+  String get catalogTitle => 'Product catalog';
+
+  @override
+  String get catalogCategories => 'Categories';
+
+  @override
+  String get catalogProducts => 'Products';
+
+  @override
+  String get catalogNameArabic => 'Name in Arabic';
+
+  @override
+  String get catalogNameEnglish => 'Name in English';
+
+  @override
+  String get catalogParentCategory => 'Parent category';
+
+  @override
+  String get catalogCreateCategory => 'Add category';
+
+  @override
+  String get catalogEditCategory => 'Edit category';
+
+  @override
+  String get catalogDeleteCategory => 'Delete category';
+
+  @override
+  String get catalogCreateProduct => 'Add product';
+
+  @override
+  String get catalogEditProduct => 'Edit product';
+
+  @override
+  String get catalogDeleteProduct => 'Delete product';
+
+  @override
+  String get catalogBarcode => 'Barcode';
+
+  @override
+  String get catalogInternalCode => 'Internal code';
+
+  @override
+  String get catalogDescription => 'Description';
+
+  @override
+  String get catalogCategory => 'Category';
+
+  @override
+  String get catalogSubcategory => 'Subcategory';
+
+  @override
+  String get catalogWeightValue => 'Weight';
+
+  @override
+  String get catalogWeightUnit => 'Weight unit';
+
+  @override
+  String get catalogSizeValue => 'Size';
+
+  @override
+  String get catalogSizeUnit => 'Size unit';
+
+  @override
+  String get catalogLoadFailed => 'Could not load the product catalog.';
+
+  @override
+  String get catalogSaveFailed => 'Could not save this catalog item.';
+
+  @override
+  String get catalogDeleteFailed => 'Could not delete this catalog item.';
+
+  @override
+  String get catalogEmpty => 'No catalog items found.';
+
+  @override
+  String get catalogRequired =>
+      'Enter both names, barcode and internal code, then choose a category.';
+
+  @override
+  String get catalogRetry => 'Try again.';
 }

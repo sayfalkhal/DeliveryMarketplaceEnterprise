@@ -612,4 +612,86 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get branchInvalidCoordinates =>
       'أدخل قيمتي خط عرض وخط طول صحيحتين. الموقع مطلوب.';
+
+  @override
+  String get catalogTitle => 'كتالوج المنتجات';
+
+  @override
+  String get catalogCategories => 'الفئات';
+
+  @override
+  String get catalogProducts => 'المنتجات';
+
+  @override
+  String get catalogNameArabic => 'الاسم بالعربية';
+
+  @override
+  String get catalogNameEnglish => 'الاسم بالإنكليزية';
+
+  @override
+  String get catalogParentCategory => 'الفئة الرئيسية';
+
+  @override
+  String get catalogCreateCategory => 'إضافة فئة';
+
+  @override
+  String get catalogEditCategory => 'تعديل الفئة';
+
+  @override
+  String get catalogDeleteCategory => 'حذف الفئة';
+
+  @override
+  String get catalogCreateProduct => 'إضافة منتج';
+
+  @override
+  String get catalogEditProduct => 'تعديل المنتج';
+
+  @override
+  String get catalogDeleteProduct => 'حذف المنتج';
+
+  @override
+  String get catalogBarcode => 'الباركود';
+
+  @override
+  String get catalogInternalCode => 'الرمز الداخلي';
+
+  @override
+  String get catalogDescription => 'الوصف';
+
+  @override
+  String get catalogCategory => 'الفئة';
+
+  @override
+  String get catalogSubcategory => 'الفئة الفرعية';
+
+  @override
+  String get catalogWeightValue => 'الوزن';
+
+  @override
+  String get catalogWeightUnit => 'وحدة الوزن';
+
+  @override
+  String get catalogSizeValue => 'الحجم';
+
+  @override
+  String get catalogSizeUnit => 'وحدة الحجم';
+
+  @override
+  String get catalogLoadFailed => 'تعذر تحميل كتالوج المنتجات.';
+
+  @override
+  String get catalogSaveFailed => 'تعذر حفظ عنصر الكتالوج.';
+
+  @override
+  String get catalogDeleteFailed => 'تعذر حذف عنصر الكتالوج.';
+
+  @override
+  String get catalogEmpty => 'لا توجد عناصر في الكتالوج.';
+
+  @override
+  String get catalogRequired =>
+      'أدخل الاسمين والباركود والرمز الداخلي، ثم اختر فئة.';
+
+  @override
+  String get catalogRetry => 'أعد المحاولة.';
 }
