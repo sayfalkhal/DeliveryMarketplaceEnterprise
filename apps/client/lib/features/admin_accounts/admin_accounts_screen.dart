@@ -394,7 +394,7 @@ final class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
           DropdownButtonFormField<int>(
             key: const Key('admin-create-account-role'),
             initialValue:
-                _roles
+                _creationRoles
                     .where((role) => role.isStaffRole && !role.isSystemRole)
                     .any(
                       (role) =>

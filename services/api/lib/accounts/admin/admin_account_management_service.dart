@@ -172,7 +172,8 @@ final class AdminAccountManagementService {
 
   /// Creates an employee account only for a staff role the actor can already
   /// manage. The role scope and grant containment are rechecked atomically;
-  /// this method never assigns credentials or account scopes.
+  /// The transaction gives the creator an exact scope for the new account;
+  /// the new employee receives no account scope or credentials.
   Future<ManagedAccount> createStaffAccount({
     required int actorAccountId,
     required int roleId,
