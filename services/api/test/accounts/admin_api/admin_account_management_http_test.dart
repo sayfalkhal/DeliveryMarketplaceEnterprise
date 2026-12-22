@@ -353,8 +353,16 @@ void main() {
       final adminGrants =
           (adminPermissions.jsonBody['permissions'] as List<dynamic>)
               .cast<Map<String, dynamic>>();
+      final adminGrantKeys = adminGrants
+          .map(
+            (grant) => {
+              'screenKey': grant['screenKey'],
+              'actionKey': grant['actionKey'],
+            },
+          )
+          .toList(growable: false);
       expect(
-        adminGrants,
+        adminGrantKeys,
         containsAll([
           {'screenKey': _accountScreen, 'actionKey': 'view'},
           {'screenKey': _accountScreen, 'actionKey': 'edit'},
@@ -372,8 +380,16 @@ void main() {
       final limitedGrants =
           (limitedPermissions.jsonBody['permissions'] as List<dynamic>)
               .cast<Map<String, dynamic>>();
+      final limitedGrantKeys = limitedGrants
+          .map(
+            (grant) => {
+              'screenKey': grant['screenKey'],
+              'actionKey': grant['actionKey'],
+            },
+          )
+          .toList(growable: false);
       expect(
-        limitedGrants,
+        limitedGrantKeys,
         containsAll([
           {'screenKey': _roleScreen, 'actionKey': 'view'},
           {'screenKey': _roleScreen, 'actionKey': 'edit'},
