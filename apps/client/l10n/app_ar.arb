@@ -223,5 +223,18 @@
   "catalogDeleteFailed": "تعذر حذف عنصر الكتالوج.",
   "catalogEmpty": "لا توجد عناصر في الكتالوج.",
   "catalogRequired": "أدخل الاسمين والباركود والرمز الداخلي، ثم اختر فئة.",
-  "catalogRetry": "أعد المحاولة."
+  "catalogRetry": "أعد المحاولة.",
+  "catalogVariants": "خيارات المنتج",
+  "catalogVariantSize": "الحجم",
+  "catalogVariantColor": "اللون",
+  "catalogVariantFlavor": "النكهة",
+  "catalogCreateVariant": "إضافة خيار",
+  "catalogEditVariant": "تعديل الخيار",
+  "catalogDeleteVariant": "حذف الخيار",
+  "catalogVariantLoadFailed": "تعذر تحميل خيارات المنتج.",
+  "catalogVariantSaveFailed": "تعذر حفظ هذا الخيار.",
+  "catalogVariantDeleteFailed": "تعذر حذف هذا الخيار.",
+  "catalogVariantEmpty": "لم تتم إضافة خيارات.",
+  "catalogVariantRequired": "أدخل اسم الخيار بالعربية والإنكليزية واختر نوعه.",
+  "catalogVariantConflict": "يوجد خيار بالاسمين نفسيهما لهذا المنتج."
 }

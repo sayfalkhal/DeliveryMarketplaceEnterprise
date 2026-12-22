@@ -694,4 +694,45 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get catalogRetry => 'أعد المحاولة.';
+
+  @override
+  String get catalogVariants => 'خيارات المنتج';
+
+  @override
+  String get catalogVariantSize => 'الحجم';
+
+  @override
+  String get catalogVariantColor => 'اللون';
+
+  @override
+  String get catalogVariantFlavor => 'النكهة';
+
+  @override
+  String get catalogCreateVariant => 'إضافة خيار';
+
+  @override
+  String get catalogEditVariant => 'تعديل الخيار';
+
+  @override
+  String get catalogDeleteVariant => 'حذف الخيار';
+
+  @override
+  String get catalogVariantLoadFailed => 'تعذر تحميل خيارات المنتج.';
+
+  @override
+  String get catalogVariantSaveFailed => 'تعذر حفظ هذا الخيار.';
+
+  @override
+  String get catalogVariantDeleteFailed => 'تعذر حذف هذا الخيار.';
+
+  @override
+  String get catalogVariantEmpty => 'لم تتم إضافة خيارات.';
+
+  @override
+  String get catalogVariantRequired =>
+      'أدخل اسم الخيار بالعربية والإنكليزية واختر نوعه.';
+
+  @override
+  String get catalogVariantConflict =>
+      'يوجد خيار بالاسمين نفسيهما لهذا المنتج.';
 }

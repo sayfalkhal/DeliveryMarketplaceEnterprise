@@ -226,5 +226,18 @@
   "catalogDeleteFailed": "Could not delete this catalog item.",
   "catalogEmpty": "No catalog items found.",
   "catalogRequired": "Enter both names, barcode and internal code, then choose a category.",
-  "catalogRetry": "Try again."
+  "catalogRetry": "Try again.",
+  "catalogVariants": "Product options",
+  "catalogVariantSize": "Size",
+  "catalogVariantColor": "Color",
+  "catalogVariantFlavor": "Flavor",
+  "catalogCreateVariant": "Add option",
+  "catalogEditVariant": "Edit option",
+  "catalogDeleteVariant": "Delete option",
+  "catalogVariantLoadFailed": "Could not load product options.",
+  "catalogVariantSaveFailed": "Could not save this option.",
+  "catalogVariantDeleteFailed": "Could not delete this option.",
+  "catalogVariantEmpty": "No options have been added.",
+  "catalogVariantRequired": "Enter both Arabic and English option names and choose a type.",
+  "catalogVariantConflict": "An option with these names already exists for this product."
 }

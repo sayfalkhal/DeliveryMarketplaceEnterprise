@@ -24,12 +24,15 @@ import 'package:delivery_marketplace_api/http/stores/branch_routes.dart';
 import 'package:delivery_marketplace_api/http/stores/store_media_routes.dart';
 import 'package:delivery_marketplace_api/http/stores/store_routes.dart';
 import 'package:delivery_marketplace_api/http/catalog/product_routes.dart';
+import 'package:delivery_marketplace_api/http/catalog/variant_routes.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_event_policy.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
 import 'package:delivery_marketplace_api/stores/store_repository.dart';
 import 'package:delivery_marketplace_api/stores/store_service.dart';
 import 'package:delivery_marketplace_api/catalog/products/product_catalog_repository.dart';
 import 'package:delivery_marketplace_api/catalog/products/product_catalog_service.dart';
+import 'package:delivery_marketplace_api/catalog/variants/product_variant_repository.dart';
+import 'package:delivery_marketplace_api/catalog/variants/product_variant_service.dart';
 import 'package:delivery_marketplace_api/stores/branches/branch_repository.dart';
 import 'package:delivery_marketplace_api/stores/branches/branch_service.dart';
 import 'package:delivery_marketplace_api/media/store_media_config.dart';
@@ -156,6 +159,10 @@ Future<void> main(List<String> args) async {
       ProductCatalogRepository(connection),
       authorization,
     );
+    final productVariants = ProductVariantService(
+      ProductVariantRepository(connection),
+      authorization,
+    );
     final storeMediaConfig = StoreMediaConfig.fromEnvironment(environment);
     final mediaEndpoint = Uri.parse(
       _requiredSetting(environment, 'S3_ENDPOINT'),
@@ -189,6 +196,7 @@ Future<void> main(List<String> args) async {
       branchRoutes: BranchRoutes(branches),
       storeMediaRoutes: StoreMediaRoutes(storeMedia),
       productCatalogRoutes: ProductCatalogRoutes(productCatalog),
+      productVariantRoutes: ProductVariantRoutes(productVariants),
       tlsConfig: tlsConfig,
       port: runtimeConfig.apiPort,
       address: InternetAddress.anyIPv4,

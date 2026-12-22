@@ -1,5 +1,6 @@
 import 'package:delivery_marketplace_client/core/network/api_client.dart';
 import 'package:delivery_marketplace_client/features/admin_catalog/products/admin_catalog_products_service.dart';
+import 'package:delivery_marketplace_client/features/admin_catalog/variants/admin_catalog_variants_panel.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
@@ -70,6 +71,7 @@ final class AdminCatalogProductsScreen extends StatelessWidget {
               ),
             if (canSeeProducts)
               _ProductsPane(
+                apiClient: apiClient,
                 service: AdminCatalogProductsService(apiClient),
                 canView: canViewProducts,
                 canAdd: canAddProduct,
@@ -413,6 +415,7 @@ final class _CategoriesPaneState extends State<_CategoriesPane> {
 
 final class _ProductsPane extends StatefulWidget {
   const _ProductsPane({
+    required this.apiClient,
     required this.service,
     required this.canView,
     required this.canAdd,
@@ -421,6 +424,7 @@ final class _ProductsPane extends StatefulWidget {
     required this.canViewCategories,
   });
 
+  final ApiClient apiClient;
   final AdminCatalogProductsService service;
   final bool canView;
   final bool canAdd;
@@ -532,41 +536,56 @@ final class _ProductsPaneState extends State<_ProductsPane> {
         for (final product in _products)
           Card(
             key: Key('admin-catalog-product-${product.productId}'),
-            child: ListTile(
-              title: Text(product.localizedName(languageCode)),
-              subtitle: Text(
-                [
-                  '${l10n.catalogBarcode}: ${product.barcode}',
-                  if (product.internalCode.isNotEmpty)
-                    '${l10n.catalogInternalCode}: ${product.internalCode}',
-                  '${l10n.catalogCategory}: ${_categoryName(product.categoryId, languageCode)}',
-                  if (product.subcategoryId != null)
-                    '${l10n.catalogSubcategory}: ${_categoryName(product.subcategoryId!, languageCode)}',
-                ].join('\n'),
-              ),
-              isThreeLine: true,
-              trailing: Wrap(
-                children: [
-                  if (widget.canEdit)
-                    IconButton(
-                      key: Key(
-                        'admin-catalog-product-edit-${product.productId}',
-                      ),
-                      tooltip: l10n.catalogEditProduct,
-                      onPressed: _saving ? null : () => _beginEdit(product),
-                      icon: const Icon(Icons.edit_outlined),
-                    ),
-                  if (widget.canDelete)
-                    IconButton(
-                      key: Key(
-                        'admin-catalog-product-delete-${product.productId}',
-                      ),
-                      tooltip: l10n.catalogDeleteProduct,
-                      onPressed: _saving ? null : () => _deleteProduct(product),
-                      icon: const Icon(Icons.delete_outline),
-                    ),
-                ],
-              ),
+            child: Column(
+              children: [
+                ListTile(
+                  title: Text(product.localizedName(languageCode)),
+                  subtitle: Text(
+                    [
+                      '${l10n.catalogBarcode}: ${product.barcode}',
+                      if (product.internalCode.isNotEmpty)
+                        '${l10n.catalogInternalCode}: ${product.internalCode}',
+                      '${l10n.catalogCategory}: ${_categoryName(product.categoryId, languageCode)}',
+                      if (product.subcategoryId != null)
+                        '${l10n.catalogSubcategory}: ${_categoryName(product.subcategoryId!, languageCode)}',
+                    ].join('\n'),
+                  ),
+                  isThreeLine: true,
+                  trailing: Wrap(
+                    children: [
+                      if (widget.canEdit)
+                        IconButton(
+                          key: Key(
+                            'admin-catalog-product-edit-${product.productId}',
+                          ),
+                          tooltip: l10n.catalogEditProduct,
+                          onPressed: _saving ? null : () => _beginEdit(product),
+                          icon: const Icon(Icons.edit_outlined),
+                        ),
+                      if (widget.canDelete)
+                        IconButton(
+                          key: Key(
+                            'admin-catalog-product-delete-${product.productId}',
+                          ),
+                          tooltip: l10n.catalogDeleteProduct,
+                          onPressed: _saving
+                              ? null
+                              : () => _deleteProduct(product),
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                    ],
+                  ),
+                ),
+                AdminCatalogVariantsPanel(
+                  key: Key('admin-catalog-variants-${product.productId}'),
+                  apiClient: widget.apiClient,
+                  productId: product.productId,
+                  canView: widget.canView,
+                  canAdd: widget.canAdd,
+                  canEdit: widget.canEdit,
+                  canDelete: widget.canDelete,
+                ),
+              ],
             ),
           ),
       ],

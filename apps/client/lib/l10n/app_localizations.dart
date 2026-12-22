@@ -1427,6 +1427,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Try again.'**
   String get catalogRetry;
+
+  /// No description provided for @catalogVariants.
+  ///
+  /// In en, this message translates to:
+  /// **'Product options'**
+  String get catalogVariants;
+
+  /// No description provided for @catalogVariantSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get catalogVariantSize;
+
+  /// No description provided for @catalogVariantColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Color'**
+  String get catalogVariantColor;
+
+  /// No description provided for @catalogVariantFlavor.
+  ///
+  /// In en, this message translates to:
+  /// **'Flavor'**
+  String get catalogVariantFlavor;
+
+  /// No description provided for @catalogCreateVariant.
+  ///
+  /// In en, this message translates to:
+  /// **'Add option'**
+  String get catalogCreateVariant;
+
+  /// No description provided for @catalogEditVariant.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit option'**
+  String get catalogEditVariant;
+
+  /// No description provided for @catalogDeleteVariant.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete option'**
+  String get catalogDeleteVariant;
+
+  /// No description provided for @catalogVariantLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load product options.'**
+  String get catalogVariantLoadFailed;
+
+  /// No description provided for @catalogVariantSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this option.'**
+  String get catalogVariantSaveFailed;
+
+  /// No description provided for @catalogVariantDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete this option.'**
+  String get catalogVariantDeleteFailed;
+
+  /// No description provided for @catalogVariantEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No options have been added.'**
+  String get catalogVariantEmpty;
+
+  /// No description provided for @catalogVariantRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter both Arabic and English option names and choose a type.'**
+  String get catalogVariantRequired;
+
+  /// No description provided for @catalogVariantConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'An option with these names already exists for this product.'**
+  String get catalogVariantConflict;
 }
 
 class _AppLocalizationsDelegate
