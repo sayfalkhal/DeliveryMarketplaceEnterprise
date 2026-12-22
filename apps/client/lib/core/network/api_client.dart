@@ -57,6 +57,18 @@ final class ApiClient {
     bool authenticated = false,
   }) => _send('POST', path, body: body, authenticated: authenticated);
 
+  Future<Map<String, dynamic>> putJson(
+    String path,
+    Map<String, Object?> body, {
+    bool authenticated = false,
+  }) => _send('PUT', path, body: body, authenticated: authenticated);
+
+  Future<Map<String, dynamic>> patchJson(
+    String path,
+    Map<String, Object?> body, {
+    bool authenticated = false,
+  }) => _send('PATCH', path, body: body, authenticated: authenticated);
+
   Future<Map<String, dynamic>> _send(
     String method,
     String path, {

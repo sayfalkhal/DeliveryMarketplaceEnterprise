@@ -3,6 +3,7 @@ import 'package:delivery_marketplace_client/core/network/api_client.dart';
 import 'package:delivery_marketplace_client/core/session/session_token_store.dart';
 import 'package:delivery_marketplace_client/features/auth/auth_screen.dart';
 import 'package:delivery_marketplace_client/features/auth/auth_service.dart';
+import 'package:delivery_marketplace_client/features/authorizations/admin_shell.dart';
 import 'package:delivery_marketplace_client/features/sessions/secure_session_token_store.dart';
 import 'package:delivery_marketplace_client/features/sessions/session_screen.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
@@ -106,6 +107,14 @@ final class _ApplicationShellState extends State<_ApplicationShell> {
         _initialReadComplete = true;
       }
       if (_session != null) {
+        if (_session!.principalKind == SessionPrincipalKind.employee) {
+          return AdminShell(
+            key: const ValueKey('employee-admin-shell'),
+            apiClient: _apiClient,
+            tokenStore: _tokenStore,
+            onSignedOut: (_) => setState(() => _session = null),
+          );
+        }
         return SessionScreen(
           key: const ValueKey('active-session-screen'),
           apiClient: _apiClient,

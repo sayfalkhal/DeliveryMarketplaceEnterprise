@@ -144,6 +144,12 @@ void main() {
         AuthorizationAction.edit.name,
       );
       await _grant(connection, adminRoleId, accountEditId);
+      final accountViewId = await _insertPermission(
+        connection,
+        _accountScreen,
+        AuthorizationAction.view.name,
+      );
+      await _grant(connection, adminRoleId, accountViewId);
       final approvalPermissionId = await _insertPermission(
         connection,
         DatabaseApprovalPolicy.approvalScreenKey,
@@ -335,6 +341,122 @@ void main() {
       );
       expect(limitedLogin.statusCode, HttpStatus.ok);
       final limitedToken = limitedLogin.jsonBody['token'] as String;
+
+      final adminPermissions = await _send(
+        httpClient,
+        base,
+        'GET',
+        '/api/admin/auth/permissions',
+        bearerToken: adminToken,
+      );
+      expect(adminPermissions.statusCode, HttpStatus.ok);
+      final adminGrants =
+          (adminPermissions.jsonBody['permissions'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+      final adminGrantKeys = adminGrants
+          .map(
+            (grant) => {
+              'screenKey': grant['screenKey'],
+              'actionKey': grant['actionKey'],
+            },
+          )
+          .toList(growable: false);
+      expect(
+        adminGrantKeys,
+        containsAll([
+          {'screenKey': _accountScreen, 'actionKey': 'view'},
+          {'screenKey': _accountScreen, 'actionKey': 'edit'},
+          {'screenKey': _roleScreen, 'actionKey': 'view'},
+        ]),
+      );
+      final limitedPermissions = await _send(
+        httpClient,
+        base,
+        'GET',
+        '/api/admin/auth/permissions',
+        bearerToken: limitedToken,
+      );
+      expect(limitedPermissions.statusCode, HttpStatus.ok);
+      final limitedGrants =
+          (limitedPermissions.jsonBody['permissions'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+      final limitedGrantKeys = limitedGrants
+          .map(
+            (grant) => {
+              'screenKey': grant['screenKey'],
+              'actionKey': grant['actionKey'],
+            },
+          )
+          .toList(growable: false);
+      expect(
+        limitedGrantKeys,
+        containsAll([
+          {'screenKey': _roleScreen, 'actionKey': 'view'},
+          {'screenKey': _roleScreen, 'actionKey': 'edit'},
+        ]),
+      );
+      expect(limitedGrants, hasLength(2));
+
+      final scopedAccounts = await _send(
+        httpClient,
+        base,
+        'GET',
+        '/api/admin/accounts',
+        bearerToken: adminToken,
+      );
+      expect(scopedAccounts.statusCode, HttpStatus.ok);
+      final visibleAccounts =
+          (scopedAccounts.jsonBody['accounts'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+      expect(
+        visibleAccounts.any(
+          (account) => account['accountId'] == targetInScope.accountId,
+        ),
+        isTrue,
+      );
+      expect(
+        visibleAccounts.any(
+          (account) => account['accountId'] == targetOutOfScope.accountId,
+        ),
+        isFalse,
+      );
+      final limitedAccounts = await _send(
+        httpClient,
+        base,
+        'GET',
+        '/api/admin/accounts',
+        bearerToken: limitedToken,
+      );
+      expect(limitedAccounts.statusCode, HttpStatus.forbidden);
+
+      final scopedRolePermissions = await _send(
+        httpClient,
+        base,
+        'GET',
+        '/api/admin/roles/' + adminRoleId.toString() + '/permissions',
+        bearerToken: adminToken,
+      );
+      expect(scopedRolePermissions.statusCode, HttpStatus.ok);
+      final roleGrantRows =
+          (scopedRolePermissions.jsonBody['permissions'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+      expect(
+        roleGrantRows.any(
+          (grant) =>
+              grant['screenKey'] == _accountScreen &&
+              grant['actionKey'] == 'view',
+        ),
+        isTrue,
+      );
+      final unscopedRolePermissions = await _send(
+        httpClient,
+        base,
+        'GET',
+        '/api/admin/roles/' + adminRoleId.toString() + '/permissions',
+        bearerToken: limitedToken,
+      );
+      expect(unscopedRolePermissions.statusCode, HttpStatus.forbidden);
+
       final credentialReviewerToken = credentialReviewerSession.token;
       Future<int> requestAndApproveCredential(
         int targetAccountId,
