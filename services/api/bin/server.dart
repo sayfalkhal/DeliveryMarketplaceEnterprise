@@ -20,11 +20,14 @@ import 'package:delivery_marketplace_api/config/environment.dart';
 import 'package:delivery_marketplace_api/database/postgres.dart';
 import 'package:delivery_marketplace_api/http/api_server_tls_config.dart';
 import 'package:delivery_marketplace_api/http/server.dart';
+import 'package:delivery_marketplace_api/http/stores/branch_routes.dart';
 import 'package:delivery_marketplace_api/http/stores/store_routes.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_event_policy.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
 import 'package:delivery_marketplace_api/stores/store_repository.dart';
 import 'package:delivery_marketplace_api/stores/store_service.dart';
+import 'package:delivery_marketplace_api/stores/branches/branch_repository.dart';
+import 'package:delivery_marketplace_api/stores/branches/branch_service.dart';
 import 'package:postgres/postgres.dart';
 
 const _accountScreenKey = 'admin.accounts';
@@ -137,6 +140,10 @@ Future<void> main(List<String> args) async {
       repository: StoreRepository(connection),
       authorization: authorization,
     );
+    final branches = BranchService(
+      repository: PostgresBranchRepository(connection),
+      authorization: authorization,
+    );
 
     final server = await startApiServer(
       customerOtpService: customerOtp,
@@ -146,6 +153,7 @@ Future<void> main(List<String> args) async {
       sensitiveApprovalService: approvals,
       suspiciousEventsApi: suspiciousEvents,
       storeRoutes: StoreRoutes(stores),
+      branchRoutes: BranchRoutes(branches),
       tlsConfig: tlsConfig,
       port: runtimeConfig.apiPort,
       address: InternetAddress.anyIPv4,
@@ -271,7 +279,8 @@ Future<void> _verifySchemaReady(Connection connection) async {
            to_regclass('sensitive_approval_requests'),
            to_regclass('stores'),
            to_regclass('store_categories'),
-           to_regclass('store_category_links')
+           to_regclass('store_category_links'),
+           to_regclass('store_branches')
   ''');
   if (rows.length != 1 || rows.single.any((value) => value == null)) {
     throw const FormatException(

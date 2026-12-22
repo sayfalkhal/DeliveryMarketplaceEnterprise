@@ -495,4 +495,84 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get storeCategoryLoadFailed => 'تعذر تحميل تصنيفات المتاجر.';
+
+  @override
+  String get branchesTitle => 'الفروع';
+
+  @override
+  String get branchesStore => 'المتجر';
+
+  @override
+  String get branchesStoreRequired => 'اختر متجراً لإدارة فروعه.';
+
+  @override
+  String get branchesLoadFailed => 'تعذر تحميل الفروع.';
+
+  @override
+  String get branchesEmpty => 'لا توجد فروع لهذا المتجر.';
+
+  @override
+  String get branchesNoStores => 'لا توجد متاجر.';
+
+  @override
+  String get branchesCreate => 'إضافة فرع';
+
+  @override
+  String get branchesEdit => 'تعديل الفرع';
+
+  @override
+  String get branchesDelete => 'حذف الفرع';
+
+  @override
+  String get branchAddress => 'العنوان';
+
+  @override
+  String get branchLatitude => 'خط العرض';
+
+  @override
+  String get branchLongitude => 'خط الطول';
+
+  @override
+  String get branchPhone => 'الهاتف';
+
+  @override
+  String get branchOpeningHours => 'ساعات العمل';
+
+  @override
+  String get branchDeliveryZone => 'منطقة التوصيل';
+
+  @override
+  String get branchVisibility => 'الظهور';
+
+  @override
+  String get branchVisible => 'ظاهر للزبائن';
+
+  @override
+  String get branchHidden => 'مخفي عن الزبائن';
+
+  @override
+  String get branchSave => 'حفظ';
+
+  @override
+  String get branchCancel => 'إلغاء';
+
+  @override
+  String get branchSaved => 'تم حفظ الفرع.';
+
+  @override
+  String get branchDeleted => 'تم حذف الفرع.';
+
+  @override
+  String get branchSaveFailed => 'تعذر حفظ الفرع.';
+
+  @override
+  String get branchDeleteFailed => 'تعذر حذف الفرع.';
+
+  @override
+  String get branchRequiredFields =>
+      'أدخل العنوان والهاتف وساعات العمل ومنطقة التوصيل، واختر الظهور.';
+
+  @override
+  String get branchInvalidCoordinates =>
+      'أدخل قيمتي خط عرض وخط طول صحيحتين. الموقع مطلوب.';
 }

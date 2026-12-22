@@ -1037,6 +1037,162 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not load store categories.'**
   String get storeCategoryLoadFailed;
+
+  /// No description provided for @branchesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Branches'**
+  String get branchesTitle;
+
+  /// No description provided for @branchesStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Store'**
+  String get branchesStore;
+
+  /// No description provided for @branchesStoreRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a store to manage its branches.'**
+  String get branchesStoreRequired;
+
+  /// No description provided for @branchesLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load branches.'**
+  String get branchesLoadFailed;
+
+  /// No description provided for @branchesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No branches found for this store.'**
+  String get branchesEmpty;
+
+  /// No description provided for @branchesNoStores.
+  ///
+  /// In en, this message translates to:
+  /// **'No stores found.'**
+  String get branchesNoStores;
+
+  /// No description provided for @branchesCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Add branch'**
+  String get branchesCreate;
+
+  /// No description provided for @branchesEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit branch'**
+  String get branchesEdit;
+
+  /// No description provided for @branchesDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete branch'**
+  String get branchesDelete;
+
+  /// No description provided for @branchAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Address'**
+  String get branchAddress;
+
+  /// No description provided for @branchLatitude.
+  ///
+  /// In en, this message translates to:
+  /// **'Latitude'**
+  String get branchLatitude;
+
+  /// No description provided for @branchLongitude.
+  ///
+  /// In en, this message translates to:
+  /// **'Longitude'**
+  String get branchLongitude;
+
+  /// No description provided for @branchPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get branchPhone;
+
+  /// No description provided for @branchOpeningHours.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening hours'**
+  String get branchOpeningHours;
+
+  /// No description provided for @branchDeliveryZone.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery zone'**
+  String get branchDeliveryZone;
+
+  /// No description provided for @branchVisibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Visibility'**
+  String get branchVisibility;
+
+  /// No description provided for @branchVisible.
+  ///
+  /// In en, this message translates to:
+  /// **'Visible to customers'**
+  String get branchVisible;
+
+  /// No description provided for @branchHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden from customers'**
+  String get branchHidden;
+
+  /// No description provided for @branchSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get branchSave;
+
+  /// No description provided for @branchCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get branchCancel;
+
+  /// No description provided for @branchSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch saved.'**
+  String get branchSaved;
+
+  /// No description provided for @branchDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch deleted.'**
+  String get branchDeleted;
+
+  /// No description provided for @branchSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this branch.'**
+  String get branchSaveFailed;
+
+  /// No description provided for @branchDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete this branch.'**
+  String get branchDeleteFailed;
+
+  /// No description provided for @branchRequiredFields.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the address, phone, hours and zone, and choose visibility.'**
+  String get branchRequiredFields;
+
+  /// No description provided for @branchInvalidCoordinates.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter valid latitude and longitude values. The location is required.'**
+  String get branchInvalidCoordinates;
 }
 
 class _AppLocalizationsDelegate
