@@ -503,4 +503,84 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get storeCategoryLoadFailed => 'Could not load store categories.';
+
+  @override
+  String get branchesTitle => 'Branches';
+
+  @override
+  String get branchesStore => 'Store';
+
+  @override
+  String get branchesStoreRequired => 'Choose a store to manage its branches.';
+
+  @override
+  String get branchesLoadFailed => 'Could not load branches.';
+
+  @override
+  String get branchesEmpty => 'No branches found for this store.';
+
+  @override
+  String get branchesNoStores => 'No stores found.';
+
+  @override
+  String get branchesCreate => 'Add branch';
+
+  @override
+  String get branchesEdit => 'Edit branch';
+
+  @override
+  String get branchesDelete => 'Delete branch';
+
+  @override
+  String get branchAddress => 'Address';
+
+  @override
+  String get branchLatitude => 'Latitude';
+
+  @override
+  String get branchLongitude => 'Longitude';
+
+  @override
+  String get branchPhone => 'Phone';
+
+  @override
+  String get branchOpeningHours => 'Opening hours';
+
+  @override
+  String get branchDeliveryZone => 'Delivery zone';
+
+  @override
+  String get branchVisibility => 'Visibility';
+
+  @override
+  String get branchVisible => 'Visible to customers';
+
+  @override
+  String get branchHidden => 'Hidden from customers';
+
+  @override
+  String get branchSave => 'Save';
+
+  @override
+  String get branchCancel => 'Cancel';
+
+  @override
+  String get branchSaved => 'Branch saved.';
+
+  @override
+  String get branchDeleted => 'Branch deleted.';
+
+  @override
+  String get branchSaveFailed => 'Could not save this branch.';
+
+  @override
+  String get branchDeleteFailed => 'Could not delete this branch.';
+
+  @override
+  String get branchRequiredFields =>
+      'Enter the address, phone, hours and zone, and choose visibility.';
+
+  @override
+  String get branchInvalidCoordinates =>
+      'Enter valid latitude and longitude values. The location is required.';
 }

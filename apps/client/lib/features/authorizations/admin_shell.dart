@@ -4,6 +4,8 @@ import 'package:delivery_marketplace_client/features/approvals/approvals_screen.
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_accounts_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_roles_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_accounts_service.dart';
+import 'package:delivery_marketplace_client/features/admin_branches/admin_branches_screen.dart';
+import 'package:delivery_marketplace_client/features/admin_branches/admin_branches_service.dart';
 import 'package:delivery_marketplace_client/features/admin_stores/admin_stores_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_stores/admin_stores_service.dart';
 import 'package:delivery_marketplace_client/features/audit/suspicious_events_screen.dart';
@@ -43,7 +45,15 @@ final class AdminShell extends StatefulWidget {
   State<AdminShell> createState() => _AdminShellState();
 }
 
-enum _AdminDestination { accounts, stores, roles, approvals, audit, sessions }
+enum _AdminDestination {
+  accounts,
+  stores,
+  branches,
+  roles,
+  approvals,
+  audit,
+  sessions,
+}
 
 final class _AdminShellState extends State<AdminShell> {
   late final AuthorizationService _authorizationService;
@@ -70,6 +80,7 @@ final class _AdminShellState extends State<AdminShell> {
     final screenKey = switch (destination) {
       _AdminDestination.accounts => widget.accountsScreenKey,
       _AdminDestination.stores => widget.storesScreenKey,
+      _AdminDestination.branches => widget.storesScreenKey,
       _AdminDestination.roles => widget.rolesScreenKey,
       _AdminDestination.approvals => widget.approvalsScreenKey,
       _AdminDestination.audit => widget.auditScreenKey,
@@ -241,6 +252,24 @@ final class _AdminShellState extends State<AdminShell> {
               (grant) => grant.allows(widget.approvalsScreenKey, 'approve'),
             ),
           )
+        : selected == _AdminDestination.branches &&
+              _allows(_AdminDestination.branches)
+        ? AdminBranchesScreen(
+            key: const ValueKey('admin-branches-route'),
+            service: AdminBranchesService(widget.apiClient),
+            canView: _grants.any(
+              (grant) => grant.allows(widget.storesScreenKey, 'view'),
+            ),
+            canCreate: _grants.any(
+              (grant) => grant.allows(widget.storesScreenKey, 'add'),
+            ),
+            canEdit: _grants.any(
+              (grant) => grant.allows(widget.storesScreenKey, 'edit'),
+            ),
+            canDelete: _grants.any(
+              (grant) => grant.allows(widget.storesScreenKey, 'delete'),
+            ),
+          )
         : selected == _AdminDestination.audit &&
               _allows(_AdminDestination.audit)
         ? SuspiciousEventsScreen(
@@ -267,6 +296,8 @@ final class _AdminShellState extends State<AdminShell> {
           l10n.storesTitle,
           Icons.store_mall_directory_outlined,
         ),
+      if (_allows(_AdminDestination.branches))
+        (_AdminDestination.branches, l10n.branchesTitle, Icons.store_outlined),
       if (_canOpenApprovalCenter)
         (
           _AdminDestination.approvals,
