@@ -19,10 +19,7 @@ void main() {
       final config = EnvironmentConfig.current;
 
       expect(config.appEnv, EnvironmentConfig.defaultAppEnv);
-      expect(
-        config.apiBaseUrl.toString(),
-        EnvironmentConfig.defaultApiBaseUrl,
-      );
+      expect(config.apiBaseUrl.toString(), EnvironmentConfig.defaultApiBaseUrl);
     });
 
     test('rejects a missing APP_ENV', () {
@@ -36,18 +33,15 @@ void main() {
 
     test('rejects a missing API_BASE_URL', () {
       expect(
-        () => EnvironmentConfig.fromMap({
-          EnvironmentConfig.appEnvKey: 'dev',
-        }),
+        () => EnvironmentConfig.fromMap({EnvironmentConfig.appEnvKey: 'dev'}),
         throwsFormatException,
       );
     });
 
     test('rejects an unsupported APP_ENV value', () {
       expect(
-        () => EnvironmentConfig.fromMap({
-          EnvironmentConfig.appEnvKey: 'staging',
-        }),
+        () =>
+            EnvironmentConfig.fromMap({EnvironmentConfig.appEnvKey: 'staging'}),
         throwsFormatException,
       );
     });
@@ -59,6 +53,25 @@ void main() {
         }),
         throwsFormatException,
       );
+    });
+
+    test('rejects an HTTP API_BASE_URL in production', () {
+      expect(
+        () => EnvironmentConfig.fromMap({
+          EnvironmentConfig.appEnvKey: 'prod',
+          EnvironmentConfig.apiBaseUrlKey: 'http://api.example.test',
+        }),
+        throwsFormatException,
+      );
+    });
+
+    test('accepts an HTTPS API_BASE_URL in production', () {
+      final config = EnvironmentConfig.fromMap({
+        EnvironmentConfig.appEnvKey: 'prod',
+        EnvironmentConfig.apiBaseUrlKey: 'https://api.example.test',
+      });
+
+      expect(config.apiBaseUrl, Uri.parse('https://api.example.test'));
     });
   });
 }
