@@ -304,16 +304,13 @@ final class FilePickerStoreMediaPicker implements StoreMediaPicker {
 
   @override
   Future<StoreMediaSelection?> pickImage() async {
-    final result = await FilePicker.pickFiles(
+    final file = await FilePicker.pickFile(
       type: FileType.image,
-      allowMultiple: false,
-      withData: true,
     );
-    if (result == null) return null;
-    final file = result.files.single;
-    final bytes = file.bytes;
+    if (file == null) return null;
+    final bytes = await file.readAsBytes();
     final mimeType = _mimeType(file.extension ?? file.name.split('.').last);
-    if (bytes == null || bytes.isEmpty || mimeType == null) {
+    if (bytes.isEmpty || mimeType == null) {
       throw const StoreMediaPickerException();
     }
     return StoreMediaSelection(
