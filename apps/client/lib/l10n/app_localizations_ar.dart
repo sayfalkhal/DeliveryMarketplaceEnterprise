@@ -382,4 +382,117 @@ class AppLocalizationsAr extends AppLocalizations {
   String adminAccountCreatedReference(Object accountId) {
     return 'تم إنشاء الحساب $accountId.';
   }
+
+  @override
+  String get storesTitle => 'المتاجر';
+
+  @override
+  String get storesLoadFailed => 'تعذر تحميل المتاجر.';
+
+  @override
+  String get storesEmpty => 'لا توجد متاجر.';
+
+  @override
+  String get storeCreate => 'إنشاء متجر';
+
+  @override
+  String get storeEdit => 'تعديل المتجر';
+
+  @override
+  String get storeDelete => 'حذف المتجر';
+
+  @override
+  String get storeNameArabic => 'الاسم بالعربية';
+
+  @override
+  String get storeNameEnglish => 'الاسم بالإنكليزية';
+
+  @override
+  String get storeCategories => 'التصنيفات';
+
+  @override
+  String get storeStatus => 'الحالة';
+
+  @override
+  String get storeStatusUnavailable => 'الحالة غير متاحة';
+
+  @override
+  String get storeVisibility => 'الظهور';
+
+  @override
+  String get storeVisible => 'ظاهر للزبائن';
+
+  @override
+  String get storeHidden => 'مخفي عن الزبائن';
+
+  @override
+  String get storeOpen => 'مفتوح';
+
+  @override
+  String get storeClosed => 'مغلق';
+
+  @override
+  String get storeSuspended => 'موقوف';
+
+  @override
+  String get storeSave => 'حفظ';
+
+  @override
+  String get storeCancel => 'إلغاء';
+
+  @override
+  String get storeSaved => 'تم حفظ المتجر.';
+
+  @override
+  String get storeDeleted => 'تم حذف المتجر.';
+
+  @override
+  String get storeSaveFailed => 'تعذر حفظ المتجر.';
+
+  @override
+  String get storeRequiredFields =>
+      'أدخل اسمي المتجر واختر الحالة وخيار الظهور.';
+
+  @override
+  String get storeDeleteFailed => 'تعذر حذف المتجر.';
+
+  @override
+  String get storeCategoryTitle => 'تصنيفات المتاجر';
+
+  @override
+  String get storeCategoryCreate => 'إنشاء تصنيف';
+
+  @override
+  String get storeCategoryEdit => 'تعديل التصنيف';
+
+  @override
+  String get storeCategoryDelete => 'حذف التصنيف';
+
+  @override
+  String get storeCategoryDeleteFailed =>
+      'تعذر حذف التصنيف. قد يكون مرتبطاً بمتجر.';
+
+  @override
+  String get storeCategoryNameArabic => 'اسم التصنيف بالعربية';
+
+  @override
+  String get storeCategoryNameEnglish => 'اسم التصنيف بالإنكليزية';
+
+  @override
+  String get storeCategorySaved => 'تم حفظ التصنيف.';
+
+  @override
+  String get storeCategorySaveFailed => 'تعذر حفظ التصنيف.';
+
+  @override
+  String get storeCategoryRequiredFields => 'أدخل اسمي التصنيف قبل الحفظ.';
+
+  @override
+  String get storeCategoryDeleted => 'تم حذف التصنيف.';
+
+  @override
+  String get storeCategoryEmpty => 'لا توجد تصنيفات.';
+
+  @override
+  String get storeCategoryLoadFailed => 'تعذر تحميل تصنيفات المتاجر.';
 }

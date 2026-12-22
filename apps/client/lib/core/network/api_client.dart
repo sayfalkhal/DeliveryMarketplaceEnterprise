@@ -69,6 +69,11 @@ final class ApiClient {
     bool authenticated = false,
   }) => _send('PATCH', path, body: body, authenticated: authenticated);
 
+  Future<Map<String, dynamic>> deleteJson(
+    String path, {
+    bool authenticated = false,
+  }) => _send('DELETE', path, authenticated: authenticated);
+
   Future<Map<String, dynamic>> _send(
     String method,
     String path, {

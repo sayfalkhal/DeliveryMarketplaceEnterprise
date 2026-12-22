@@ -5,10 +5,12 @@ on:
     branches:
       - 'batch/B02'
       - 'batch/B03'
+      - 'batch/B04'
   pull_request:
     branches:
       - 'batch/B02'
       - 'batch/B03'
+      - 'batch/B04'
   workflow_dispatch:
 
 permissions:

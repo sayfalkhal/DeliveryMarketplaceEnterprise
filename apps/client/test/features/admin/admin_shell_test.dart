@@ -64,6 +64,87 @@ void main() {
     }
   });
 
+  testWidgets('stores navigation requires a store or category view grant', (
+    tester,
+  ) async {
+    Future<void> check(Set<AuthorizationGrant> grants, bool visible) async {
+      final calls = <String>[];
+      final http = FakeApiHttpClient((method, uri, headers, body) {
+        calls.add('${method.toUpperCase()} ${uri.path}');
+        if (uri.path == '/api/admin/stores') {
+          return (statusCode: HttpStatus.ok, body: {'stores': []});
+        }
+        if (uri.path == '/api/admin/store-categories') {
+          return (statusCode: HttpStatus.ok, body: {'categories': []});
+        }
+        return (statusCode: HttpStatus.ok, body: {'events': []});
+      });
+      final store = _MemoryTokenStore();
+      final api = ApiClient(
+        baseUri: Uri.parse('http://fixture.test/'),
+        tokenStore: store,
+        httpClient: http,
+      );
+      try {
+        await tester.pumpWidget(
+          _app(
+            AdminShell(
+              key: ValueKey('stores-grant-${grants.hashCode}'),
+              apiClient: api,
+              tokenStore: store,
+              initialGrants: {
+                const AuthorizationGrant(
+                  screenKey: 'admin.audit.suspicious_events',
+                  actionKey: 'view',
+                ),
+                ...grants,
+              },
+              onSignedOut: (_) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Stores'), visible ? findsOneWidget : findsNothing);
+        expect(
+          calls.where((call) => call.endsWith('/api/admin/stores')),
+          isEmpty,
+        );
+        if (visible) {
+          await tester.tap(find.text('Stores'));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('admin-stores-route')), findsOneWidget);
+          expect(
+            calls,
+            contains(
+              grants.any((grant) => grant.allows('admin.stores', 'view'))
+                  ? 'GET /api/admin/stores'
+                  : 'GET /api/admin/store-categories',
+            ),
+          );
+        }
+      } finally {
+        api.close(force: true);
+        http.close(force: true);
+      }
+    }
+
+    await check({
+      const AuthorizationGrant(screenKey: 'admin.stores', actionKey: 'add'),
+    }, false);
+    await check({
+      const AuthorizationGrant(screenKey: 'admin.stores', actionKey: 'edit'),
+    }, false);
+    await check({
+      const AuthorizationGrant(screenKey: 'admin.stores', actionKey: 'view'),
+    }, true);
+    await check({
+      const AuthorizationGrant(
+        screenKey: 'admin.store_categories',
+        actionKey: 'view',
+      ),
+    }, true);
+  });
+
   testWidgets(
     'accounts editors can open requester approval history without pending access',
     (tester) async {
