@@ -8,6 +8,7 @@ import 'package:delivery_marketplace_client/features/admin_branches/admin_branch
 import 'package:delivery_marketplace_client/features/admin_branches/admin_branches_service.dart';
 import 'package:delivery_marketplace_client/features/admin_stores/admin_stores_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_stores/admin_stores_service.dart';
+import 'package:delivery_marketplace_client/features/admin_stores/media/store_media_service.dart';
 import 'package:delivery_marketplace_client/features/audit/suspicious_events_screen.dart';
 import 'package:delivery_marketplace_client/features/authorizations/authorization_grant.dart';
 import 'package:delivery_marketplace_client/features/authorizations/authorization_service.dart';
@@ -217,6 +218,7 @@ final class _AdminShellState extends State<AdminShell> {
         ? AdminStoresScreen(
             key: const ValueKey('admin-stores-route'),
             service: AdminStoresService(widget.apiClient),
+            mediaService: StoreMediaService(widget.apiClient),
             canViewStores: _grants.any(
               (grant) => grant.allows(widget.storesScreenKey, 'view'),
             ),

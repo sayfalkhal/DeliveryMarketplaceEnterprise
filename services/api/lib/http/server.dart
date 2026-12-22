@@ -15,6 +15,7 @@ import 'admin_accounts/admin_account_routes.dart';
 import 'admin_accounts/employee_auth_routes.dart';
 import 'approvals/sensitive_approval_routes.dart';
 import 'stores/branch_routes.dart';
+import 'stores/store_media_routes.dart';
 import 'stores/store_routes.dart';
 import 'authentication/bearer_token_middleware.dart';
 
@@ -27,6 +28,7 @@ Future<HttpServer> startApiServer({
   SensitiveApprovalService? sensitiveApprovalService,
   StoreRoutes? storeRoutes,
   BranchRoutes? branchRoutes,
+  StoreMediaRoutes? storeMediaRoutes,
   ApiServerTlsConfig? tlsConfig,
   bool allowInsecureHttpForTests = false,
   int port = 8080,
@@ -70,6 +72,7 @@ Future<HttpServer> startApiServer({
         adminAccountRoutes,
         storeRoutes,
         branchRoutes,
+        storeMediaRoutes,
         suspiciousEventsApi,
         approvalRoutes,
         authentication,
@@ -87,6 +90,7 @@ Future<void> _handleRequest(
   AdminAccountRoutes adminAccountRoutes,
   StoreRoutes? storeRoutes,
   BranchRoutes? branchRoutes,
+  StoreMediaRoutes? storeMediaRoutes,
   SuspiciousEventsApi? suspiciousEventsApi,
   SensitiveApprovalRoutes? approvalRoutes,
   BearerTokenMiddleware authentication,
@@ -136,6 +140,12 @@ Future<void> _handleRequest(
       await activeBranchRoutes.handlePublic(request);
       return;
     }
+    final activeStoreMediaRoutes = storeMediaRoutes;
+    if (activeStoreMediaRoutes != null &&
+        activeStoreMediaRoutes.matchesPublic(request)) {
+      await activeStoreMediaRoutes.handlePublic(request);
+      return;
+    }
     final isAdminIdentityRoute =
         request.method == 'GET' && path == '/api/admin/auth/me';
     final isAdminManagementRoute = adminAccountRoutes.matches(request);
@@ -144,6 +154,9 @@ Future<void> _handleRequest(
         activeStoreRoutes != null && activeStoreRoutes.matches(request);
     final isBranchManagementRoute =
         activeBranchRoutes != null && activeBranchRoutes.matchesAdmin(request);
+    final isStoreMediaManagementRoute =
+        activeStoreMediaRoutes != null &&
+        activeStoreMediaRoutes.matchesAdmin(request);
     final activeApprovalRoutes = approvalRoutes;
     final isSensitiveApprovalRoute =
         activeApprovalRoutes != null && activeApprovalRoutes.matches(request);
@@ -157,6 +170,7 @@ Future<void> _handleRequest(
         isAdminManagementRoute ||
         isStoreManagementRoute ||
         isBranchManagementRoute ||
+        isStoreMediaManagementRoute ||
         isSuspiciousEventsRoute ||
         isSensitiveApprovalRoute ||
         (request.method == 'GET' &&
@@ -197,6 +211,8 @@ Future<void> _handleRequest(
             claims.principalKind != SessionPrincipalKind.employee) ||
         (isBranchManagementRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
+        (isStoreMediaManagementRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
         (isCustomerIdentityRoute &&
             claims.principalKind != SessionPrincipalKind.customer)) {
       await _respond(request.response, HttpStatus.unauthorized, {
@@ -220,6 +236,14 @@ Future<void> _handleRequest(
 
     if (isBranchManagementRoute) {
       await activeBranchRoutes.handleAdmin(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isStoreMediaManagementRoute) {
+      await activeStoreMediaRoutes.handleAdmin(
         request,
         actorAccountId: claims.accountId,
       );

@@ -1,4 +1,6 @@
 import 'package:delivery_marketplace_client/features/admin_stores/admin_stores_service.dart';
+import 'package:delivery_marketplace_client/features/admin_stores/media/admin_store_media_panel.dart';
+import 'package:delivery_marketplace_client/features/admin_stores/media/store_media_service.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
@@ -6,6 +8,7 @@ final class AdminStoresScreen extends StatefulWidget {
   const AdminStoresScreen({
     super.key,
     required this.service,
+    this.mediaService,
     required this.canViewStores,
     required this.canCreate,
     required this.canEdit,
@@ -17,6 +20,7 @@ final class AdminStoresScreen extends StatefulWidget {
   });
 
   final AdminStoresService service;
+  final StoreMediaService? mediaService;
   final bool canViewStores;
   final bool canCreate;
   final bool canEdit;
@@ -164,6 +168,12 @@ final class _AdminStoresScreenState extends State<AdminStoresScreen> {
             for (final category in store.categories)
               Text(category.localizedName(languageCode)),
           ],
+          if (widget.mediaService != null && widget.canViewStores)
+            AdminStoreMediaPanel(
+              storeId: store.storeId,
+              service: widget.mediaService!,
+              canEdit: widget.canEdit,
+            ),
           if (widget.canEdit || widget.canDelete) ...[
             const SizedBox(height: 8),
             Wrap(

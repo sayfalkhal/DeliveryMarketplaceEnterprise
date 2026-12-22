@@ -508,6 +508,43 @@ class AppLocalizationsEn extends AppLocalizations {
   String get branchesTitle => 'Branches';
 
   @override
+  String get storeLogo => 'Store logo';
+
+  @override
+  String get storeCover => 'Cover image';
+
+  @override
+  String get storeMediaMissing => 'No image uploaded.';
+
+  @override
+  String get storeMediaUpload => 'Upload image';
+
+  @override
+  String get storeMediaReplace => 'Replace image';
+
+  @override
+  String get storeMediaDelete => 'Delete image';
+
+  @override
+  String get storeMediaLoadFailed => 'Could not load this image.';
+
+  @override
+  String get storeMediaUploadFailed => 'Could not upload this image.';
+
+  @override
+  String get storeMediaDeleteFailed => 'Could not delete this image.';
+
+  @override
+  String get storeMediaUploading => 'Uploading image…';
+
+  @override
+  String get storeMediaInvalidFile =>
+      'Choose a PNG, JPEG, or WebP image within the configured size limit.';
+
+  @override
+  String get storeMediaSaved => 'Image saved.';
+
+  @override
   String get branchesStore => 'Store';
 
   @override

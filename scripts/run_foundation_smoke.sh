@@ -23,6 +23,8 @@ export S3_SECRET_ACCESS_KEY=placeholder-t020-secret-key
 export S3_BUCKET=delivery-t020-test
 export S3_REGION=us-east-1
 export S3_USE_PATH_STYLE=true
+export STORE_MEDIA_MAX_BYTES=5242880
+export STORE_MEDIA_ALLOWED_MIME_TYPES=image/jpeg,image/png,image/webp
 export NO_PROXY=localhost,127.0.0.1
 
 run_stage() {
@@ -77,4 +79,8 @@ run_stage 'Dart API analysis' \
 
 run_stage 'Dart API integration smoke test' \
   bash -c 'cd -- "$1" && dart test test/integration/foundation_smoke_test.dart --reporter expanded' \
+  _ "$repo_root/services/api"
+
+run_stage 'Store media S3 upload and authorization integration test' \
+  bash -c 'cd -- "$1" && dart test test/media/store_media_http_test.dart --reporter expanded' \
   _ "$repo_root/services/api"
