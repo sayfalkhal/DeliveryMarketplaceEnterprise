@@ -101,6 +101,720 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delivery Marketplace'**
   String get appTitle;
+
+  /// No description provided for @authTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get authTitle;
+
+  /// No description provided for @authCustomer.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer'**
+  String get authCustomer;
+
+  /// No description provided for @authEmployee.
+  ///
+  /// In en, this message translates to:
+  /// **'Employee'**
+  String get authEmployee;
+
+  /// No description provided for @authPhoneNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone number'**
+  String get authPhoneNumber;
+
+  /// No description provided for @authVerificationCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification code'**
+  String get authVerificationCode;
+
+  /// No description provided for @authUsername.
+  ///
+  /// In en, this message translates to:
+  /// **'Username'**
+  String get authUsername;
+
+  /// No description provided for @authPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get authPassword;
+
+  /// No description provided for @authSendCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Send code'**
+  String get authSendCode;
+
+  /// No description provided for @authVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify and sign in'**
+  String get authVerify;
+
+  /// No description provided for @authUseAnotherNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Use another number'**
+  String get authUseAnotherNumber;
+
+  /// No description provided for @authEmployeeSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Employee sign in'**
+  String get authEmployeeSignIn;
+
+  /// No description provided for @authOtpChallengeReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the verification code when available.'**
+  String get authOtpChallengeReady;
+
+  /// No description provided for @authEnterPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid phone number.'**
+  String get authEnterPhone;
+
+  /// No description provided for @authEnterCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the verification code.'**
+  String get authEnterCode;
+
+  /// No description provided for @authEnterEmployeeCredentials.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your username and password.'**
+  String get authEnterEmployeeCredentials;
+
+  /// No description provided for @authSignInFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in failed. Check your details and try again.'**
+  String get authSignInFailed;
+
+  /// No description provided for @authInvalidResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'The server returned an invalid response.'**
+  String get authInvalidResponse;
+
+  /// No description provided for @authServiceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The service is unavailable. Try again.'**
+  String get authServiceUnavailable;
+
+  /// No description provided for @sessionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions'**
+  String get sessionTitle;
+
+  /// No description provided for @sessionCurrentDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'This device'**
+  String get sessionCurrentDevice;
+
+  /// No description provided for @sessionStartedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Started'**
+  String get sessionStartedAt;
+
+  /// No description provided for @sessionExpiresAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires'**
+  String get sessionExpiresAt;
+
+  /// No description provided for @sessionRevoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out this session'**
+  String get sessionRevoke;
+
+  /// No description provided for @sessionLogOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get sessionLogOut;
+
+  /// No description provided for @sessionEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions found.'**
+  String get sessionEmpty;
+
+  /// No description provided for @sessionRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'Session signed out.'**
+  String get sessionRevoked;
+
+  /// No description provided for @sessionLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load sessions. Try again.'**
+  String get sessionLoadFailed;
+
+  /// No description provided for @sessionRevoking.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing out session…'**
+  String get sessionRevoking;
+
+  /// No description provided for @adminAccountsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Accounts'**
+  String get adminAccountsTitle;
+
+  /// No description provided for @adminAccountsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load accounts. Check your access and try again.'**
+  String get adminAccountsLoadFailed;
+
+  /// No description provided for @adminAccountsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No accounts found.'**
+  String get adminAccountsEmpty;
+
+  /// No description provided for @adminAccountId.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get adminAccountId;
+
+  /// No description provided for @adminAccountStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get adminAccountStatus;
+
+  /// No description provided for @adminAccountRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Role'**
+  String get adminAccountRole;
+
+  /// No description provided for @adminAssignRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Assign role'**
+  String get adminAssignRole;
+
+  /// No description provided for @adminRolePicker.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a role'**
+  String get adminRolePicker;
+
+  /// No description provided for @adminAssign.
+  ///
+  /// In en, this message translates to:
+  /// **'Assign'**
+  String get adminAssign;
+
+  /// No description provided for @adminAssignmentFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not assign this role.'**
+  String get adminAssignmentFailed;
+
+  /// No description provided for @adminAssignmentComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Role assignment saved.'**
+  String get adminAssignmentComplete;
+
+  /// No description provided for @adminNoDynamicRoles.
+  ///
+  /// In en, this message translates to:
+  /// **'No roles are available for assignment.'**
+  String get adminNoDynamicRoles;
+
+  /// No description provided for @adminPermissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Permissions'**
+  String get adminPermissions;
+
+  /// No description provided for @adminApprovalsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sensitive approvals'**
+  String get adminApprovalsTitle;
+
+  /// No description provided for @adminApprovalsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No pending approvals.'**
+  String get adminApprovalsEmpty;
+
+  /// No description provided for @adminApprovalsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load approvals. Check your access and try again.'**
+  String get adminApprovalsLoadFailed;
+
+  /// No description provided for @adminApprovalTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Target'**
+  String get adminApprovalTarget;
+
+  /// No description provided for @adminApprovalRequester.
+  ///
+  /// In en, this message translates to:
+  /// **'Requested by account'**
+  String get adminApprovalRequester;
+
+  /// No description provided for @adminApprovalApprove.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get adminApprovalApprove;
+
+  /// No description provided for @adminApprovalReject.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get adminApprovalReject;
+
+  /// No description provided for @adminApprovalSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get adminApprovalSaving;
+
+  /// No description provided for @adminApprovalRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Approval recorded.'**
+  String get adminApprovalRecorded;
+
+  /// No description provided for @adminApprovalRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Request rejected.'**
+  String get adminApprovalRejected;
+
+  /// No description provided for @adminApprovalReviewFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not review this request. It may have changed; refresh and try again.'**
+  String get adminApprovalReviewFailed;
+
+  /// No description provided for @adminSecurityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Security review'**
+  String get adminSecurityTitle;
+
+  /// No description provided for @adminSecurityLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load security events. Check your access and try again.'**
+  String get adminSecurityLoadFailed;
+
+  /// No description provided for @adminSecurityEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No events available for review.'**
+  String get adminSecurityEmpty;
+
+  /// No description provided for @adminEventId.
+  ///
+  /// In en, this message translates to:
+  /// **'Event'**
+  String get adminEventId;
+
+  /// No description provided for @adminSystemActor.
+  ///
+  /// In en, this message translates to:
+  /// **'system'**
+  String get adminSystemActor;
+
+  /// No description provided for @adminAdministration.
+  ///
+  /// In en, this message translates to:
+  /// **'Administration'**
+  String get adminAdministration;
+
+  /// No description provided for @adminRefreshPermissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh permissions'**
+  String get adminRefreshPermissions;
+
+  /// No description provided for @adminApprovalsNav.
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals'**
+  String get adminApprovalsNav;
+
+  /// No description provided for @adminSecurityNav.
+  ///
+  /// In en, this message translates to:
+  /// **'Security events'**
+  String get adminSecurityNav;
+
+  /// No description provided for @adminSessionsNav.
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions'**
+  String get adminSessionsNav;
+
+  /// No description provided for @adminChooseArea.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an authorized administration area.'**
+  String get adminChooseArea;
+
+  /// No description provided for @adminNoAreas.
+  ///
+  /// In en, this message translates to:
+  /// **'No administration areas are available for this account.'**
+  String get adminNoAreas;
+
+  /// No description provided for @adminPermissionsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your current permissions.'**
+  String get adminPermissionsLoadFailed;
+
+  /// No description provided for @adminRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get adminRetry;
+
+  /// No description provided for @adminRolePermissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Role permissions'**
+  String get adminRolePermissions;
+
+  /// No description provided for @adminPermissionsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Permission details are unavailable.'**
+  String get adminPermissionsUnavailable;
+
+  /// No description provided for @adminNoPermissions.
+  ///
+  /// In en, this message translates to:
+  /// **'No permissions assigned.'**
+  String get adminNoPermissions;
+
+  /// No description provided for @adminRolesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Roles'**
+  String get adminRolesTitle;
+
+  /// No description provided for @adminRolesLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load roles.'**
+  String get adminRolesLoadFailed;
+
+  /// No description provided for @adminRolesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No roles found.'**
+  String get adminRolesEmpty;
+
+  /// No description provided for @adminCreateRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Create role'**
+  String get adminCreateRole;
+
+  /// No description provided for @adminRoleKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Role key'**
+  String get adminRoleKey;
+
+  /// No description provided for @adminDisplayName.
+  ///
+  /// In en, this message translates to:
+  /// **'Display name'**
+  String get adminDisplayName;
+
+  /// No description provided for @adminRenameRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename role'**
+  String get adminRenameRole;
+
+  /// No description provided for @adminSaveRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Save role'**
+  String get adminSaveRole;
+
+  /// No description provided for @adminRoleCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Role created.'**
+  String get adminRoleCreated;
+
+  /// No description provided for @adminRoleUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Role updated.'**
+  String get adminRoleUpdated;
+
+  /// No description provided for @adminRoleActionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this role.'**
+  String get adminRoleActionFailed;
+
+  /// No description provided for @adminRoleGrants.
+  ///
+  /// In en, this message translates to:
+  /// **'Role permissions'**
+  String get adminRoleGrants;
+
+  /// No description provided for @adminSaveGrants.
+  ///
+  /// In en, this message translates to:
+  /// **'Save permissions'**
+  String get adminSaveGrants;
+
+  /// No description provided for @adminGrantsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Permissions saved.'**
+  String get adminGrantsSaved;
+
+  /// No description provided for @adminRoleSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System role'**
+  String get adminRoleSystem;
+
+  /// No description provided for @adminRoleDynamic.
+  ///
+  /// In en, this message translates to:
+  /// **'Dynamic role'**
+  String get adminRoleDynamic;
+
+  /// No description provided for @adminNoGrantablePermissions.
+  ///
+  /// In en, this message translates to:
+  /// **'No permissions are available to grant.'**
+  String get adminNoGrantablePermissions;
+
+  /// No description provided for @adminSelectRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a role'**
+  String get adminSelectRole;
+
+  /// No description provided for @adminRoleKeyRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a role key.'**
+  String get adminRoleKeyRequired;
+
+  /// No description provided for @adminAccountSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search accounts'**
+  String get adminAccountSearch;
+
+  /// No description provided for @adminAccountSortBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by'**
+  String get adminAccountSortBy;
+
+  /// No description provided for @adminAccountSortId.
+  ///
+  /// In en, this message translates to:
+  /// **'Account ID'**
+  String get adminAccountSortId;
+
+  /// No description provided for @adminAccountSortStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get adminAccountSortStatus;
+
+  /// No description provided for @adminAccountSortRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Role'**
+  String get adminAccountSortRole;
+
+  /// No description provided for @adminAccountPreviousPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
+  String get adminAccountPreviousPage;
+
+  /// No description provided for @adminAccountNextPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
+  String get adminAccountNextPage;
+
+  /// No description provided for @adminAccountPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {page} of {total}'**
+  String adminAccountPage(Object page, Object total);
+
+  /// No description provided for @adminAccountSortAscending.
+  ///
+  /// In en, this message translates to:
+  /// **'Ascending'**
+  String get adminAccountSortAscending;
+
+  /// No description provided for @adminAccountSortDescending.
+  ///
+  /// In en, this message translates to:
+  /// **'Descending'**
+  String get adminAccountSortDescending;
+
+  /// No description provided for @adminCreateStaffAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Create staff account'**
+  String get adminCreateStaffAccount;
+
+  /// No description provided for @adminCreateAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Create account'**
+  String get adminCreateAccount;
+
+  /// No description provided for @adminAccountCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Account created.'**
+  String get adminAccountCreated;
+
+  /// No description provided for @adminAccountCreateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not create this account.'**
+  String get adminAccountCreateFailed;
+
+  /// No description provided for @adminCredentialUsername.
+  ///
+  /// In en, this message translates to:
+  /// **'New username'**
+  String get adminCredentialUsername;
+
+  /// No description provided for @adminRequestCredentialApproval.
+  ///
+  /// In en, this message translates to:
+  /// **'Request credential change approval'**
+  String get adminRequestCredentialApproval;
+
+  /// No description provided for @adminApprovalReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Approval reference'**
+  String get adminApprovalReference;
+
+  /// No description provided for @adminApprovalPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a reviewer.'**
+  String get adminApprovalPending;
+
+  /// No description provided for @adminApprovalApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved. Set the password once to apply this change.'**
+  String get adminApprovalApproved;
+
+  /// No description provided for @adminApprovalRejectedStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected.'**
+  String get adminApprovalRejectedStatus;
+
+  /// No description provided for @adminApprovalConsumed.
+  ///
+  /// In en, this message translates to:
+  /// **'Credentials were set.'**
+  String get adminApprovalConsumed;
+
+  /// No description provided for @adminApprovalStatusUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load approval status.'**
+  String get adminApprovalStatusUnavailable;
+
+  /// No description provided for @adminCredentialRequestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not request approval.'**
+  String get adminCredentialRequestFailed;
+
+  /// No description provided for @adminSetPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Set password'**
+  String get adminSetPassword;
+
+  /// No description provided for @adminOneTimePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'New password'**
+  String get adminOneTimePassword;
+
+  /// No description provided for @adminCredentialsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Credentials updated.'**
+  String get adminCredentialsSaved;
+
+  /// No description provided for @adminCredentialsSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not set credentials. The approval may no longer be usable.'**
+  String get adminCredentialsSaveFailed;
+
+  /// No description provided for @adminRequestCredentials.
+  ///
+  /// In en, this message translates to:
+  /// **'Request credential change'**
+  String get adminRequestCredentials;
+
+  /// No description provided for @adminMyRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'My approval requests'**
+  String get adminMyRequests;
+
+  /// No description provided for @adminTargetAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Target account'**
+  String get adminTargetAccount;
+
+  /// No description provided for @adminAccountCreatedReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Account {accountId} created.'**
+  String adminAccountCreatedReference(Object accountId);
 }
 
 class _AppLocalizationsDelegate

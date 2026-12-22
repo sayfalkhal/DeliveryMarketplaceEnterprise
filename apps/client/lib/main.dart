@@ -1,4 +1,13 @@
+import 'dart:io';
+
 import 'package:delivery_marketplace_client/config/environment.dart';
+import 'package:delivery_marketplace_client/core/network/api_client.dart';
+import 'package:delivery_marketplace_client/core/session/session_token_store.dart';
+import 'package:delivery_marketplace_client/features/auth/auth_screen.dart';
+import 'package:delivery_marketplace_client/features/auth/auth_service.dart';
+import 'package:delivery_marketplace_client/features/authorizations/admin_shell.dart';
+import 'package:delivery_marketplace_client/features/sessions/secure_session_token_store.dart';
+import 'package:delivery_marketplace_client/features/sessions/session_screen.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
 import 'package:delivery_marketplace_client/theme/app_theme.dart';
 
@@ -14,10 +23,14 @@ class DeliveryMarketplaceApp extends StatelessWidget {
     super.key,
     this.environmentConfig,
     this.locale,
+    this.tokenStore,
+    this.httpClient,
   });
 
   final EnvironmentConfig? environmentConfig;
   final Locale? locale;
+  final SessionTokenStore? tokenStore;
+  final HttpClient? httpClient;
 
   @override
   Widget build(BuildContext context) {
@@ -29,11 +42,102 @@ class DeliveryMarketplaceApp extends StatelessWidget {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: Center(child: Text(AppLocalizations.of(context)!.appTitle)),
-        ),
+      home: _ApplicationShell(
+        environmentConfig: environmentConfig ?? EnvironmentConfig.current,
+        tokenStore: tokenStore,
+        httpClient: httpClient,
       ),
     );
   }
+}
+
+final class _ApplicationShell extends StatefulWidget {
+  const _ApplicationShell({
+    required this.environmentConfig,
+    this.tokenStore,
+    this.httpClient,
+  });
+
+  final EnvironmentConfig environmentConfig;
+  final SessionTokenStore? tokenStore;
+  final HttpClient? httpClient;
+
+  @override
+  State<_ApplicationShell> createState() => _ApplicationShellState();
+}
+
+final class _ApplicationShellState extends State<_ApplicationShell> {
+  late final SessionTokenStore _tokenStore;
+  late final ApiClient _apiClient;
+  late final AuthService _authService;
+  late final Future<StoredSessionToken?> _initialSession;
+  StoredSessionToken? _session;
+  bool _initialReadComplete = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tokenStore = widget.tokenStore ?? SecureSessionTokenStore();
+    _apiClient = ApiClient(
+      baseUri: widget.environmentConfig.apiBaseUrl,
+      tokenStore: _tokenStore,
+      httpClient: widget.httpClient,
+    );
+    _authService = AuthService(apiClient: _apiClient, tokenStore: _tokenStore);
+    _initialSession = _readInitialSession();
+  }
+
+  Future<StoredSessionToken?> _readInitialSession() async {
+    try {
+      final stored = await _tokenStore.read();
+      if (stored == null || !stored.expiresAt.isAfter(DateTime.now().toUtc())) {
+        await _tokenStore.clear();
+        return null;
+      }
+      return stored;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _apiClient.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<StoredSessionToken?>(
+    future: _initialSession,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      if (!_initialReadComplete) {
+        _session = snapshot.data;
+        _initialReadComplete = true;
+      }
+      if (_session != null) {
+        if (_session!.principalKind == SessionPrincipalKind.employee) {
+          return AdminShell(
+            key: const ValueKey('employee-admin-shell'),
+            apiClient: _apiClient,
+            tokenStore: _tokenStore,
+            onSignedOut: (_) => setState(() => _session = null),
+          );
+        }
+        return SessionScreen(
+          key: const ValueKey('active-session-screen'),
+          apiClient: _apiClient,
+          tokenStore: _tokenStore,
+          onSignedOut: (_) => setState(() => _session = null),
+        );
+      }
+      return AuthScreen(
+        key: const ValueKey('auth-screen'),
+        authService: _authService,
+        onAuthenticated: (session) => setState(() => _session = session),
+      );
+    },
+  );
 }

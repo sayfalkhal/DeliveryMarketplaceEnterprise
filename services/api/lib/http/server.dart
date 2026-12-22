@@ -1,0 +1,372 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:delivery_marketplace_api/accounts/admin/admin_account_management_service.dart';
+import 'package:delivery_marketplace_api/approvals/sensitive_approval_service.dart';
+import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
+import 'package:delivery_marketplace_api/auth/sessions/session_service.dart';
+import 'package:delivery_marketplace_api/auth/staff/employee_authentication_service.dart';
+import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
+
+import 'api_server_tls_config.dart';
+
+import 'admin_accounts/admin_account_routes.dart';
+import 'admin_accounts/employee_auth_routes.dart';
+import 'approvals/sensitive_approval_routes.dart';
+import 'authentication/bearer_token_middleware.dart';
+
+Future<HttpServer> startApiServer({
+  required CustomerOtpService customerOtpService,
+  required SessionService sessionService,
+  required EmployeeAuthenticationService employeeAuthenticationService,
+  required AdminAccountManagementService adminAccountManagementService,
+  SuspiciousEventsApi? suspiciousEventsApi,
+  SensitiveApprovalService? sensitiveApprovalService,
+  ApiServerTlsConfig? tlsConfig,
+  bool allowInsecureHttpForTests = false,
+  int port = 8080,
+  InternetAddress? address,
+}) async {
+  final authentication = BearerTokenMiddleware(
+    verifySession: sessionService.authenticate,
+  );
+  final employeeRoutes = EmployeeAuthRoutes(employeeAuthenticationService);
+  final adminAccountRoutes = AdminAccountRoutes(adminAccountManagementService);
+  final approvalRoutes = sensitiveApprovalService == null
+      ? null
+      : SensitiveApprovalRoutes(
+          sensitiveApprovalService,
+          adminAccountManagementService,
+        );
+  final bindAddress = address ?? InternetAddress.anyIPv4;
+  final HttpServer server;
+  if (tlsConfig != null) {
+    // Build and validate every external TLS input before opening a listener.
+    final context = tlsConfig.createSecurityContext();
+    server = await HttpServer.bindSecure(bindAddress, port, context);
+  } else {
+    if (!allowInsecureHttpForTests ||
+        !bindAddress.isLoopback ||
+        Platform.environment['APP_ENV'] == 'prod') {
+      throw StateError(
+        'API TLS configuration is required; HTTP is limited to explicit loopback test fixtures.',
+      );
+    }
+    server = await HttpServer.bind(bindAddress, port);
+  }
+
+  server.listen((request) {
+    unawaited(
+      _handleRequest(
+        request,
+        customerOtpService,
+        sessionService,
+        employeeRoutes,
+        adminAccountRoutes,
+        suspiciousEventsApi,
+        approvalRoutes,
+        authentication,
+      ),
+    );
+  });
+  return server;
+}
+
+Future<void> _handleRequest(
+  HttpRequest request,
+  CustomerOtpService customerOtpService,
+  SessionService sessionService,
+  EmployeeAuthRoutes employeeRoutes,
+  AdminAccountRoutes adminAccountRoutes,
+  SuspiciousEventsApi? suspiciousEventsApi,
+  SensitiveApprovalRoutes? approvalRoutes,
+  BearerTokenMiddleware authentication,
+) async {
+  try {
+    if (await employeeRoutes.handle(request)) return;
+
+    if (request.method == 'GET' && request.uri.path == '/health') {
+      await _respond(request.response, HttpStatus.ok, {'status': 'ok'});
+      return;
+    }
+
+    if (request.method == 'GET' && request.uri.path == '/ws') {
+      try {
+        final webSocket = await WebSocketTransformer.upgrade(request);
+        webSocket.listen((_) {}, onError: (_) {});
+      } catch (_) {
+        try {
+          request.response.statusCode = HttpStatus.badRequest;
+          await request.response.close();
+        } catch (_) {
+          // The failed WebSocket upgrade may already have closed the response.
+        }
+      }
+      return;
+    }
+
+    if (request.method == 'POST' &&
+        request.uri.path == '/api/auth/request-otp') {
+      await _requestOtp(request, customerOtpService);
+      return;
+    }
+
+    if (request.method == 'POST' && request.uri.path == '/api/auth/verify') {
+      await _verifyOtpAndCreateSession(
+        request,
+        customerOtpService,
+        sessionService,
+      );
+      return;
+    }
+
+    final path = request.uri.path;
+    final isAdminIdentityRoute =
+        request.method == 'GET' && path == '/api/admin/auth/me';
+    final isAdminManagementRoute = adminAccountRoutes.matches(request);
+    final activeApprovalRoutes = approvalRoutes;
+    final isSensitiveApprovalRoute =
+        activeApprovalRoutes != null && activeApprovalRoutes.matches(request);
+    final activeSuspiciousEventsApi = suspiciousEventsApi;
+    final isSuspiciousEventsRoute =
+        activeSuspiciousEventsApi != null && path == SuspiciousEventsApi.path;
+    final isCustomerIdentityRoute =
+        request.method == 'GET' && path == '/api/me';
+    final isProtectedRoute =
+        isAdminIdentityRoute ||
+        isAdminManagementRoute ||
+        isSuspiciousEventsRoute ||
+        isSensitiveApprovalRoute ||
+        (request.method == 'GET' &&
+            (path == '/api/me' || path == '/api/sessions')) ||
+        (request.method == 'POST' &&
+            (path == '/api/sessions/current/rotate' ||
+                RegExp(r'^/api/sessions/[0-9]+/revoke$').hasMatch(path)));
+
+    if (!isProtectedRoute) {
+      await _respond(request.response, HttpStatus.notFound, {
+        'error': 'not_found',
+      });
+      return;
+    }
+
+    final claims = await authentication.authenticate(request);
+    if (isSuspiciousEventsRoute) {
+      await activeSuspiciousEventsApi.handle(request, claims: claims);
+      return;
+    }
+
+    if (isSensitiveApprovalRoute) {
+      if (claims == null ||
+          claims.principalKind != SessionPrincipalKind.employee) {
+        await _respond(request.response, HttpStatus.unauthorized, {
+          'error': 'unauthorized',
+        });
+        return;
+      }
+      await activeApprovalRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (claims == null ||
+        ((isAdminIdentityRoute || isAdminManagementRoute) &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isCustomerIdentityRoute &&
+            claims.principalKind != SessionPrincipalKind.customer)) {
+      await _respond(request.response, HttpStatus.unauthorized, {
+        'error': 'unauthorized',
+      });
+      return;
+    }
+
+    if (isAdminManagementRoute) {
+      await adminAccountRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isAdminIdentityRoute ||
+        (request.method == 'GET' && path == '/api/me')) {
+      await _respond(request.response, HttpStatus.ok, {
+        'accountId': claims.accountId,
+        'sessionId': claims.sessionId,
+        'expiresAt': claims.expiresAt.toUtc().toIso8601String(),
+      });
+      return;
+    }
+
+    if (request.method == 'GET' && path == '/api/sessions') {
+      final sessions = await sessionService.listOwnedSessions(
+        accountId: claims.accountId,
+        principalKind: claims.principalKind,
+      );
+      await _respond(request.response, HttpStatus.ok, {
+        'sessions': [
+          for (final session in sessions)
+            {
+              'sessionId': session.sessionId,
+              'deviceId': session.deviceId,
+              'createdAt': session.createdAt.toUtc().toIso8601String(),
+              'expiresAt': session.expiresAt.toUtc().toIso8601String(),
+              'revokedAt': session.revokedAt?.toUtc().toIso8601String(),
+            },
+        ],
+      });
+      return;
+    }
+
+    if (request.method == 'POST' && path == '/api/sessions/current/rotate') {
+      final receipt = await sessionService.rotateSession(
+        sessionId: claims.sessionId,
+        accountId: claims.accountId,
+        principalKind: claims.principalKind,
+      );
+      if (receipt == null) {
+        await _respond(request.response, HttpStatus.unauthorized, {
+          'error': 'unauthorized',
+        });
+        return;
+      }
+
+      await _respond(request.response, HttpStatus.ok, {
+        'token': receipt.token,
+        'sessionId': receipt.sessionId,
+        'expiresAt': receipt.expiresAt.toUtc().toIso8601String(),
+      });
+      return;
+    }
+
+    final match = RegExp(r'^/api/sessions/([0-9]+)/revoke$').firstMatch(path);
+    final sessionId = match == null ? null : int.tryParse(match.group(1)!);
+    if (sessionId == null) {
+      await _respond(request.response, HttpStatus.notFound, {
+        'error': 'not_found',
+      });
+      return;
+    }
+
+    final revoked = await sessionService.revokeOwnedSession(
+      accountId: claims.accountId,
+      sessionId: sessionId,
+      principalKind: claims.principalKind,
+    );
+    if (!revoked) {
+      await _respond(request.response, HttpStatus.forbidden, {
+        'error': 'forbidden',
+      });
+      return;
+    }
+
+    await _respond(request.response, HttpStatus.ok, {'revoked': true});
+  } catch (_) {
+    await _respond(request.response, HttpStatus.internalServerError, {
+      'error': 'internal_server_error',
+    });
+  }
+}
+
+Future<void> _requestOtp(
+  HttpRequest request,
+  CustomerOtpService customerOtpService,
+) async {
+  final Object? decodedBody;
+  try {
+    decodedBody = jsonDecode(await utf8.decoder.bind(request).join());
+  } catch (_) {
+    await _respond(request.response, HttpStatus.badRequest, {
+      'error': 'invalid_request',
+    });
+    return;
+  }
+
+  if (decodedBody is! Map<String, dynamic> ||
+      decodedBody['phoneNumber'] is! String ||
+      (decodedBody['phoneNumber'] as String).trim().isEmpty) {
+    await _respond(request.response, HttpStatus.badRequest, {
+      'error': 'invalid_request',
+    });
+    return;
+  }
+
+  final receipt = await customerOtpService.request(
+    phoneNumber: decodedBody['phoneNumber'] as String,
+  );
+  if (receipt == null) {
+    await _respond(request.response, HttpStatus.unauthorized, {
+      'error': 'unauthorized',
+    });
+    return;
+  }
+
+  await _respond(request.response, HttpStatus.ok, {
+    'challengeId': receipt.challengeId,
+    'expiresAt': receipt.expiresAt.toUtc().toIso8601String(),
+  });
+}
+
+Future<void> _verifyOtpAndCreateSession(
+  HttpRequest request,
+  CustomerOtpService customerOtpService,
+  SessionService sessionService,
+) async {
+  final Object? decodedBody;
+  try {
+    decodedBody = jsonDecode(await utf8.decoder.bind(request).join());
+  } catch (_) {
+    await _respond(request.response, HttpStatus.badRequest, {
+      'error': 'invalid_request',
+    });
+    return;
+  }
+
+  if (decodedBody is! Map<String, dynamic> ||
+      decodedBody['challengeId'] is! int ||
+      decodedBody['code'] is! String) {
+    await _respond(request.response, HttpStatus.badRequest, {
+      'error': 'invalid_request',
+    });
+    return;
+  }
+
+  final verified = await customerOtpService.verify(
+    challengeId: decodedBody['challengeId'] as int,
+    code: decodedBody['code'] as String,
+  );
+  if (verified == null) {
+    await _respond(request.response, HttpStatus.unauthorized, {
+      'error': 'unauthorized',
+    });
+    return;
+  }
+
+  final receipt = await sessionService.createSession(
+    customer: verified,
+    deviceId: request.headers.value('X-Device-Id'),
+  );
+  if (receipt == null) {
+    await _respond(request.response, HttpStatus.unauthorized, {
+      'error': 'unauthorized',
+    });
+    return;
+  }
+
+  await _respond(request.response, HttpStatus.ok, {
+    'token': receipt.token,
+    'sessionId': receipt.sessionId,
+    'expiresAt': receipt.expiresAt.toUtc().toIso8601String(),
+  });
+}
+
+Future<void> _respond(
+  HttpResponse response,
+  int statusCode,
+  Map<String, Object?> body,
+) async {
+  response.statusCode = statusCode;
+  response.headers.contentType = ContentType.json;
+  response.write(jsonEncode(body));
+  await response.close();
+}

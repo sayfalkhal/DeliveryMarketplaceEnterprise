@@ -10,12 +10,17 @@ void main() {
     const host = 'fixture-host-value';
     const database = 'fixture-database-value';
     const username = 'fixture-username-value';
-    final missingHost = await _runMigrationCli({});
+    final missingHost = await _runMigrationCli({
+      'APP_ENV': 'test',
+      'PGSSLMODE': 'disable',
+    });
     final missingHostOutput = '${missingHost.stdout}\n${missingHost.stderr}';
     expect(missingHost.exitCode, isNot(0));
     expect(missingHostOutput, contains('PGHOST'));
 
     final missingPassword = await _runMigrationCli({
+      'APP_ENV': 'test',
+      'PGSSLMODE': 'disable',
       'PGHOST': host,
       'PGDATABASE': database,
       'PGUSER': username,
@@ -63,13 +68,56 @@ void main() {
           ),
         ]);
 
+        final approvalPermission = await firstConnection.execute(
+          Sql.named('''
+            SELECT permission_id
+            FROM permissions
+            WHERE screen_key = @screenKey AND action_key = @actionKey
+          '''),
+          parameters: {'screenKey': 'admin.approvals', 'actionKey': 'approve'},
+        );
+        final approvalPermissionGrants = await firstConnection.execute(
+          Sql.named('''
+            SELECT COUNT(*)
+            FROM role_permission_grants
+            WHERE permission_id = @permissionId
+          '''),
+          parameters: {'permissionId': approvalPermission.single[0]},
+        );
+        expect(approvalPermissionGrants.single[0], 0);
+
         final firstRunVersions = await _readVersions(firstConnection);
-        expect(firstRunVersions, ['0001_baseline.sql']);
+        expect(firstRunVersions, [
+          '0001_baseline.sql',
+          '0002_accounts_and_roles.sql',
+          '0003_permissions_and_grants.sql',
+          '0004_customer_otp_challenges.sql',
+          '0005_account_sessions.sql',
+          '0006_customer_otp_request_time.sql',
+          '0007_employee_authentication.sql',
+          '0008_audit_events.sql',
+          '0009_sensitive_approval_requests.sql',
+          '0010_approval_permission_action.sql',
+          '0011_credential_versions.sql',
+        ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
           firstConnection,
         );
-        expect(tablesAfterFirstRun, ['schema_migrations']);
+        expect(tablesAfterFirstRun, [
+          'account_credentials',
+          'account_resource_scopes',
+          'account_sessions',
+          'accounts',
+          'audit_events',
+          'customer_otp_challenges',
+          'permissions',
+          'role_permission_grants',
+          'roles',
+          'schema_migrations',
+          'sensitive_approval_requests',
+          'staff_login_attempts',
+        ]);
 
         await applyMigrations(
           connection: firstConnection,
@@ -77,9 +125,32 @@ void main() {
         );
 
         final secondRunVersions = await _readVersions(firstConnection);
-        expect(secondRunVersions, ['0001_baseline.sql']);
+        expect(secondRunVersions, [
+          '0001_baseline.sql',
+          '0002_accounts_and_roles.sql',
+          '0003_permissions_and_grants.sql',
+          '0004_customer_otp_challenges.sql',
+          '0005_account_sessions.sql',
+          '0006_customer_otp_request_time.sql',
+          '0007_employee_authentication.sql',
+          '0008_audit_events.sql',
+          '0009_sensitive_approval_requests.sql',
+          '0010_approval_permission_action.sql',
+          '0011_credential_versions.sql',
+        ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
+          'account_credentials',
+          'account_resource_scopes',
+          'account_sessions',
+          'accounts',
+          'audit_events',
+          'customer_otp_challenges',
+          'permissions',
+          'role_permission_grants',
+          'roles',
           'schema_migrations',
+          'sensitive_approval_requests',
+          'staff_login_attempts',
         ]);
       } finally {
         try {

@@ -12,6 +12,13 @@ RUN dart compile exe bin/server.dart -o /app/server
 FROM dart:3.14.3
 
 WORKDIR /app
+
+# ApiServerTlsConfig validates certificate dates and key pairing with OpenSSL
+# before binding. Keep OpenSSL in the runtime stage for the compiled server.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends openssl ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
 COPY --from=build --chown=65532:65532 /app/server /app/server
 
 USER 65532:65532

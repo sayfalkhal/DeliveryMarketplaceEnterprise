@@ -9,7 +9,11 @@ void main() {
   late HttpClient client;
 
   setUp(() async {
-    server = await startServer(port: 0, address: InternetAddress.loopbackIPv4);
+    server = await startServer(
+      port: 0,
+      address: InternetAddress.loopbackIPv4,
+      allowInsecureHttpForTests: true,
+    );
     client = HttpClient();
   });
 

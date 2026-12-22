@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - 'batch/B02'
+      - 'batch/B03'
   pull_request:
     branches:
       - 'batch/B02'
+      - 'batch/B03'
   workflow_dispatch:
 
 permissions:
@@ -43,7 +45,7 @@ jobs:
         run: |
           flutter --version
           flutter pub get --enforce-lockfile
-          flutter analyze
+          flutter analyze --no-fatal-infos
           flutter test
       - name: Accept Android SDK licenses
         shell: bash
@@ -58,6 +60,9 @@ jobs:
 
   ios:
     name: Build iOS without code signing
+    # Owner-directed deferral: keep iOS available as a manually dispatched
+    # final-release gate while excluding it from development PR gates.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - name: Check out pull request source

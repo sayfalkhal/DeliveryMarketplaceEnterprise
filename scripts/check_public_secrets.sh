@@ -5,12 +5,16 @@ set -Eeuo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repo_root="$(cd -- "$script_dir/.." && pwd -P)"
 
+self_test=false
 if [[ "$#" -eq 0 ]]; then
   scan_root="$repo_root"
 elif [[ "$#" -eq 2 && "$1" == '--root' ]]; then
   scan_root="$2"
+elif [[ "$#" -eq 1 && "$1" == '--self-test' ]]; then
+  scan_root="$repo_root"
+  self_test=true
 else
-  printf 'Usage: scripts/check_public_secrets.sh [--root GIT_CHECKOUT]\n' >&2
+  printf 'Usage: scripts/check_public_secrets.sh [--root GIT_CHECKOUT | --self-test]\n' >&2
   exit 2
 fi
 
@@ -21,7 +25,7 @@ fi
 
 scan_root="$(cd -- "$scan_root" && pwd -P)"
 
-python3 - "$scan_root" <<'PY'
+python3 - "$scan_root" "$self_test" <<'PY'
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
@@ -60,21 +64,38 @@ credential_key = (
 )
 credential_assignment = re.compile(
     rf"(?im)\b{credential_key}\b"
-    r"\s*[:=]\s*(?:\"([^\"\r\n]*)\"|'([^'\r\n]*)'|([^\s,;#]+))"
+    r"\s*(?::|=(?![=>]))\s*(?:\"([^\"\r\n]*)\"|'([^'\r\n]*)'|([^\s,;#]+))"
 )
 identifier = r"[A-Za-z_$][A-Za-z0-9_$]*"
-source_reference_value = (
-    rf"(?:{identifier}(?:\.{identifier})*|"
-    rf"{identifier}\[\s*['\"][A-Za-z_][A-Za-z0-9_]*['\"]\s*\]|"
+reference_atom = (
+    rf"(?:{identifier}(?:\.{identifier})*"
+    rf"(?:\[\s*(?:['\"][A-Za-z_][A-Za-z0-9_]*['\"]|[A-Za-z_$][A-Za-z0-9_$]*|[0-9]+)\s*\])?|"
+    rf"@{identifier}|"
     rf"_requiredSetting\(\s*{identifier}\s*,\s*['\"]PG[A-Z0-9_]+['\"]\s*\))"
 )
+source_reference_value = (
+    rf"{reference_atom}"
+    rf"(?:\s+as\s+{identifier}\??)?"
+    rf"(?:(?:\?\.)?{identifier}\s*\([^)]*\))?"
+    rf"(?:\s*\?\?\s*(?:{identifier}(?:\.{identifier})*|"
+    rf"{identifier}\s*\([^)]*\)))?"
+)
 source_reference_assignment = re.compile(
-    rf"(?im)\b{credential_key}\b\s*[:=]\s*{source_reference_value}!?"
-    r"\s*[,;]?\s*(?://[^\r\n]*)?$"
+    rf"(?im)\b{credential_key}\b\s*(?::|=(?![=>]))\s*"
+    rf"{source_reference_value}!?\s*(?=[,;)}}\]\r\n]|$)"
 )
 source_expression_assignment = re.compile(
-    rf"(?im)\b{credential_key}\b\s*[:=]\s*(?:await\s+)?"
+    rf"(?im)\b{credential_key}\b\s*(?::|=(?![=>]))\s*(?:await\s+)?"
     rf"{identifier}(?:\.{identifier})*\s*\("
+)
+environment_key_assignment = re.compile(
+    r"(?im)\b[A-Za-z_$][A-Za-z0-9_$]*EnvironmentKey\s*=\s*"
+    r"['\"][A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)(?:_FILE)?['\"]"
+)
+generated_fixture_path_assignment = re.compile(
+    r"(?im)\b(?:PRIVATE[_-]?KEY|SECRET[_-]?KEY)\s*=\s*"
+    r"\\?\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})"
+    r"[/\\][A-Za-z0-9_./\\-]+"
 )
 source_code_extensions = {
     ".c",
@@ -136,7 +157,14 @@ def is_placeholder(value: str) -> bool:
     normalized = value.strip().strip("\"'").casefold()
     return (
         not normalized
-        or normalized.startswith(("${", "{{", "<"))
+        or normalized.startswith(
+            ("${", "{{", "<", "test-only-", "test_only_", "fixture-", "fixture_")
+        )
+        or any(
+            part.startswith(("test-only-", "test_only_", "fixture-", "fixture_"))
+            for part in normalized.replace("\\", "/").split("/")
+        )
+        or re.match(r"^t[0-9]+-test-only-", normalized) is not None
         or any(marker in normalized for marker in placeholder_markers)
     )
 
@@ -156,6 +184,13 @@ def categories_for(content: str, relative: str) -> set[str]:
         source_reference_spans.extend(
             match.span() for match in source_expression_assignment.finditer(content)
         )
+        source_reference_spans.extend(
+            match.span() for match in environment_key_assignment.finditer(content)
+        )
+        source_reference_spans.extend(
+            match.span()
+            for match in generated_fixture_path_assignment.finditer(content)
+        )
     for match in credential_assignment.finditer(content):
         if any(start <= match.start() < end for start, end in source_reference_spans):
             continue
@@ -164,6 +199,56 @@ def categories_for(content: str, relative: str) -> set[str]:
             categories.add("credential-assignment")
             break
     return categories
+
+
+def run_self_tests() -> None:
+    source_examples = (
+        ('getter', "String get authPassword => 'Password';"),
+        ('comparison', "if (token == null) return null;"),
+        ('named reference', 'tokenStore: store,'),
+        ('typed request field', "password: body['password'] as String,"),
+        ('typed row field', 'passwordHash: row[2] as String,'),
+        ('SQL bind', 's.token_hash = @tokenHash'),
+        ('fallback constructor', '_tokenStore = widget.tokenStore ?? SecureSessionTokenStore();'),
+        ('environment lookup', 'final privateKey = environment[privateKeyEnvironmentKey]?.trim();'),
+        ('typed JSON lookup', "final adminToken = login.jsonBody['token'] as String;"),
+        ('environment key name', "const privateKeyEnvironmentKey = 'API_TLS_PRIVATE_KEY_FILE';"),
+        ('generated key fixture path', r'private_key = \$dir/ca-key.pem'),
+        ('fixture marker', "const token = 'fixture-test-only-token';"),
+        ('fixture path marker', "API_TLS_PRIVATE_KEY_FILE=/run/test-only-api-server.key"),
+        ('test marker', "const password = 'test-only-password';"),
+        ('task-scoped test marker', "const password = 't027-test-only-password';"),
+    )
+    for label, example in source_examples:
+        if categories_for(example, 'sample.dart'):
+            print(
+                f'Secret scanner self-test failed to ignore {label}.',
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
+
+    unsafe_example = "API_KEY: 'synthetic-real-looking-key-12345'"
+    if 'credential-assignment' not in categories_for(
+        unsafe_example,
+        '.github/workflows/secret-fixture.yml',
+    ):
+        print(
+            'Secret scanner self-test failed to reject a credential assignment.',
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+
+    print(
+        'Secret scanner self-test passed (source references ignored; synthetic credential rejected).'
+    )
+
+
+if len(sys.argv) != 3 or sys.argv[2] not in {'true', 'false'}:
+    print('Secret scanner received invalid arguments.', file=sys.stderr)
+    raise SystemExit(2)
+if sys.argv[2] == 'true':
+    run_self_tests()
+    raise SystemExit(0)
 
 findings: list[tuple[str, str]] = []
 scanned = 0

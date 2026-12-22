@@ -13,4 +13,373 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get appTitle => 'سوق التوصيل';
+
+  @override
+  String get authTitle => 'تسجيل الدخول';
+
+  @override
+  String get authCustomer => 'عميل';
+
+  @override
+  String get authEmployee => 'موظف';
+
+  @override
+  String get authPhoneNumber => 'رقم الهاتف';
+
+  @override
+  String get authVerificationCode => 'رمز التحقق';
+
+  @override
+  String get authUsername => 'اسم المستخدم';
+
+  @override
+  String get authPassword => 'كلمة المرور';
+
+  @override
+  String get authSendCode => 'إرسال الرمز';
+
+  @override
+  String get authVerify => 'تحقق وسجّل الدخول';
+
+  @override
+  String get authUseAnotherNumber => 'استخدم رقماً آخر';
+
+  @override
+  String get authEmployeeSignIn => 'تسجيل دخول الموظف';
+
+  @override
+  String get authOtpChallengeReady => 'أدخل رمز التحقق عند استلامه.';
+
+  @override
+  String get authEnterPhone => 'أدخل رقم هاتف صالحاً.';
+
+  @override
+  String get authEnterCode => 'أدخل رمز التحقق.';
+
+  @override
+  String get authEnterEmployeeCredentials => 'أدخل اسم المستخدم وكلمة المرور.';
+
+  @override
+  String get authSignInFailed =>
+      'تعذر تسجيل الدخول. تحقق من البيانات وحاول مجدداً.';
+
+  @override
+  String get authInvalidResponse => 'أعاد الخادم استجابة غير صالحة.';
+
+  @override
+  String get authServiceUnavailable => 'الخدمة غير متاحة. حاول مجدداً.';
+
+  @override
+  String get sessionTitle => 'الجلسات';
+
+  @override
+  String get sessionCurrentDevice => 'هذا الجهاز';
+
+  @override
+  String get sessionStartedAt => 'بدأت';
+
+  @override
+  String get sessionExpiresAt => 'تنتهي';
+
+  @override
+  String get sessionRevoke => 'إنهاء هذه الجلسة';
+
+  @override
+  String get sessionLogOut => 'تسجيل الخروج';
+
+  @override
+  String get sessionEmpty => 'لا توجد جلسات.';
+
+  @override
+  String get sessionRevoked => 'تم إنهاء الجلسة.';
+
+  @override
+  String get sessionLoadFailed => 'تعذر تحميل الجلسات. حاول مجدداً.';
+
+  @override
+  String get sessionRevoking => 'جارٍ إنهاء الجلسة…';
+
+  @override
+  String get adminAccountsTitle => 'الحسابات';
+
+  @override
+  String get adminAccountsLoadFailed =>
+      'تعذر تحميل الحسابات. تحقق من صلاحياتك وحاول مجدداً.';
+
+  @override
+  String get adminAccountsEmpty => 'لم يتم العثور على حسابات.';
+
+  @override
+  String get adminAccountId => 'الحساب';
+
+  @override
+  String get adminAccountStatus => 'الحالة';
+
+  @override
+  String get adminAccountRole => 'الدور';
+
+  @override
+  String get adminAssignRole => 'تعيين دور';
+
+  @override
+  String get adminRolePicker => 'اختر دوراً';
+
+  @override
+  String get adminAssign => 'تعيين';
+
+  @override
+  String get adminAssignmentFailed => 'تعذر تعيين هذا الدور.';
+
+  @override
+  String get adminAssignmentComplete => 'تم حفظ تعيين الدور.';
+
+  @override
+  String get adminNoDynamicRoles => 'لا توجد أدوار متاحة للتعيين.';
+
+  @override
+  String get adminPermissions => 'الصلاحيات';
+
+  @override
+  String get adminApprovalsTitle => 'الموافقات الحساسة';
+
+  @override
+  String get adminApprovalsEmpty => 'لا توجد موافقات معلقة.';
+
+  @override
+  String get adminApprovalsLoadFailed =>
+      'تعذر تحميل الموافقات. تحقق من صلاحياتك وحاول مجدداً.';
+
+  @override
+  String get adminApprovalTarget => 'الهدف';
+
+  @override
+  String get adminApprovalRequester => 'طلبه الحساب';
+
+  @override
+  String get adminApprovalApprove => 'موافقة';
+
+  @override
+  String get adminApprovalReject => 'رفض';
+
+  @override
+  String get adminApprovalSaving => 'جارٍ الحفظ…';
+
+  @override
+  String get adminApprovalRecorded => 'تم تسجيل الموافقة.';
+
+  @override
+  String get adminApprovalRejected => 'تم رفض الطلب.';
+
+  @override
+  String get adminApprovalReviewFailed =>
+      'تعذرت مراجعة الطلب. ربما تغير؛ حدّث الصفحة وحاول مجدداً.';
+
+  @override
+  String get adminSecurityTitle => 'مراجعة الأمان';
+
+  @override
+  String get adminSecurityLoadFailed =>
+      'تعذر تحميل أحداث الأمان. تحقق من صلاحياتك وحاول مجدداً.';
+
+  @override
+  String get adminSecurityEmpty => 'لا توجد أحداث للمراجعة.';
+
+  @override
+  String get adminEventId => 'الحدث';
+
+  @override
+  String get adminSystemActor => 'النظام';
+
+  @override
+  String get adminAdministration => 'الإدارة';
+
+  @override
+  String get adminRefreshPermissions => 'تحديث الصلاحيات';
+
+  @override
+  String get adminApprovalsNav => 'الموافقات';
+
+  @override
+  String get adminSecurityNav => 'أحداث الأمان';
+
+  @override
+  String get adminSessionsNav => 'الجلسات';
+
+  @override
+  String get adminChooseArea => 'اختر قسماً إدارياً مصرحاً به.';
+
+  @override
+  String get adminNoAreas => 'لا توجد أقسام إدارية متاحة لهذا الحساب.';
+
+  @override
+  String get adminPermissionsLoadFailed => 'تعذر تحميل صلاحياتك الحالية.';
+
+  @override
+  String get adminRetry => 'إعادة المحاولة';
+
+  @override
+  String get adminRolePermissions => 'صلاحيات الدور';
+
+  @override
+  String get adminPermissionsUnavailable => 'تفاصيل الصلاحيات غير متاحة.';
+
+  @override
+  String get adminNoPermissions => 'لا توجد صلاحيات معينة.';
+
+  @override
+  String get adminRolesTitle => 'الأدوار';
+
+  @override
+  String get adminRolesLoadFailed => 'تعذر تحميل الأدوار.';
+
+  @override
+  String get adminRolesEmpty => 'لم يتم العثور على أدوار.';
+
+  @override
+  String get adminCreateRole => 'إنشاء دور';
+
+  @override
+  String get adminRoleKey => 'مفتاح الدور';
+
+  @override
+  String get adminDisplayName => 'الاسم الظاهر';
+
+  @override
+  String get adminRenameRole => 'إعادة تسمية الدور';
+
+  @override
+  String get adminSaveRole => 'حفظ الدور';
+
+  @override
+  String get adminRoleCreated => 'تم إنشاء الدور.';
+
+  @override
+  String get adminRoleUpdated => 'تم تحديث الدور.';
+
+  @override
+  String get adminRoleActionFailed => 'تعذر حفظ هذا الدور.';
+
+  @override
+  String get adminRoleGrants => 'صلاحيات الدور';
+
+  @override
+  String get adminSaveGrants => 'حفظ الصلاحيات';
+
+  @override
+  String get adminGrantsSaved => 'تم حفظ الصلاحيات.';
+
+  @override
+  String get adminRoleSystem => 'دور نظام';
+
+  @override
+  String get adminRoleDynamic => 'دور ديناميكي';
+
+  @override
+  String get adminNoGrantablePermissions => 'لا توجد صلاحيات متاحة للمنح.';
+
+  @override
+  String get adminSelectRole => 'اختر دوراً';
+
+  @override
+  String get adminRoleKeyRequired => 'أدخل مفتاح الدور.';
+
+  @override
+  String get adminAccountSearch => 'البحث في الحسابات';
+
+  @override
+  String get adminAccountSortBy => 'الترتيب حسب';
+
+  @override
+  String get adminAccountSortId => 'معرّف الحساب';
+
+  @override
+  String get adminAccountSortStatus => 'الحالة';
+
+  @override
+  String get adminAccountSortRole => 'الدور';
+
+  @override
+  String get adminAccountPreviousPage => 'الصفحة السابقة';
+
+  @override
+  String get adminAccountNextPage => 'الصفحة التالية';
+
+  @override
+  String adminAccountPage(Object page, Object total) {
+    return 'الصفحة $page من $total';
+  }
+
+  @override
+  String get adminAccountSortAscending => 'تصاعدي';
+
+  @override
+  String get adminAccountSortDescending => 'تنازلي';
+
+  @override
+  String get adminCreateStaffAccount => 'إنشاء حساب موظف';
+
+  @override
+  String get adminCreateAccount => 'إنشاء حساب';
+
+  @override
+  String get adminAccountCreated => 'تم إنشاء الحساب.';
+
+  @override
+  String get adminAccountCreateFailed => 'تعذر إنشاء هذا الحساب.';
+
+  @override
+  String get adminCredentialUsername => 'اسم المستخدم الجديد';
+
+  @override
+  String get adminRequestCredentialApproval =>
+      'طلب الموافقة على تغيير بيانات الاعتماد';
+
+  @override
+  String get adminApprovalReference => 'مرجع الموافقة';
+
+  @override
+  String get adminApprovalPending => 'بانتظار المراجع.';
+
+  @override
+  String get adminApprovalApproved =>
+      'تمت الموافقة. عيّن كلمة المرور مرة واحدة لتطبيق التغيير.';
+
+  @override
+  String get adminApprovalRejectedStatus => 'مرفوض.';
+
+  @override
+  String get adminApprovalConsumed => 'تم تعيين بيانات الاعتماد.';
+
+  @override
+  String get adminApprovalStatusUnavailable => 'تعذر تحميل حالة الموافقة.';
+
+  @override
+  String get adminCredentialRequestFailed => 'تعذر طلب الموافقة.';
+
+  @override
+  String get adminSetPassword => 'تعيين كلمة المرور';
+
+  @override
+  String get adminOneTimePassword => 'كلمة المرور الجديدة';
+
+  @override
+  String get adminCredentialsSaved => 'تم تحديث بيانات الاعتماد.';
+
+  @override
+  String get adminCredentialsSaveFailed =>
+      'تعذر تعيين بيانات الاعتماد. ربما لم تعد الموافقة صالحة.';
+
+  @override
+  String get adminRequestCredentials => 'طلب تغيير بيانات الاعتماد';
+
+  @override
+  String get adminMyRequests => 'طلبات الموافقة الخاصة بي';
+
+  @override
+  String get adminTargetAccount => 'الحساب المستهدف';
+
+  @override
+  String adminAccountCreatedReference(Object accountId) {
+    return 'تم إنشاء الحساب $accountId.';
+  }
 }

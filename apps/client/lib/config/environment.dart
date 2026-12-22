@@ -46,6 +46,11 @@ class EnvironmentConfig {
         'API_BASE_URL must be an absolute HTTP or HTTPS URL without credentials.',
       );
     }
+    if (appEnv == 'prod' && apiBaseUrl.scheme != 'https') {
+      throw const FormatException(
+        'API_BASE_URL must use HTTPS when APP_ENV is prod.',
+      );
+    }
 
     return EnvironmentConfig._(appEnv: appEnv, apiBaseUrl: apiBaseUrl);
   }

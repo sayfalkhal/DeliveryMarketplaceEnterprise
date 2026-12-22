@@ -1,0 +1,83 @@
+name: B03 identity and security integration
+
+on:
+  push:
+    branches:
+      - 'batch/B03'
+      - 'task/T030-identity-security-integration'
+  pull_request:
+    branches:
+      - 'batch/B03'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: identity-security-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.3
+
+jobs:
+  identity-security-integration:
+    name: Real API and client identity/security flow
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17.5-alpine
+        env:
+          POSTGRES_DB: delivery_t030_test
+          POSTGRES_USER: delivery_t030_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U delivery_t030_test -d delivery_t030_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGDATABASE: delivery_t030_test
+      PGUSER: delivery_t030_test
+      PGPASSWORD: placeholder-t030-integration-db-password
+      PGSSLMODE: disable
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Download and verify Flutter SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz"
+          curl --fail --location --retry 3 --output "$archive" \
+            "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz"
+          echo '2e33e549e2dc61593bad95296ca55da2bae072c2d84e9c010d80a982037364ce  '"$archive" | sha256sum --check --status
+          tar -xJf "$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Report SDK versions
+        run: |
+          flutter --version
+          dart --version
+
+      - name: Run T030 identity/security integration gate
+        run: bash scripts/run_identity_security_gate.sh
+
+      - name: Summarize evidence and limitations
+        if: success()
+        shell: bash
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          ## T030 identity/security evidence
+
+          - W1 API flow ran against isolated PostgreSQL and the real HTTP server with generated accounts, permissions, sessions, OTP, and approval fixtures.
+          - The compiled API runtime container was exercised against isolated PostgreSQL over a generated, explicitly trusted TLS certificate. The Flutter app stages used this live API for manager account creation, reviewer approval, requester status and one-time credential setup, and restricted new employee login. The run also checked `/health`, `/ws`, account creation and denials, scoped role selection, and allowed/denied access.
+          - SUP-B03-10 owner clarification authorizes only an exact creator scope for the new account, atomically at creation. Reviewer scope is seeded explicitly through existing authorization tables as a Super Admin fixture; the new employee receives no scope or default grants.
+          - No production SMS provider, real customer data, deployment TLS certificate, or production readiness is claimed. Android and Windows builds remain in the existing platform workflow; iOS is deferred to B14 per the owner's decision.
+          EOF
