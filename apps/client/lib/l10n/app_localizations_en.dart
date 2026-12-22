@@ -702,4 +702,45 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get catalogRetry => 'Try again.';
+
+  @override
+  String get catalogVariants => 'Product options';
+
+  @override
+  String get catalogVariantSize => 'Size';
+
+  @override
+  String get catalogVariantColor => 'Color';
+
+  @override
+  String get catalogVariantFlavor => 'Flavor';
+
+  @override
+  String get catalogCreateVariant => 'Add option';
+
+  @override
+  String get catalogEditVariant => 'Edit option';
+
+  @override
+  String get catalogDeleteVariant => 'Delete option';
+
+  @override
+  String get catalogVariantLoadFailed => 'Could not load product options.';
+
+  @override
+  String get catalogVariantSaveFailed => 'Could not save this option.';
+
+  @override
+  String get catalogVariantDeleteFailed => 'Could not delete this option.';
+
+  @override
+  String get catalogVariantEmpty => 'No options have been added.';
+
+  @override
+  String get catalogVariantRequired =>
+      'Enter both Arabic and English option names and choose a type.';
+
+  @override
+  String get catalogVariantConflict =>
+      'An option with these names already exists for this product.';
 }

@@ -82,7 +82,7 @@ run_stage 'Dart API integration smoke test' \
   _ "$repo_root/services/api"
 
 run_stage 'Product catalog PostgreSQL and HTTP integration test' \
-  bash -c 'cd -- "$1" && dart test test/catalog/products/product_catalog_http_test.dart --reporter expanded' \
+  bash -c 'cd -- "$1" && dart test test/catalog/ --reporter expanded' \
   _ "$repo_root/services/api"
 
 run_stage 'Store media S3 upload and authorization integration test' \
