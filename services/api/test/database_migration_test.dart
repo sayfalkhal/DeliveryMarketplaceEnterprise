@@ -101,6 +101,7 @@ void main() {
           '0011_credential_versions.sql',
           '0012_stores.sql',
           '0013_store_branches.sql',
+          '0014_store_media.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -122,6 +123,7 @@ void main() {
           'store_branches',
           'store_categories',
           'store_category_links',
+          'store_media',
           'stores',
         ]);
 
@@ -145,6 +147,7 @@ void main() {
           '0011_credential_versions.sql',
           '0012_stores.sql',
           '0013_store_branches.sql',
+          '0014_store_media.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -162,6 +165,7 @@ void main() {
           'store_branches',
           'store_categories',
           'store_category_links',
+          'store_media',
           'stores',
         ]);
       } finally {
