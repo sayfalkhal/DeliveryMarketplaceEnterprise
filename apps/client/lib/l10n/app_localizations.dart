@@ -522,44 +522,6 @@ abstract class AppLocalizations {
   /// **'Roles'**
   String get adminRolesTitle;
 
-  String get storesTitle;
-  String get storesLoadFailed;
-  String get storesEmpty;
-  String get storeCreate;
-  String get storeEdit;
-  String get storeDelete;
-  String get storeNameArabic;
-  String get storeNameEnglish;
-  String get storeCategories;
-  String get storeStatus;
-  String get storeStatusUnavailable;
-  String get storeVisibility;
-  String get storeVisible;
-  String get storeHidden;
-  String get storeOpen;
-  String get storeClosed;
-  String get storeSuspended;
-  String get storeSave;
-  String get storeCancel;
-  String get storeSaved;
-  String get storeDeleted;
-  String get storeSaveFailed;
-  String get storeRequiredFields;
-  String get storeDeleteFailed;
-  String get storeCategoryTitle;
-  String get storeCategoryCreate;
-  String get storeCategoryEdit;
-  String get storeCategoryDelete;
-  String get storeCategoryDeleteFailed;
-  String get storeCategoryNameArabic;
-  String get storeCategoryNameEnglish;
-  String get storeCategorySaved;
-  String get storeCategorySaveFailed;
-  String get storeCategoryRequiredFields;
-  String get storeCategoryDeleted;
-  String get storeCategoryEmpty;
-  String get storeCategoryLoadFailed;
-
   /// No description provided for @adminRolesLoadFailed.
   ///
   /// In en, this message translates to:
@@ -853,6 +815,228 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Account {accountId} created.'**
   String adminAccountCreatedReference(Object accountId);
+
+  /// No description provided for @storesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Stores'**
+  String get storesTitle;
+
+  /// No description provided for @storesLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load stores.'**
+  String get storesLoadFailed;
+
+  /// No description provided for @storesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No stores found.'**
+  String get storesEmpty;
+
+  /// No description provided for @storeCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create store'**
+  String get storeCreate;
+
+  /// No description provided for @storeEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit store'**
+  String get storeEdit;
+
+  /// No description provided for @storeDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete store'**
+  String get storeDelete;
+
+  /// No description provided for @storeNameArabic.
+  ///
+  /// In en, this message translates to:
+  /// **'Arabic name'**
+  String get storeNameArabic;
+
+  /// No description provided for @storeNameEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'English name'**
+  String get storeNameEnglish;
+
+  /// No description provided for @storeCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Categories'**
+  String get storeCategories;
+
+  /// No description provided for @storeStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get storeStatus;
+
+  /// No description provided for @storeStatusUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Status unavailable'**
+  String get storeStatusUnavailable;
+
+  /// No description provided for @storeVisibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Visibility'**
+  String get storeVisibility;
+
+  /// No description provided for @storeVisible.
+  ///
+  /// In en, this message translates to:
+  /// **'Visible to customers'**
+  String get storeVisible;
+
+  /// No description provided for @storeHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden from customers'**
+  String get storeHidden;
+
+  /// No description provided for @storeOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get storeOpen;
+
+  /// No description provided for @storeClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed'**
+  String get storeClosed;
+
+  /// No description provided for @storeSuspended.
+  ///
+  /// In en, this message translates to:
+  /// **'Suspended'**
+  String get storeSuspended;
+
+  /// No description provided for @storeSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get storeSave;
+
+  /// No description provided for @storeCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get storeCancel;
+
+  /// No description provided for @storeSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Store saved.'**
+  String get storeSaved;
+
+  /// No description provided for @storeDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Store deleted.'**
+  String get storeDeleted;
+
+  /// No description provided for @storeSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this store.'**
+  String get storeSaveFailed;
+
+  /// No description provided for @storeRequiredFields.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter both store names and choose a status and visibility.'**
+  String get storeRequiredFields;
+
+  /// No description provided for @storeDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete this store.'**
+  String get storeDeleteFailed;
+
+  /// No description provided for @storeCategoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Store categories'**
+  String get storeCategoryTitle;
+
+  /// No description provided for @storeCategoryCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create category'**
+  String get storeCategoryCreate;
+
+  /// No description provided for @storeCategoryEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit category'**
+  String get storeCategoryEdit;
+
+  /// No description provided for @storeCategoryDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete category'**
+  String get storeCategoryDelete;
+
+  /// No description provided for @storeCategoryDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete this category. It may still be assigned to a store.'**
+  String get storeCategoryDeleteFailed;
+
+  /// No description provided for @storeCategoryNameArabic.
+  ///
+  /// In en, this message translates to:
+  /// **'Category Arabic name'**
+  String get storeCategoryNameArabic;
+
+  /// No description provided for @storeCategoryNameEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'Category English name'**
+  String get storeCategoryNameEnglish;
+
+  /// No description provided for @storeCategorySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Category saved.'**
+  String get storeCategorySaved;
+
+  /// No description provided for @storeCategorySaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this category.'**
+  String get storeCategorySaveFailed;
+
+  /// No description provided for @storeCategoryRequiredFields.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter both category names before saving.'**
+  String get storeCategoryRequiredFields;
+
+  /// No description provided for @storeCategoryDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Category deleted.'**
+  String get storeCategoryDeleted;
+
+  /// No description provided for @storeCategoryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No categories found.'**
+  String get storeCategoryEmpty;
+
+  /// No description provided for @storeCategoryLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load store categories.'**
+  String get storeCategoryLoadFailed;
 }
 
 class _AppLocalizationsDelegate

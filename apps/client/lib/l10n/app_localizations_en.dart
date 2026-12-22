@@ -235,117 +235,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminRolesTitle => 'Roles';
 
   @override
-  String get storesTitle => 'Stores';
-
-  @override
-  String get storesLoadFailed => 'Could not load stores.';
-
-  @override
-  String get storesEmpty => 'No stores found.';
-
-  @override
-  String get storeCreate => 'Create store';
-
-  @override
-  String get storeEdit => 'Edit store';
-
-  @override
-  String get storeDelete => 'Delete store';
-
-  @override
-  String get storeNameArabic => 'Arabic name';
-
-  @override
-  String get storeNameEnglish => 'English name';
-
-  @override
-  String get storeCategories => 'Categories';
-
-  @override
-  String get storeStatus => 'Status';
-
-  @override
-  String get storeStatusUnavailable => 'Status unavailable';
-
-  @override
-  String get storeVisibility => 'Visibility';
-
-  @override
-  String get storeVisible => 'Visible to customers';
-
-  @override
-  String get storeHidden => 'Hidden from customers';
-
-  @override
-  String get storeOpen => 'Open';
-
-  @override
-  String get storeClosed => 'Closed';
-
-  @override
-  String get storeSuspended => 'Suspended';
-
-  @override
-  String get storeSave => 'Save';
-
-  @override
-  String get storeCancel => 'Cancel';
-
-  @override
-  String get storeSaved => 'Store saved.';
-
-  @override
-  String get storeDeleted => 'Store deleted.';
-
-  @override
-  String get storeSaveFailed => 'Could not save this store.';
-  @override
-  String get storeRequiredFields =>
-      'Enter both store names and choose a status and visibility.';
-
-  @override
-  String get storeDeleteFailed => 'Could not delete this store.';
-
-  @override
-  String get storeCategoryTitle => 'Store categories';
-
-  @override
-  String get storeCategoryCreate => 'Create category';
-
-  @override
-  String get storeCategoryEdit => 'Edit category';
-
-  @override
-  String get storeCategoryDelete => 'Delete category';
-
-  @override
-  String get storeCategoryDeleteFailed =>
-      'Could not delete this category. It may still be assigned to a store.';
-
-  @override
-  String get storeCategoryNameArabic => 'Category Arabic name';
-
-  @override
-  String get storeCategoryNameEnglish => 'Category English name';
-
-  @override
-  String get storeCategorySaved => 'Category saved.';
-  @override
-  String get storeCategorySaveFailed => 'Could not save this category.';
-  @override
-  String get storeCategoryRequiredFields =>
-      'Enter both category names before saving.';
-
-  @override
-  String get storeCategoryDeleted => 'Category deleted.';
-
-  @override
-  String get storeCategoryEmpty => 'No categories found.';
-
-  @override
-  String get storeCategoryLoadFailed => 'Could not load store categories.';
-
-  @override
   String get adminRolesLoadFailed => 'Could not load roles.';
 
   @override
@@ -500,4 +389,118 @@ class AppLocalizationsEn extends AppLocalizations {
   String adminAccountCreatedReference(Object accountId) {
     return 'Account $accountId created.';
   }
+
+  @override
+  String get storesTitle => 'Stores';
+
+  @override
+  String get storesLoadFailed => 'Could not load stores.';
+
+  @override
+  String get storesEmpty => 'No stores found.';
+
+  @override
+  String get storeCreate => 'Create store';
+
+  @override
+  String get storeEdit => 'Edit store';
+
+  @override
+  String get storeDelete => 'Delete store';
+
+  @override
+  String get storeNameArabic => 'Arabic name';
+
+  @override
+  String get storeNameEnglish => 'English name';
+
+  @override
+  String get storeCategories => 'Categories';
+
+  @override
+  String get storeStatus => 'Status';
+
+  @override
+  String get storeStatusUnavailable => 'Status unavailable';
+
+  @override
+  String get storeVisibility => 'Visibility';
+
+  @override
+  String get storeVisible => 'Visible to customers';
+
+  @override
+  String get storeHidden => 'Hidden from customers';
+
+  @override
+  String get storeOpen => 'Open';
+
+  @override
+  String get storeClosed => 'Closed';
+
+  @override
+  String get storeSuspended => 'Suspended';
+
+  @override
+  String get storeSave => 'Save';
+
+  @override
+  String get storeCancel => 'Cancel';
+
+  @override
+  String get storeSaved => 'Store saved.';
+
+  @override
+  String get storeDeleted => 'Store deleted.';
+
+  @override
+  String get storeSaveFailed => 'Could not save this store.';
+
+  @override
+  String get storeRequiredFields =>
+      'Enter both store names and choose a status and visibility.';
+
+  @override
+  String get storeDeleteFailed => 'Could not delete this store.';
+
+  @override
+  String get storeCategoryTitle => 'Store categories';
+
+  @override
+  String get storeCategoryCreate => 'Create category';
+
+  @override
+  String get storeCategoryEdit => 'Edit category';
+
+  @override
+  String get storeCategoryDelete => 'Delete category';
+
+  @override
+  String get storeCategoryDeleteFailed =>
+      'Could not delete this category. It may still be assigned to a store.';
+
+  @override
+  String get storeCategoryNameArabic => 'Category Arabic name';
+
+  @override
+  String get storeCategoryNameEnglish => 'Category English name';
+
+  @override
+  String get storeCategorySaved => 'Category saved.';
+
+  @override
+  String get storeCategorySaveFailed => 'Could not save this category.';
+
+  @override
+  String get storeCategoryRequiredFields =>
+      'Enter both category names before saving.';
+
+  @override
+  String get storeCategoryDeleted => 'Category deleted.';
+
+  @override
+  String get storeCategoryEmpty => 'No categories found.';
+
+  @override
+  String get storeCategoryLoadFailed => 'Could not load store categories.';
 }
