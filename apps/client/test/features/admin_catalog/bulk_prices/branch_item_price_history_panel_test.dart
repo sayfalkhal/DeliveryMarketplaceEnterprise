@@ -52,6 +52,19 @@ void main() {
                 'changedByAccountId': null,
                 'changeReference': null,
               },
+              {
+                'historyId': 3,
+                'branchId': 8,
+                'productId': 42,
+                'currency': 'USD',
+                'oldOriginalMinor': 9223372036854775807,
+                'oldDiscountedMinor': null,
+                'newOriginalMinor': 9223372036854775806,
+                'newDiscountedMinor': null,
+                'changedAt': '2026-12-21T12:00:00Z',
+                'changedByAccountId': 701,
+                'changeReference': 'MAX-MINOR',
+              },
             ],
           },
         );
@@ -94,6 +107,12 @@ void main() {
         expect(find.textContaining('USD: \$12.99 → \$13.99'), findsOneWidget);
         expect(find.textContaining('701 / PO-038-2026'), findsOneWidget);
         expect(find.textContaining('LBP: — → 11000000 LBP'), findsOneWidget);
+        expect(
+          find.textContaining(
+            'USD: \$92233720368547758.07 → \$92233720368547758.06',
+          ),
+          findsOneWidget,
+        );
         expect(find.textContaining('— / —'), findsOneWidget);
       } finally {
         api.close(force: true);
