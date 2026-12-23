@@ -10,7 +10,11 @@ enum PromotionValueKind { percentage, fixed }
 
 enum PromotionBenefitKind { free, percentage, fixed }
 
-enum PromotionFundingSource { platform, store }
+enum PromotionFundingSource { platform, store, merchantCommission }
+
+enum PromotionSegmentMatchMode { any, all }
+
+enum PromotionFixedDiscountMultiplicity { perCart, perEligibleUnit }
 
 enum PromotionCombinationRule { nonCombinable, combinable }
 
@@ -56,6 +60,8 @@ final class PromotionDefinitionTerms {
     required this.fundingSource,
     required this.fundingStoreId,
     required this.combinationRule,
+    this.customerSegmentMatchMode = PromotionSegmentMatchMode.any,
+    this.fixedDiscountMultiplicity = PromotionFixedDiscountMultiplicity.perCart,
   }) : customerSegmentKeys = List.unmodifiable(customerSegmentKeys);
 
   final String name;
@@ -89,6 +95,8 @@ final class PromotionDefinitionTerms {
   final PromotionFundingSource fundingSource;
   final int? fundingStoreId;
   final PromotionCombinationRule combinationRule;
+  final PromotionSegmentMatchMode customerSegmentMatchMode;
+  final PromotionFixedDiscountMultiplicity fixedDiscountMultiplicity;
 
   Map<String, Object?> toJson() => {
     'name': name,
@@ -122,6 +130,8 @@ final class PromotionDefinitionTerms {
     'fundingSource': fundingSource.name,
     'fundingStoreId': fundingStoreId,
     'combinationRule': combinationRule.name,
+    'customerSegmentMatchMode': customerSegmentMatchMode.name,
+    'fixedDiscountMultiplicity': fixedDiscountMultiplicity.name,
   };
 }
 
@@ -179,6 +189,8 @@ final class PromotionDefinitionVersion {
     required this.fundingSource,
     required this.fundingStoreId,
     required this.combinationRule,
+    this.customerSegmentMatchMode = PromotionSegmentMatchMode.any,
+    this.fixedDiscountMultiplicity = PromotionFixedDiscountMultiplicity.perCart,
     required this.state,
     required this.approvalId,
     required this.createdByAccountId,
@@ -219,6 +231,8 @@ final class PromotionDefinitionVersion {
   final PromotionFundingSource fundingSource;
   final int? fundingStoreId;
   final PromotionCombinationRule combinationRule;
+  final PromotionSegmentMatchMode customerSegmentMatchMode;
+  final PromotionFixedDiscountMultiplicity fixedDiscountMultiplicity;
   final PromotionState state;
   final int? approvalId;
   final int createdByAccountId;
@@ -266,6 +280,12 @@ final class PromotionDefinitionVersion {
     approvalId: row[35] as int?,
     createdByAccountId: row[36] as int,
     createdAtUtc: (row[37] as DateTime).toUtc(),
+    customerSegmentMatchMode: PromotionSegmentMatchMode.values.byName(
+      row[38] as String,
+    ),
+    fixedDiscountMultiplicity: PromotionFixedDiscountMultiplicity.values.byName(
+      row[39] as String,
+    ),
   );
 
   Map<String, Object?> toJson() => {
@@ -303,6 +323,8 @@ final class PromotionDefinitionVersion {
     'fundingSource': fundingSource.name,
     'fundingStoreId': fundingStoreId,
     'combinationRule': combinationRule.name,
+    'customerSegmentMatchMode': customerSegmentMatchMode.name,
+    'fixedDiscountMultiplicity': fixedDiscountMultiplicity.name,
     'state': state.name,
     'approvalId': approvalId,
     'createdByAccountId': createdByAccountId,

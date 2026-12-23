@@ -52,6 +52,8 @@ final class PromotionDefinitionRoutes {
     'fundingSource',
     'fundingStoreId',
     'combinationRule',
+    'customerSegmentMatchMode',
+    'fixedDiscountMultiplicity',
   };
 
   final PromotionDefinitionService _service;
@@ -209,7 +211,16 @@ final class PromotionDefinitionRoutes {
   }
 
   static PromotionDefinitionTerms? _termsFromBody(Map<String, dynamic> body) {
-    if (!_hasExactKeys(body, _termKeys)) return null;
+    if (!_hasExactKeys(body, _termKeys) &&
+        !_hasExactKeys(
+          body,
+          _termKeys.difference({
+            'customerSegmentMatchMode',
+            'fixedDiscountMultiplicity',
+          }),
+        )) {
+      return null;
+    }
     final name = body['name'];
     final kind = _enumValue(PromotionKind.values, body['kind']);
     final scopeKind = _enumValue(PromotionScopeKind.values, body['scopeKind']);
@@ -268,6 +279,20 @@ final class PromotionDefinitionRoutes {
       PromotionCombinationRule.values,
       body['combinationRule'],
     );
+    final customerSegmentMatchMode =
+        body.containsKey('customerSegmentMatchMode')
+        ? _enumValue(
+            PromotionSegmentMatchMode.values,
+            body['customerSegmentMatchMode'],
+          )
+        : PromotionSegmentMatchMode.any;
+    final fixedDiscountMultiplicity =
+        body.containsKey('fixedDiscountMultiplicity')
+        ? _enumValue(
+            PromotionFixedDiscountMultiplicity.values,
+            body['fixedDiscountMultiplicity'],
+          )
+        : PromotionFixedDiscountMultiplicity.perCart;
 
     if (name is! String ||
         name.trim().isEmpty ||
@@ -305,7 +330,9 @@ final class PromotionDefinitionRoutes {
         fundingSource == null ||
         (fundingStoreId != null &&
             (fundingStoreId is! int || fundingStoreId <= 0)) ||
-        combinationRule == null) {
+        combinationRule == null ||
+        customerSegmentMatchMode == null ||
+        fixedDiscountMultiplicity == null) {
       return null;
     }
     return PromotionDefinitionTerms(
@@ -340,6 +367,8 @@ final class PromotionDefinitionRoutes {
       fundingSource: fundingSource,
       fundingStoreId: fundingStoreId as int?,
       combinationRule: combinationRule,
+      customerSegmentMatchMode: customerSegmentMatchMode,
+      fixedDiscountMultiplicity: fixedDiscountMultiplicity,
     );
   }
 

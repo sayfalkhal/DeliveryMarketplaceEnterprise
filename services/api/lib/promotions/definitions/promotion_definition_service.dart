@@ -304,7 +304,7 @@ final class PromotionDefinitionService {
         );
       }
     }
-    if (terms.fundingSource == PromotionFundingSource.store &&
+    if (terms.fundingSource != PromotionFundingSource.platform &&
         !await _repository.storeExists(
           terms.fundingStoreId!,
           session: transaction,
@@ -496,10 +496,10 @@ final class PromotionDefinitionService {
         'Platform-funded promotions cannot name a funding store.',
       );
     }
-    if (terms.fundingSource == PromotionFundingSource.store &&
+    if (terms.fundingSource != PromotionFundingSource.platform &&
         (terms.fundingStoreId == null || terms.fundingStoreId! <= 0)) {
       throw const PromotionDefinitionValidationException(
-        'Store-funded promotions require an explicit store.',
+        'Store or merchant-commission-funded promotions require an explicit store.',
       );
     }
   }

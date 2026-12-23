@@ -111,6 +111,7 @@ void main() {
           '0021_delivery_fee_versions.sql',
           '0022_merchant_agreement_versions.sql',
           '0023_promotion_definition_versions.sql',
+          '0024_promotion_evaluation_policies.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -180,6 +181,7 @@ void main() {
           '0021_delivery_fee_versions.sql',
           '0022_merchant_agreement_versions.sql',
           '0023_promotion_definition_versions.sql',
+          '0024_promotion_evaluation_policies.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
