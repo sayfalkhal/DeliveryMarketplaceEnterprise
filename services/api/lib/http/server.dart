@@ -26,6 +26,7 @@ import 'catalog/catalog_excel_import_routes.dart';
 import 'catalog/catalog_read_routes.dart';
 import 'authentication/bearer_token_middleware.dart';
 import 'pricing/fx/fx_rate_routes.dart';
+import 'pricing/fees/delivery_fee_routes.dart';
 
 Future<HttpServer> startApiServer({
   required CustomerOtpService customerOtpService,
@@ -45,6 +46,7 @@ Future<HttpServer> startApiServer({
   CatalogExcelImportRoutes? catalogExcelImportRoutes,
   CatalogReadRoutes? catalogReadRoutes,
   FxRateRoutes? fxRateRoutes,
+  DeliveryFeeRoutes? deliveryFeeRoutes,
   ApiServerTlsConfig? tlsConfig,
   bool allowInsecureHttpForTests = false,
   int port = 8080,
@@ -97,6 +99,7 @@ Future<HttpServer> startApiServer({
         catalogExcelImportRoutes,
         catalogReadRoutes,
         fxRateRoutes,
+        deliveryFeeRoutes,
         suspiciousEventsApi,
         approvalRoutes,
         authentication,
@@ -123,6 +126,7 @@ Future<void> _handleRequest(
   CatalogExcelImportRoutes? catalogExcelImportRoutes,
   CatalogReadRoutes? catalogReadRoutes,
   FxRateRoutes? fxRateRoutes,
+  DeliveryFeeRoutes? deliveryFeeRoutes,
   SuspiciousEventsApi? suspiciousEventsApi,
   SensitiveApprovalRoutes? approvalRoutes,
   BearerTokenMiddleware authentication,
@@ -226,6 +230,10 @@ Future<void> _handleRequest(
     final activeFxRateRoutes = fxRateRoutes;
     final isFxRateRoute =
         activeFxRateRoutes != null && activeFxRateRoutes.matches(request);
+    final activeDeliveryFeeRoutes = deliveryFeeRoutes;
+    final isDeliveryFeeRoute =
+        activeDeliveryFeeRoutes != null &&
+        activeDeliveryFeeRoutes.matches(request);
     final activeApprovalRoutes = approvalRoutes;
     final isSensitiveApprovalRoute =
         activeApprovalRoutes != null && activeApprovalRoutes.matches(request);
@@ -247,6 +255,7 @@ Future<void> _handleRequest(
         isBulkPriceRoute ||
         isCatalogExcelImportRoute ||
         isFxRateRoute ||
+        isDeliveryFeeRoute ||
         isSuspiciousEventsRoute ||
         isSensitiveApprovalRoute ||
         (request.method == 'GET' &&
@@ -302,6 +311,8 @@ Future<void> _handleRequest(
         (isCatalogExcelImportRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
         (isFxRateRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isDeliveryFeeRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
         (isCustomerIdentityRoute &&
             claims.principalKind != SessionPrincipalKind.customer)) {
@@ -390,6 +401,14 @@ Future<void> _handleRequest(
 
     if (isFxRateRoute) {
       await activeFxRateRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isDeliveryFeeRoute) {
+      await activeDeliveryFeeRoutes.handle(
         request,
         actorAccountId: claims.accountId,
       );

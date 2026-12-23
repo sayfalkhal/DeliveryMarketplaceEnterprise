@@ -28,6 +28,10 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
   static const fxActivationOperationKey = 'admin.pricing.fx.activate';
   static const fxVersionResourceKey = 'pricing.fx.version';
   static const fxScreenKey = 'admin.pricing.fx';
+  static const deliveryFeeActivationOperationKey =
+      'admin.pricing.fees.activate';
+  static const deliveryFeeVersionResourceKey = 'pricing.delivery_fee.version';
+  static const deliveryFeeScreenKey = 'admin.pricing.fees';
 
   final Connection _connection;
   final Set<String> _eligibleStatusKeys;
@@ -44,10 +48,13 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
     TxSession? transaction,
   }) async {
     if (operationKey == fxActivationOperationKey) {
-      final versionId = _fxVersionId(targetRecordKey);
+      final versionId = _versionId(targetRecordKey);
       if (targetResourceKey != fxVersionResourceKey ||
           versionId == null ||
-          !_hasValidFxOperationParameters(operationParameters, versionId)) {
+          !_hasValidVersionOperationParameters(
+            operationParameters,
+            versionId,
+          )) {
         return false;
       }
       return _hasScopedAction(
@@ -55,6 +62,25 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
         screenKey: fxScreenKey,
         actionKey: 'edit',
         resourceKey: fxVersionResourceKey,
+        recordKey: targetRecordKey,
+        transaction: transaction,
+      );
+    }
+    if (operationKey == deliveryFeeActivationOperationKey) {
+      final versionId = _versionId(targetRecordKey);
+      if (targetResourceKey != deliveryFeeVersionResourceKey ||
+          versionId == null ||
+          !_hasValidVersionOperationParameters(
+            operationParameters,
+            versionId,
+          )) {
+        return false;
+      }
+      return _hasScopedAction(
+        accountId: requesterAccountId,
+        screenKey: deliveryFeeScreenKey,
+        actionKey: 'edit',
+        resourceKey: deliveryFeeVersionResourceKey,
         recordKey: targetRecordKey,
         transaction: transaction,
       );
@@ -115,6 +141,13 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
         transaction: transaction,
       );
     }
+    if (request.operationKey == deliveryFeeActivationOperationKey) {
+      return _reviewerCanAccessDeliveryFeeRequest(
+        reviewerAccountId: reviewerAccountId,
+        request: request,
+        transaction: transaction,
+      );
+    }
     final canAccess = await _reviewerCanAccessRequest(
       reviewerAccountId: reviewerAccountId,
       request: request,
@@ -144,6 +177,13 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
   }) async {
     if (request.operationKey == fxActivationOperationKey) {
       return _reviewerCanAccessFxRequest(
+        reviewerAccountId: reviewerAccountId,
+        request: request,
+        transaction: transaction,
+      );
+    }
+    if (request.operationKey == deliveryFeeActivationOperationKey) {
+      return _reviewerCanAccessDeliveryFeeRequest(
         reviewerAccountId: reviewerAccountId,
         request: request,
         transaction: transaction,
@@ -279,10 +319,10 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
     required ApprovalRequest request,
     required TxSession? transaction,
   }) async {
-    final versionId = _fxVersionId(request.targetRecordKey);
+    final versionId = _versionId(request.targetRecordKey);
     if (versionId == null ||
         request.targetResourceKey != fxVersionResourceKey ||
-        !_hasValidFxOperationParameters(
+        !_hasValidVersionOperationParameters(
           request.operationParameters,
           versionId,
         ) ||
@@ -294,6 +334,31 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
       screenKey: approvalScreenKey,
       actionKey: approvalActionKey,
       resourceKey: fxVersionResourceKey,
+      recordKey: versionId.toString(),
+      transaction: transaction,
+    );
+  }
+
+  Future<bool> _reviewerCanAccessDeliveryFeeRequest({
+    required int reviewerAccountId,
+    required ApprovalRequest request,
+    required TxSession? transaction,
+  }) async {
+    final versionId = _versionId(request.targetRecordKey);
+    if (versionId == null ||
+        request.targetResourceKey != deliveryFeeVersionResourceKey ||
+        !_hasValidVersionOperationParameters(
+          request.operationParameters,
+          versionId,
+        ) ||
+        reviewerAccountId == request.requesterAccountId) {
+      return false;
+    }
+    return _hasScopedAction(
+      accountId: reviewerAccountId,
+      screenKey: approvalScreenKey,
+      actionKey: approvalActionKey,
+      resourceKey: deliveryFeeVersionResourceKey,
       recordKey: versionId.toString(),
       transaction: transaction,
     );
@@ -356,7 +421,7 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
     return scopeRows.isNotEmpty;
   }
 
-  static int? _fxVersionId(String recordKey) {
+  static int? _versionId(String recordKey) {
     final versionId = int.tryParse(recordKey);
     return versionId != null &&
             versionId > 0 &&
@@ -365,7 +430,7 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
         : null;
   }
 
-  static bool _hasValidFxOperationParameters(
+  static bool _hasValidVersionOperationParameters(
     Map<String, Object?> parameters,
     int versionId,
   ) =>

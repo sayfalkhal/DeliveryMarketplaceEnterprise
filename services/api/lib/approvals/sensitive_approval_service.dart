@@ -384,6 +384,24 @@ final class SensitiveApprovalService {
           );
           if (rejected.isEmpty) throw const ApprovalConflictException();
         }
+        if (!approve && request.operationKey == 'admin.pricing.fees.activate') {
+          final versionId = int.tryParse(request.targetRecordKey);
+          if (versionId == null || versionId <= 0) {
+            throw const ApprovalConflictException();
+          }
+          final rejected = await transaction.execute(
+            Sql.named('''
+              UPDATE delivery_fee_versions
+              SET state = 'rejected'
+              WHERE delivery_fee_version_id = @versionId
+                AND state = 'pending'
+                AND approval_id = @approvalId
+              RETURNING delivery_fee_version_id
+            '''),
+            parameters: {'versionId': versionId, 'approvalId': approvalId},
+          );
+          if (rejected.isEmpty) throw const ApprovalConflictException();
+        }
       });
     } on ApprovalAuthorizationException {
       await _auditEvents.append(
@@ -561,7 +579,10 @@ final class SensitiveApprovalService {
   }
 
   static int? _auditSubjectAccountId(String operationKey, String targetKey) =>
-      operationKey == 'admin.pricing.fx.activate'
+      const {
+        'admin.pricing.fx.activate',
+        'admin.pricing.fees.activate',
+      }.contains(operationKey)
       ? null
       : int.tryParse(targetKey);
 

@@ -108,6 +108,7 @@ void main() {
           '0018_branch_items.sql',
           '0019_bulk_price_history_context.sql',
           '0020_fx_rate_versions.sql',
+          '0021_delivery_fee_versions.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -127,6 +128,8 @@ void main() {
           'catalog_product_variants',
           'catalog_products',
           'customer_otp_challenges',
+          'delivery_fee_rules',
+          'delivery_fee_versions',
           'fx_rate_versions',
           'permissions',
           'role_permission_grants',
@@ -168,6 +171,7 @@ void main() {
           '0018_branch_items.sql',
           '0019_bulk_price_history_context.sql',
           '0020_fx_rate_versions.sql',
+          '0021_delivery_fee_versions.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -183,6 +187,8 @@ void main() {
           'catalog_product_variants',
           'catalog_products',
           'customer_otp_challenges',
+          'delivery_fee_rules',
+          'delivery_fee_versions',
           'fx_rate_versions',
           'permissions',
           'role_permission_grants',
