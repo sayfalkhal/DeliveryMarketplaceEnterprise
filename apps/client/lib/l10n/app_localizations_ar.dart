@@ -969,4 +969,167 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get customerDiscountedPrice => 'السعر بعد الخصم';
+
+  @override
+  String get pricingAdminTitle => 'إدارة التسعير';
+
+  @override
+  String get pricingFxTab => 'الصرف';
+
+  @override
+  String get pricingFeesTab => 'الرسوم';
+
+  @override
+  String get pricingAgreementsTab => 'اتفاقيات التجار';
+
+  @override
+  String get pricingSubscriptionsTab => 'الاشتراكات';
+
+  @override
+  String get pricingVersionsEmpty => 'لا توجد إصدارات.';
+
+  @override
+  String get pricingLoadFailed => 'تعذر تحميل بيانات التسعير.';
+
+  @override
+  String get pricingRequestApproval => 'طلب الموافقة';
+
+  @override
+  String get pricingApprovalRequested => 'تم طلب الموافقة.';
+
+  @override
+  String get pricingFormTitle => 'إنشاء مسودة صريحة';
+
+  @override
+  String get pricingSaveDraft => 'حفظ المسودة';
+
+  @override
+  String get pricingCancel => 'إلغاء';
+
+  @override
+  String get pricingSourceCurrency => 'عملة المصدر';
+
+  @override
+  String get pricingTargetCurrency => 'عملة الهدف';
+
+  @override
+  String get pricingRateNumerator => 'بسط السعر';
+
+  @override
+  String get pricingRateDenominator => 'مقام السعر';
+
+  @override
+  String get pricingMarginNumerator => 'بسط الهامش';
+
+  @override
+  String get pricingMarginDenominator => 'مقام الهامش';
+
+  @override
+  String get pricingRoundingMode => 'طريقة التقريب';
+
+  @override
+  String get pricingEffectiveFrom => 'ساري من (UTC)';
+
+  @override
+  String get pricingFxVersionId => 'معرّف إصدار الصرف';
+
+  @override
+  String get pricingCurrency => 'العملة';
+
+  @override
+  String get pricingRegionKey => 'مفتاح المنطقة';
+
+  @override
+  String get pricingAggregationPolicy => 'سياسة التجميع';
+
+  @override
+  String get pricingRulesJson => 'JSON القواعد الصريحة';
+
+  @override
+  String get pricingPayloadJson => 'JSON الشروط الصريحة';
+
+  @override
+  String get pricingCreateAgreement => 'إنشاء مسودة اتفاقية';
+
+  @override
+  String get pricingCreateSubscription => 'إنشاء مسودة اشتراك';
+
+  @override
+  String get pricingStoreId => 'معرّف المتجر';
+
+  @override
+  String get pricingBranchId => 'معرّف الفرع';
+
+  @override
+  String get pricingScope => 'النطاق';
+
+  @override
+  String get pricingKind => 'النوع';
+
+  @override
+  String get pricingAmountNumerator => 'بسط المبلغ';
+
+  @override
+  String get pricingAmountDenominator => 'مقام المبلغ';
+
+  @override
+  String get pricingPriority => 'الأولوية';
+
+  @override
+  String get pricingSelectionPolicy => 'سياسة الاختيار';
+
+  @override
+  String get pricingInvoiceBasisKey => 'مفتاح أساس الفاتورة';
+
+  @override
+  String get pricingIncludeStart => 'تضمين البداية';
+
+  @override
+  String get pricingEffectiveUntil => 'ساري حتى (UTC)';
+
+  @override
+  String get pricingIncludeEnd => 'تضمين النهاية';
+
+  @override
+  String get pricingSubscriptionStatus => 'حالة الاشتراك';
+
+  @override
+  String get pricingFeeMinor => 'مبلغ الرسم بوحداته الصغرى';
+
+  @override
+  String get pricingFeeCurrency => 'عملة الرسم';
+
+  @override
+  String get pricingSubscriptionStoreId => 'معرّف متجر الاشتراك';
+
+  @override
+  String get pricingDraft => 'مسودة';
+
+  @override
+  String get pricingPending => 'بانتظار الموافقة';
+
+  @override
+  String get pricingApproved => 'معتمد';
+
+  @override
+  String get pricingRejected => 'مرفوض';
+
+  @override
+  String get pricingVersionReference => 'مرجع الإصدار';
+
+  @override
+  String get pricingCreateFxDraft => 'إنشاء مسودة صرف';
+
+  @override
+  String get pricingCreateFeeDraft => 'إنشاء مسودة رسم';
+
+  @override
+  String get pricingIsoDateHint => 'استخدم تاريخ UTC صريحاً وفق ISO 8601.';
+
+  @override
+  String get pricingFeeRulesHelper =>
+      'أدخل قواعد الرسوم صراحةً؛ لا تُستنتج قيم افتراضية.';
+
+  @override
+  String get pricingLoadVersions => 'تحميل الإصدارات';
 }

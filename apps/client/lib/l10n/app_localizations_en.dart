@@ -980,4 +980,167 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get customerDiscountedPrice => 'Price after discount';
+
+  @override
+  String get pricingAdminTitle => 'Pricing administration';
+
+  @override
+  String get pricingFxTab => 'FX';
+
+  @override
+  String get pricingFeesTab => 'Fees';
+
+  @override
+  String get pricingAgreementsTab => 'Merchant agreements';
+
+  @override
+  String get pricingSubscriptionsTab => 'Subscriptions';
+
+  @override
+  String get pricingVersionsEmpty => 'No versions.';
+
+  @override
+  String get pricingLoadFailed => 'Could not load pricing data.';
+
+  @override
+  String get pricingRequestApproval => 'Request approval';
+
+  @override
+  String get pricingApprovalRequested => 'Approval requested.';
+
+  @override
+  String get pricingFormTitle => 'Create explicit draft';
+
+  @override
+  String get pricingSaveDraft => 'Save draft';
+
+  @override
+  String get pricingCancel => 'Cancel';
+
+  @override
+  String get pricingSourceCurrency => 'Source currency';
+
+  @override
+  String get pricingTargetCurrency => 'Target currency';
+
+  @override
+  String get pricingRateNumerator => 'Rate numerator';
+
+  @override
+  String get pricingRateDenominator => 'Rate denominator';
+
+  @override
+  String get pricingMarginNumerator => 'Margin numerator';
+
+  @override
+  String get pricingMarginDenominator => 'Margin denominator';
+
+  @override
+  String get pricingRoundingMode => 'Rounding mode';
+
+  @override
+  String get pricingEffectiveFrom => 'Effective from (UTC)';
+
+  @override
+  String get pricingFxVersionId => 'FX version ID';
+
+  @override
+  String get pricingCurrency => 'Currency';
+
+  @override
+  String get pricingRegionKey => 'Region key';
+
+  @override
+  String get pricingAggregationPolicy => 'Aggregation policy';
+
+  @override
+  String get pricingRulesJson => 'Explicit rules JSON';
+
+  @override
+  String get pricingPayloadJson => 'Explicit terms JSON';
+
+  @override
+  String get pricingCreateAgreement => 'Create agreement draft';
+
+  @override
+  String get pricingCreateSubscription => 'Create subscription draft';
+
+  @override
+  String get pricingStoreId => 'Store ID';
+
+  @override
+  String get pricingBranchId => 'Branch ID';
+
+  @override
+  String get pricingScope => 'Scope';
+
+  @override
+  String get pricingKind => 'Kind';
+
+  @override
+  String get pricingAmountNumerator => 'Amount numerator';
+
+  @override
+  String get pricingAmountDenominator => 'Amount denominator';
+
+  @override
+  String get pricingPriority => 'Priority';
+
+  @override
+  String get pricingSelectionPolicy => 'Selection policy';
+
+  @override
+  String get pricingInvoiceBasisKey => 'Invoice basis key';
+
+  @override
+  String get pricingIncludeStart => 'Include start';
+
+  @override
+  String get pricingEffectiveUntil => 'Effective until (UTC)';
+
+  @override
+  String get pricingIncludeEnd => 'Include end';
+
+  @override
+  String get pricingSubscriptionStatus => 'Subscription status';
+
+  @override
+  String get pricingFeeMinor => 'Fee amount in minor units';
+
+  @override
+  String get pricingFeeCurrency => 'Fee currency';
+
+  @override
+  String get pricingSubscriptionStoreId => 'Subscription store ID';
+
+  @override
+  String get pricingDraft => 'Draft';
+
+  @override
+  String get pricingPending => 'Pending approval';
+
+  @override
+  String get pricingApproved => 'Approved';
+
+  @override
+  String get pricingRejected => 'Rejected';
+
+  @override
+  String get pricingVersionReference => 'Version reference';
+
+  @override
+  String get pricingCreateFxDraft => 'Create FX draft';
+
+  @override
+  String get pricingCreateFeeDraft => 'Create fee draft';
+
+  @override
+  String get pricingIsoDateHint => 'Use an explicit ISO 8601 UTC date.';
+
+  @override
+  String get pricingFeeRulesHelper =>
+      'Enter explicit fee rules; no defaults are inferred.';
+
+  @override
+  String get pricingLoadVersions => 'Load versions';
 }
