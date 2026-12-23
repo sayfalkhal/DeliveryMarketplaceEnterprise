@@ -341,6 +341,7 @@ final class PromotionEvaluator {
     isDeliveryDiscount: source.isDeliveryDiscount,
     deliveryFeeVersionId: source.deliveryFeeVersionId,
     deliveryFeeFxRateVersionId: source.deliveryFeeFxRateVersionId,
+    bonusItems: source.bonusItems,
   );
 
   static bool _containsTime(
@@ -495,76 +496,89 @@ final class PromotionEvaluator {
   ) {
     final buyQuantity = version.buyQuantity!;
     final getQuantity = version.getQuantity!;
-    final buyUnits = scopedLines
-        .where((line) => line.productId == version.buyProductId)
-        .fold(BigInt.zero, (total, line) => total + BigInt.from(line.quantity));
-    var repeatCount = buyUnits ~/ BigInt.from(buyQuantity);
-    if (remainingUsageCap != null &&
-        repeatCount > BigInt.from(remainingUsageCap)) {
-      repeatCount = BigInt.from(remainingUsageCap);
+    final groups = <(int, int?), List<PromotionEvaluationLineInput>>{};
+    for (final line in scopedLines.where(
+      (line) => line.productId == version.buyProductId,
+    )) {
+      groups.putIfAbsent((line.storeId, line.branchId), () => []).add(line);
     }
-    if (repeatCount <= BigInt.zero) return null;
+    if (groups.isEmpty) return null;
 
-    final maxGetUnits = repeatCount * BigInt.from(getQuantity);
-    var remainingGetUnits = maxGetUnits;
-    final getLines = scopedLines.where(
-      (line) => line.productId == version.getProductId,
-    );
-    final discounts = <FxCurrency, BigInt>{};
-    final appliedLines = <FxCurrency, List<PromotionEvaluationLineInput>>{};
-    final fxIds = <FxCurrency, Set<int>>{};
+    var remainingCap = remainingUsageCap == null
+        ? BigInt.from(_maxSignedBigInt.toInt())
+        : BigInt.from(remainingUsageCap);
+    final applied = <PromotionAppliedResult>[];
+    for (final group in groups.entries) {
+      final buyUnits = group.value.fold(
+        BigInt.zero,
+        (total, line) => total + BigInt.from(line.quantity),
+      );
+      final completeGroups = buyUnits ~/ BigInt.from(buyQuantity);
+      final repeats = completeGroups < remainingCap
+          ? completeGroups
+          : remainingCap;
+      if (repeats <= BigInt.zero) continue;
+      remainingCap -= repeats;
 
-    for (final line in getLines) {
-      if (remainingGetUnits == BigInt.zero) break;
-      final lineQuantity = BigInt.from(line.quantity);
-      final eligibleUnits = lineQuantity < remainingGetUnits
-          ? lineQuantity
-          : remainingGetUnits;
-      final unitDiscount = switch (version.benefitKind!) {
-        PromotionBenefitKind.free => line.unitPriceMinor,
+      final branchId = group.key.$2;
+      final price = branchId == null
+          ? null
+          : input.bonusItemPrices
+                .where(
+                  (item) =>
+                      item.productId == version.getProductId &&
+                      item.storeId == group.key.$1 &&
+                      item.branchId == branchId,
+                )
+                .firstOrNull;
+      if (price == null) {
+        throw const PromotionEvaluationException(
+          PromotionEvaluationError.missingBonusProductPrice,
+        );
+      }
+      final bonusQuantity = repeats * BigInt.from(getQuantity);
+      final fxIds = <int>{};
+      final perUnitBenefit = switch (version.benefitKind!) {
+        PromotionBenefitKind.free => price.unitPriceMinor,
         PromotionBenefitKind.percentage => _roundRatio(
-          line.unitPriceMinor * version.benefitNumerator!,
+          price.unitPriceMinor * version.benefitNumerator!,
           version.benefitDenominator!,
           version.benefitRoundingMode!,
         ),
         PromotionBenefitKind.fixed => _fixedBenefitForUnit(
           version,
-          line.currency,
+          price.currency,
           input,
-          fxIds.putIfAbsent(line.currency, () => {}),
+          fxIds,
         ),
       };
-      final cappedUnitDiscount = unitDiscount > line.unitPriceMinor
-          ? line.unitPriceMinor
-          : unitDiscount;
-      discounts[line.currency] =
-          (discounts[line.currency] ?? BigInt.zero) +
-          cappedUnitDiscount * eligibleUnits;
-      _checkOutput(discounts[line.currency]!);
-      final partialLine = PromotionEvaluationLineInput(
-        lineKey: line.lineKey,
-        productId: line.productId,
-        storeId: line.storeId,
-        branchId: line.branchId,
-        quantity: eligibleUnits.toInt(),
-        unitPriceMinor: line.unitPriceMinor,
-        currency: line.currency,
-      );
-      appliedLines.putIfAbsent(line.currency, () => []).add(partialLine);
-      remainingGetUnits -= eligibleUnits;
-    }
-    if (appliedLines.isEmpty) return null;
-    return [
-      for (final entry in appliedLines.entries)
+      final unitDiscount = perUnitBenefit > price.unitPriceMinor
+          ? price.unitPriceMinor
+          : perUnitBenefit;
+      final totalDiscount = unitDiscount * bonusQuantity;
+      _checkOutput(totalDiscount);
+      applied.add(
         _applied(
           version: version,
-          discount: discounts[entry.key]!,
-          currency: entry.key,
-          lines: entry.value,
+          discount: totalDiscount,
+          currency: price.currency,
+          lines: group.value,
           isDeliveryDiscount: false,
-          fxVersionIds: (fxIds[entry.key] ?? const <int>{}).toList()..sort(),
+          fxVersionIds: fxIds.toList()..sort(),
+          bonusItems: [
+            PromotionBonusItem(
+              productId: price.productId,
+              storeId: price.storeId,
+              branchId: price.branchId,
+              quantity: bonusQuantity,
+              unitPriceMinor: price.unitPriceMinor,
+              currency: price.currency,
+            ),
+          ],
         ),
-    ];
+      );
+    }
+    return applied.isEmpty ? null : applied;
   }
 
   static BigInt _fixedBenefitForUnit(
@@ -686,6 +700,7 @@ final class PromotionEvaluator {
     required bool isDeliveryDiscount,
     required List<int> fxVersionIds,
     DeliveryFeeQuote? deliveryFeeQuote,
+    List<PromotionBonusItem> bonusItems = const [],
   }) => PromotionAppliedResult(
     promotionDefinitionId: version.promotionDefinitionId,
     promotionVersionId: version.promotionVersionId,
@@ -700,6 +715,7 @@ final class PromotionEvaluator {
     isDeliveryDiscount: isDeliveryDiscount,
     deliveryFeeVersionId: deliveryFeeQuote?.deliveryFeeVersionId,
     deliveryFeeFxRateVersionId: deliveryFeeQuote?.fxRateVersionId,
+    bonusItems: bonusItems,
   );
 
   static Map<FxCurrency, BigInt> _orderTotalsByCurrency(
@@ -819,6 +835,22 @@ final class PromotionEvaluator {
         input.remainingUsageCapByPromotionVersionId.entries.any(
           (entry) => entry.key <= 0 || entry.value < 0,
         ) ||
+        input.bonusItemPrices.any(
+          (price) =>
+              price.productId <= 0 ||
+              price.storeId <= 0 ||
+              price.branchId <= 0 ||
+              price.unitPriceMinor <= BigInt.zero ||
+              price.unitPriceMinor > _maxSignedBigInt,
+        ) ||
+        input.bonusItemPrices
+                .map(
+                  (price) =>
+                      '${price.productId}/${price.storeId}/${price.branchId}/${price.currency.name}',
+                )
+                .toSet()
+                .length !=
+            input.bonusItemPrices.length ||
         (input.deliveryFeeQuote != null &&
             input.deliveryFeeQuote!.totalMinor < 0)) {
       throw const PromotionEvaluationException(

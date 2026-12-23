@@ -5,6 +5,49 @@ import 'package:delivery_marketplace_api/promotions/definitions/promotion_defini
 
 enum PromotionFirstOrderEvidence { eligible, ineligible, unknown }
 
+final class PromotionEvaluationBonusPriceInput {
+  const PromotionEvaluationBonusPriceInput({
+    required this.productId,
+    required this.storeId,
+    required this.branchId,
+    required this.unitPriceMinor,
+    required this.currency,
+  });
+
+  final int productId;
+  final int storeId;
+  final int branchId;
+  final BigInt unitPriceMinor;
+  final FxCurrency currency;
+}
+
+final class PromotionBonusItem {
+  const PromotionBonusItem({
+    required this.productId,
+    required this.storeId,
+    required this.branchId,
+    required this.quantity,
+    required this.unitPriceMinor,
+    required this.currency,
+  });
+
+  final int productId;
+  final int storeId;
+  final int branchId;
+  final BigInt quantity;
+  final BigInt unitPriceMinor;
+  final FxCurrency currency;
+
+  Map<String, Object?> toJson() => {
+    'productId': productId,
+    'storeId': storeId,
+    'branchId': branchId,
+    'quantity': quantity.toString(),
+    'unitPriceMinor': unitPriceMinor.toString(),
+    'currency': currency.name,
+  };
+}
+
 enum PromotionEvaluationSkipReason {
   disabled,
   outsideEffectiveWindow,
@@ -28,6 +71,7 @@ enum PromotionEvaluationError {
   missingFxVersion,
   invalidFxVersion,
   currencyMismatch,
+  missingBonusProductPrice,
   minimumCurrencyUnavailable,
   deliveryFeeRequired,
   discountExceedsPayableBasis,
@@ -74,13 +118,15 @@ final class PromotionEvaluationInput {
     required List<FxRateVersion> fxVersions,
     required this.reportCurrency,
     Map<int, int> remainingUsageCapByPromotionVersionId = const {},
+    List<PromotionEvaluationBonusPriceInput> bonusItemPrices = const [],
   }) : lines = List.unmodifiable(lines),
        customerSegmentKeys = Set.unmodifiable(customerSegmentKeys),
        firstOrderEvidenceByKey = Map.unmodifiable(firstOrderEvidenceByKey),
        fxVersions = List.unmodifiable(fxVersions),
        remainingUsageCapByPromotionVersionId = Map.unmodifiable(
          remainingUsageCapByPromotionVersionId,
-       );
+       ),
+       bonusItemPrices = List.unmodifiable(bonusItemPrices);
 
   final DateTime atUtc;
   final List<PromotionEvaluationLineInput> lines;
@@ -91,6 +137,7 @@ final class PromotionEvaluationInput {
   final List<FxRateVersion> fxVersions;
   final FxCurrency? reportCurrency;
   final Map<int, int> remainingUsageCapByPromotionVersionId;
+  final List<PromotionEvaluationBonusPriceInput> bonusItemPrices;
 }
 
 final class PromotionEvaluationSkip {
@@ -120,7 +167,9 @@ final class PromotionAppliedResult {
     required this.isDeliveryDiscount,
     required this.deliveryFeeVersionId,
     required this.deliveryFeeFxRateVersionId,
-  }) : basisLines = List.unmodifiable(basisLines);
+    List<PromotionBonusItem> bonusItems = const [],
+  }) : basisLines = List.unmodifiable(basisLines),
+       bonusItems = List.unmodifiable(bonusItems);
 
   final int promotionDefinitionId;
   final int promotionVersionId;
@@ -135,6 +184,7 @@ final class PromotionAppliedResult {
   final bool isDeliveryDiscount;
   final int? deliveryFeeVersionId;
   final int? deliveryFeeFxRateVersionId;
+  final List<PromotionBonusItem> bonusItems;
 
   Map<String, Object?> toJson() => {
     'promotionDefinitionId': promotionDefinitionId,
@@ -162,6 +212,7 @@ final class PromotionAppliedResult {
     'isDeliveryDiscount': isDeliveryDiscount,
     'deliveryFeeVersionId': deliveryFeeVersionId,
     'deliveryFeeFxRateVersionId': deliveryFeeFxRateVersionId,
+    'bonusItems': bonusItems.map((item) => item.toJson()).toList(),
   };
 }
 
