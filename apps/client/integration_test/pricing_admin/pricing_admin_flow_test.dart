@@ -158,7 +158,10 @@ void main() {
       await tester.scrollUntilVisible(
         consumedUse,
         400,
-        scrollable: find.byKey(const Key('promotion-coupons-list')),
+        scrollable: find.descendant(
+          of: find.byKey(const Key('promotion-coupons-list')),
+          matching: find.byType(Scrollable),
+        ),
       );
       await tester.pumpAndSettle();
       expect(consumedUse, findsOneWidget);
