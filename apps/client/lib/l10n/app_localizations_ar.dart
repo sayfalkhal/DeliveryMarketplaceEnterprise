@@ -864,4 +864,61 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get priceHistoryChangedByReference => 'عدّل بواسطة / المرجع';
+
+  @override
+  String get excelImportTitle => 'استيراد المنتجات وأسعار الفروع';
+
+  @override
+  String get excelImportChooseFile => 'اختيار ملف XLSX';
+
+  @override
+  String get excelImportPreview => 'معاينة وتحقق';
+
+  @override
+  String get excelImportCommit => 'استيراد الملف الصحيح';
+
+  @override
+  String get excelImportRetry => 'إعادة محاولة الرفع';
+
+  @override
+  String get excelImportPreviewFailed => 'تعذرت معاينة المصنف.';
+
+  @override
+  String get excelImportCommitFailed =>
+      'تعذر الاستيراد. صحح الصفوف المذكورة ثم أعد المحاولة.';
+
+  @override
+  String get excelImportNoFile => 'اختر مصنف XLSX أولاً.';
+
+  @override
+  String get excelImportInvalidRows =>
+      'صحح جميع الصفوف المذكورة قبل الاستيراد.';
+
+  @override
+  String get excelImportSuccess => 'تم استيراد المنتجات وأسعار الفروع.';
+
+  @override
+  String get excelImportRows => 'الصفوف';
+
+  @override
+  String get excelImportValidRows => 'الصفوف الصحيحة';
+
+  @override
+  String get excelImportRow => 'الصف';
+
+  @override
+  String get excelImportField => 'الحقل';
+
+  @override
+  String get excelImportError => 'الخطأ';
+
+  @override
+  String get excelImportFileTooLarge => 'يجب ألا يتجاوز حجم المصنف 5 ميبيبايت.';
+
+  @override
+  String get excelImportRequired => 'هذا الحقل مطلوب في المصنف.';
+
+  @override
+  String get excelImportNoPermission =>
+      'ليست لديك صلاحية استيراد بيانات الكتالوج.';
 }

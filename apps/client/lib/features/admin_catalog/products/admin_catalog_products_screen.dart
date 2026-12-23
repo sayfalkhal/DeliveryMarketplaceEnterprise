@@ -5,6 +5,7 @@ import 'package:delivery_marketplace_client/features/admin_branches/admin_branch
 import 'package:delivery_marketplace_client/features/admin_catalog/products/admin_catalog_products_service.dart';
 import 'package:delivery_marketplace_client/features/admin_catalog/branch_items/branch_items_panel.dart';
 import 'package:delivery_marketplace_client/features/admin_catalog/bulk_prices/bulk_branch_price_panel.dart';
+import 'package:delivery_marketplace_client/features/admin_catalog/excel_import/catalog_excel_import_panel.dart';
 import 'package:delivery_marketplace_client/features/admin_catalog/product_media/product_media_panel.dart';
 import 'package:delivery_marketplace_client/features/admin_catalog/price_history/branch_item_price_history_panel.dart';
 import 'package:delivery_marketplace_client/features/admin_catalog/variants/admin_catalog_variants_panel.dart';
@@ -504,6 +505,11 @@ final class _ProductsPaneState extends State<_ProductsPane> {
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (widget.canAdd)
+            CatalogExcelImportPanel(
+              apiClient: widget.apiClient,
+              canImport: widget.canAdd,
+            ),
           if (widget.canAdd && !_showForm)
             FilledButton.icon(
               key: const Key('admin-catalog-product-create'),
@@ -539,6 +545,11 @@ final class _ProductsPaneState extends State<_ProductsPane> {
           ),
         if (_editing != null || (widget.canAdd && _showForm))
           _productForm(l10n),
+        if (widget.canAdd)
+          CatalogExcelImportPanel(
+            apiClient: widget.apiClient,
+            canImport: widget.canAdd,
+          ),
         if (widget.canView || widget.canEdit)
           BulkBranchPricePanel(
             apiClient: widget.apiClient,

@@ -22,6 +22,7 @@ import 'catalog/variant_routes.dart';
 import 'catalog/product_media_routes.dart';
 import 'catalog/branch_item_routes.dart';
 import 'catalog/bulk_price_routes.dart';
+import 'catalog/catalog_excel_import_routes.dart';
 import 'authentication/bearer_token_middleware.dart';
 
 Future<HttpServer> startApiServer({
@@ -39,6 +40,7 @@ Future<HttpServer> startApiServer({
   ProductMediaRoutes? productMediaRoutes,
   BranchItemRoutes? branchItemRoutes,
   BulkPriceRoutes? bulkPriceRoutes,
+  CatalogExcelImportRoutes? catalogExcelImportRoutes,
   ApiServerTlsConfig? tlsConfig,
   bool allowInsecureHttpForTests = false,
   int port = 8080,
@@ -88,6 +90,7 @@ Future<HttpServer> startApiServer({
         productMediaRoutes,
         branchItemRoutes,
         bulkPriceRoutes,
+        catalogExcelImportRoutes,
         suspiciousEventsApi,
         approvalRoutes,
         authentication,
@@ -111,6 +114,7 @@ Future<void> _handleRequest(
   ProductMediaRoutes? productMediaRoutes,
   BranchItemRoutes? branchItemRoutes,
   BulkPriceRoutes? bulkPriceRoutes,
+  CatalogExcelImportRoutes? catalogExcelImportRoutes,
   SuspiciousEventsApi? suspiciousEventsApi,
   SensitiveApprovalRoutes? approvalRoutes,
   BearerTokenMiddleware authentication,
@@ -201,6 +205,10 @@ Future<void> _handleRequest(
     final activeBulkPriceRoutes = bulkPriceRoutes;
     final isBulkPriceRoute =
         activeBulkPriceRoutes != null && activeBulkPriceRoutes.matches(request);
+    final activeCatalogExcelImportRoutes = catalogExcelImportRoutes;
+    final isCatalogExcelImportRoute =
+        activeCatalogExcelImportRoutes != null &&
+        activeCatalogExcelImportRoutes.matches(request);
     final activeApprovalRoutes = approvalRoutes;
     final isSensitiveApprovalRoute =
         activeApprovalRoutes != null && activeApprovalRoutes.matches(request);
@@ -220,6 +228,7 @@ Future<void> _handleRequest(
         isProductMediaRoute ||
         isBranchItemRoute ||
         isBulkPriceRoute ||
+        isCatalogExcelImportRoute ||
         isSuspiciousEventsRoute ||
         isSensitiveApprovalRoute ||
         (request.method == 'GET' &&
@@ -271,6 +280,8 @@ Future<void> _handleRequest(
         (isBranchItemRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
         (isBulkPriceRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isCatalogExcelImportRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
         (isCustomerIdentityRoute &&
             claims.principalKind != SessionPrincipalKind.customer)) {
@@ -343,6 +354,14 @@ Future<void> _handleRequest(
 
     if (isBulkPriceRoute) {
       await activeBulkPriceRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isCatalogExcelImportRoute) {
+      await activeCatalogExcelImportRoutes.handle(
         request,
         actorAccountId: claims.accountId,
       );

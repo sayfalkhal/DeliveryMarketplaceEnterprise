@@ -873,4 +873,62 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get priceHistoryChangedByReference => 'Changed by / reference';
+
+  @override
+  String get excelImportTitle => 'Import products and branch prices';
+
+  @override
+  String get excelImportChooseFile => 'Choose XLSX file';
+
+  @override
+  String get excelImportPreview => 'Preview and validate';
+
+  @override
+  String get excelImportCommit => 'Import valid file';
+
+  @override
+  String get excelImportRetry => 'Retry upload';
+
+  @override
+  String get excelImportPreviewFailed => 'Could not preview this workbook.';
+
+  @override
+  String get excelImportCommitFailed =>
+      'Import failed. Correct the reported rows and retry.';
+
+  @override
+  String get excelImportNoFile => 'Choose an XLSX workbook first.';
+
+  @override
+  String get excelImportInvalidRows =>
+      'Fix all reported rows before importing.';
+
+  @override
+  String get excelImportSuccess => 'Products and branch prices imported.';
+
+  @override
+  String get excelImportRows => 'Rows';
+
+  @override
+  String get excelImportValidRows => 'Valid rows';
+
+  @override
+  String get excelImportRow => 'Row';
+
+  @override
+  String get excelImportField => 'Field';
+
+  @override
+  String get excelImportError => 'Error';
+
+  @override
+  String get excelImportFileTooLarge =>
+      'The workbook must be 5 MiB or smaller.';
+
+  @override
+  String get excelImportRequired => 'This workbook field is required.';
+
+  @override
+  String get excelImportNoPermission =>
+      'You do not have permission to import catalog data.';
 }

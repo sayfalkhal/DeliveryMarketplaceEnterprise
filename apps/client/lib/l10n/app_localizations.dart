@@ -1763,6 +1763,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Changed by / reference'**
   String get priceHistoryChangedByReference;
+
+  /// No description provided for @excelImportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import products and branch prices'**
+  String get excelImportTitle;
+
+  /// No description provided for @excelImportChooseFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose XLSX file'**
+  String get excelImportChooseFile;
+
+  /// No description provided for @excelImportPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview and validate'**
+  String get excelImportPreview;
+
+  /// No description provided for @excelImportCommit.
+  ///
+  /// In en, this message translates to:
+  /// **'Import valid file'**
+  String get excelImportCommit;
+
+  /// No description provided for @excelImportRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry upload'**
+  String get excelImportRetry;
+
+  /// No description provided for @excelImportPreviewFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not preview this workbook.'**
+  String get excelImportPreviewFailed;
+
+  /// No description provided for @excelImportCommitFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Import failed. Correct the reported rows and retry.'**
+  String get excelImportCommitFailed;
+
+  /// No description provided for @excelImportNoFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an XLSX workbook first.'**
+  String get excelImportNoFile;
+
+  /// No description provided for @excelImportInvalidRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Fix all reported rows before importing.'**
+  String get excelImportInvalidRows;
+
+  /// No description provided for @excelImportSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Products and branch prices imported.'**
+  String get excelImportSuccess;
+
+  /// No description provided for @excelImportRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Rows'**
+  String get excelImportRows;
+
+  /// No description provided for @excelImportValidRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Valid rows'**
+  String get excelImportValidRows;
+
+  /// No description provided for @excelImportRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Row'**
+  String get excelImportRow;
+
+  /// No description provided for @excelImportField.
+  ///
+  /// In en, this message translates to:
+  /// **'Field'**
+  String get excelImportField;
+
+  /// No description provided for @excelImportError.
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get excelImportError;
+
+  /// No description provided for @excelImportFileTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The workbook must be 5 MiB or smaller.'**
+  String get excelImportFileTooLarge;
+
+  /// No description provided for @excelImportRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'This workbook field is required.'**
+  String get excelImportRequired;
+
+  /// No description provided for @excelImportNoPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'You do not have permission to import catalog data.'**
+  String get excelImportNoPermission;
 }
 
 class _AppLocalizationsDelegate
