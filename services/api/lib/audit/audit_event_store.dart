@@ -57,6 +57,15 @@ final class AuditEventStore {
     'admin.pricing.fees.approval.request',
     'admin.pricing.fees.activate',
     'admin.pricing.fees.quote',
+    'admin.pricing.merchant_agreements.list',
+    'admin.pricing.merchant_agreements.create',
+    'admin.pricing.merchant_agreements.approval.request',
+    'admin.pricing.merchant_agreements.activate',
+    'admin.pricing.merchant_agreements.calculate.reference',
+    'admin.pricing.merchant_subscriptions.list',
+    'admin.pricing.merchant_subscriptions.create',
+    'admin.pricing.merchant_subscriptions.approval.request',
+    'admin.pricing.merchant_subscriptions.activate',
   };
 
   static const allowedResultKeys = <String>{
