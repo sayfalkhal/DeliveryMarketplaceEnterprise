@@ -175,7 +175,8 @@ final class PromotionDefinitionRepository {
           enabled, first_order_eligibility_key, region_key,
           customer_segment_keys, minimum_order_minor, minimum_order_currency,
           starts_at, include_start, ends_at, include_end, funding_source,
-          funding_store_id, combination_rule, state, created_by_account_id
+          funding_store_id, combination_rule, state, created_by_account_id,
+          customer_segment_match_mode, fixed_discount_multiplicity
         ) VALUES (
           @definitionId, @versionNumber, @name, @kind, @scopeKind,
           @scopeRefId, @valueKind, @valueNumerator, @valueDenominator,
@@ -185,7 +186,8 @@ final class PromotionDefinitionRepository {
           @enabled, @firstOrderEligibilityKey, @regionKey,
           @customerSegmentKeys::JSONB, @minimumOrderMinor, @minimumOrderCurrency,
           @startsAt, @includeStart, @endsAt, @includeEnd, @fundingSource,
-          @fundingStoreId, @combinationRule, 'draft', @actorAccountId
+          @fundingStoreId, @combinationRule, 'draft', @actorAccountId,
+          @customerSegmentMatchMode, @fixedDiscountMultiplicity
         ) RETURNING ${_columns()}
       '''),
       parameters: {
@@ -222,6 +224,8 @@ final class PromotionDefinitionRepository {
         'fundingSource': terms.fundingSource.name,
         'fundingStoreId': terms.fundingStoreId,
         'combinationRule': terms.combinationRule.name,
+        'customerSegmentMatchMode': terms.customerSegmentMatchMode.name,
+        'fixedDiscountMultiplicity': terms.fixedDiscountMultiplicity.name,
         'actorAccountId': actorAccountId,
       },
     );
@@ -379,6 +383,7 @@ final class PromotionDefinitionRepository {
       ${p}minimum_order_minor, ${p}minimum_order_currency, ${p}starts_at,
       ${p}include_start, ${p}ends_at, ${p}include_end, ${p}funding_source,
       ${p}funding_store_id, ${p}combination_rule, ${p}state, ${p}approval_id,
-      ${p}created_by_account_id, ${p}created_at''';
+      ${p}created_by_account_id, ${p}created_at,
+      ${p}customer_segment_match_mode, ${p}fixed_discount_multiplicity''';
   }
 }
