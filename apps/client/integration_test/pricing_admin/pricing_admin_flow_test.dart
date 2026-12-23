@@ -143,21 +143,26 @@ void main() {
       final usesTextButton = tester.widget<TextButton>(usesButton);
       expect(usesTextButton.onPressed, isNotNull);
       await tester.tap(usesButton);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 500)),
+      );
+      await tester.pump();
       final consumedUse = find.textContaining(
         '$couponOperationReference · consumed',
       );
-      final usageLoadError = find.byKey(const Key('promotion-coupons-error'));
-      if (consumedUse.evaluate().isEmpty && usageLoadError.evaluate().isEmpty) {
-        await tester.runAsync(() async {
-          usesTextButton.onPressed!.call();
-          await Future<void>.delayed(const Duration(milliseconds: 500));
-        });
-        await tester.pumpAndSettle();
-      }
-      await _waitForEither(tester, consumedUse, usageLoadError);
-      expect(usageLoadError, findsNothing);
+      expect(
+        find.byKey(const Key('admin-promotion-coupons-route')),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        consumedUse,
+        400,
+        scrollable: find.byKey(const Key('promotion-coupons-list')),
+      );
+      await tester.pumpAndSettle();
       expect(consumedUse, findsOneWidget);
+      expect(find.byKey(const Key('promotion-coupons-error')), findsNothing);
 
       await tester.tap(find.byKey(const Key('admin-nav-loyalty')));
       await _waitFor(
@@ -303,19 +308,4 @@ Future<void> _waitUntilGone(WidgetTester tester, Finder finder) async {
     );
   }
   expect(finder, findsNothing);
-}
-
-Future<void> _waitForEither(
-  WidgetTester tester,
-  Finder primary,
-  Finder failure,
-) async {
-  for (var attempt = 0; attempt < 120; attempt++) {
-    await tester.pump(const Duration(milliseconds: 100));
-    if (primary.evaluate().isNotEmpty || failure.evaluate().isNotEmpty) return;
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 50)),
-    );
-  }
-  expect(primary, findsOneWidget);
 }
