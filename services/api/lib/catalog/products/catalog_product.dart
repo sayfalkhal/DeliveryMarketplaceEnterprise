@@ -26,6 +26,7 @@ class CatalogProductRecord {
     required this.weightUnit,
     required this.sizeValue,
     required this.sizeUnit,
+    required this.isVisible,
   });
 
   final int productId;
@@ -40,4 +41,5 @@ class CatalogProductRecord {
   final String? weightUnit;
   final double? sizeValue;
   final String? sizeUnit;
+  final bool isVisible;
 }

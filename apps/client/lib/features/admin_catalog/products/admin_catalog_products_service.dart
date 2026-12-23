@@ -48,6 +48,7 @@ final class CatalogProduct {
     required this.weightUnit,
     required this.sizeValue,
     required this.sizeUnit,
+    this.isVisible = false,
   });
 
   final int productId;
@@ -62,6 +63,7 @@ final class CatalogProduct {
   final String? weightUnit;
   final num? sizeValue;
   final String? sizeUnit;
+  final bool isVisible;
 
   String localizedName(String languageCode) =>
       languageCode == 'ar' ? nameAr : nameEn;
@@ -82,6 +84,9 @@ final class CatalogProduct {
         (value['sizeUnit'] != null && value['sizeUnit'] is! String)) {
       throw const ApiProtocolException();
     }
+    if (value['isVisible'] != null && value['isVisible'] is! bool) {
+      throw const ApiProtocolException();
+    }
     return CatalogProduct(
       productId: value['productId'] as int,
       nameAr: value['nameAr'] as String,
@@ -95,6 +100,7 @@ final class CatalogProduct {
       weightUnit: value['weightUnit'] as String?,
       sizeValue: value['sizeValue'] as num?,
       sizeUnit: value['sizeUnit'] as String?,
+      isVisible: value['isVisible'] as bool? ?? false,
     );
   }
 }

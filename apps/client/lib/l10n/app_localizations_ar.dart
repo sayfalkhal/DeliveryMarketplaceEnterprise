@@ -735,4 +735,49 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get catalogVariantConflict =>
       'يوجد خيار بالاسمين نفسيهما لهذا المنتج.';
+
+  @override
+  String get productMediaTitle => 'صور المنتج';
+
+  @override
+  String get productMediaUpload => 'إضافة صورة';
+
+  @override
+  String get productMediaDelete => 'إزالة الصورة';
+
+  @override
+  String get productMediaSetPrimary => 'تعيين كصورة رئيسية';
+
+  @override
+  String get productMediaMoveUp => 'تقديم الصورة';
+
+  @override
+  String get productMediaMoveDown => 'تأخير الصورة';
+
+  @override
+  String get productMediaVisible => 'ظاهر في الكتالوج';
+
+  @override
+  String get productMediaHidden => 'مخفي من الكتالوج';
+
+  @override
+  String get productMediaVisibilityFailed => 'تعذر تحديث ظهور المنتج.';
+
+  @override
+  String get productMediaEmpty => 'لم تتم إضافة صور للمنتج.';
+
+  @override
+  String get productMediaLoadFailed => 'تعذر تحميل صور المنتج.';
+
+  @override
+  String get productMediaSaveFailed => 'تعذر حفظ هذه الصورة.';
+
+  @override
+  String get productMediaDeleteFailed => 'تعذرت إزالة هذه الصورة.';
+
+  @override
+  String get productMediaProcessing => 'جارٍ تجهيز الصورة…';
+
+  @override
+  String get productMediaPrimary => 'الصورة الرئيسية';
 }

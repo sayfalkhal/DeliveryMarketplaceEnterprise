@@ -236,5 +236,20 @@
   "catalogVariantDeleteFailed": "تعذر حذف هذا الخيار.",
   "catalogVariantEmpty": "لم تتم إضافة خيارات.",
   "catalogVariantRequired": "أدخل اسم الخيار بالعربية والإنكليزية واختر نوعه.",
-  "catalogVariantConflict": "يوجد خيار بالاسمين نفسيهما لهذا المنتج."
+  "catalogVariantConflict": "يوجد خيار بالاسمين نفسيهما لهذا المنتج.",
+  "productMediaTitle": "صور المنتج",
+  "productMediaUpload": "إضافة صورة",
+  "productMediaDelete": "إزالة الصورة",
+  "productMediaSetPrimary": "تعيين كصورة رئيسية",
+  "productMediaMoveUp": "تقديم الصورة",
+  "productMediaMoveDown": "تأخير الصورة",
+  "productMediaVisible": "ظاهر في الكتالوج",
+  "productMediaHidden": "مخفي من الكتالوج",
+  "productMediaVisibilityFailed": "تعذر تحديث ظهور المنتج.",
+  "productMediaEmpty": "لم تتم إضافة صور للمنتج.",
+  "productMediaLoadFailed": "تعذر تحميل صور المنتج.",
+  "productMediaSaveFailed": "تعذر حفظ هذه الصورة.",
+  "productMediaDeleteFailed": "تعذرت إزالة هذه الصورة.",
+  "productMediaProcessing": "جارٍ تجهيز الصورة…",
+  "productMediaPrimary": "الصورة الرئيسية"
 }

@@ -260,6 +260,25 @@ class ProductCatalogService {
     return _repository.deleteProduct(productId);
   }
 
+  Future<bool> setProductVisibility(
+    int actorAccountId, {
+    required int productId,
+    required bool isVisible,
+  }) async {
+    await _require(
+      actorAccountId,
+      'admin.catalog.products',
+      AuthorizationAction.edit,
+    );
+    if (productId <= 0) {
+      throw const FormatException('productId must be positive.');
+    }
+    return _repository.setProductVisibility(productId, isVisible);
+  }
+
+  Future<bool> productIsVisible(int productId) =>
+      _repository.productIsVisible(productId);
+
   Future<void> _validateParent(int? parentCategoryId, {int? categoryId}) async {
     if (parentCategoryId == null) return;
     if (parentCategoryId <= 0 || parentCategoryId == categoryId) {
