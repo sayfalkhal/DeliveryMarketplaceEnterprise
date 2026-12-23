@@ -8,6 +8,13 @@ import 'package:delivery_marketplace_api/promotions/funding/promotion_funding_at
 import 'package:test/test.dart';
 
 final _at = DateTime.utc(2026, 12, 23, 12);
+const _fee = DeliveryFeeQuote(
+  deliveryFeeVersionId: 61,
+  fxRateVersionId: 62,
+  currency: FxCurrency.USD,
+  items: [],
+  totalMinor: 500,
+);
 
 PromotionAppliedResult _applied({
   PromotionFundingSource funding = PromotionFundingSource.platform,
@@ -118,6 +125,9 @@ void main() {
     );
     expect(result.fundedMinor, BigInt.from(275));
     expect(result.fundingCurrency, FxCurrency.USD);
+    expect(result.allocations, hasLength(1));
+    expect(result.allocations.single.source, PromotionFundingSource.platform);
+    expect(result.allocations.single.amountMinor, BigInt.from(275));
     expect(
       result.commissionReferences.single.merchantCommissionMinor,
       BigInt.from(80),
@@ -137,6 +147,128 @@ void main() {
       '80',
     );
   });
+
+  test('merchant commission source rejects product discount at attribution boundary', () {
+    expect(
+      () => PromotionFundingAttributor.attribute(
+        applied: _applied(
+          funding: PromotionFundingSource.merchantCommission,
+          storeId: 41,
+          delivery: false,
+        ),
+        atUtc: _at,
+        commissionRequested: false,
+        commissionScopes: const [],
+        commissionResolutions: const [],
+        deliveryFeeQuote: null,
+      ),
+      throwsA(
+        isA<PromotionFundingException>().having(
+          (error) => error.code,
+          'code',
+          PromotionFundingError.invalidInput,
+        ),
+      ),
+    );
+  });
+
+  test(
+    'merchant commission shortfall needs approved supplemental allocation',
+    () {
+      final commissionFunding = _applied(
+        funding: PromotionFundingSource.merchantCommission,
+        storeId: 41,
+        amount: BigInt.from(275),
+        delivery: true,
+        feeId: _fee.deliveryFeeVersionId,
+        feeFxId: _fee.fxRateVersionId,
+      );
+      final quoteResolution = _resolution(
+        status: PromotionCommissionStatus.quoted,
+        quote: _commission(amount: BigInt.from(80)),
+      );
+      PromotionFundingException failureFor(
+        List<PromotionFundingSupplement> supplements,
+      ) {
+        try {
+          PromotionFundingAttributor.attribute(
+            applied: commissionFunding,
+            atUtc: _at,
+            commissionRequested: true,
+            commissionScopes: const [
+              PromotionMerchantStoreBranchScope(storeId: 41, branchId: null),
+            ],
+            commissionResolutions: [quoteResolution],
+            deliveryFeeQuote: _fee,
+            supplementalSources: supplements,
+          );
+        } on PromotionFundingException catch (error) {
+          return error;
+        }
+        throw StateError('Expected insufficient coverage.');
+      }
+
+      expect(
+        failureFor(const []).code,
+        PromotionFundingError.insufficientCoverage,
+      );
+      expect(
+        failureFor([
+          PromotionFundingSupplement(
+            source: PromotionFundingSource.platform,
+            storeId: null,
+            branchId: null,
+            approvedCoverageMinor: BigInt.from(195),
+            currency: FxCurrency.USD,
+            isApproved: false,
+            approvedAtUtc: _at,
+            approvalReference: 'fixture-unapproved',
+          ),
+        ]).code,
+        PromotionFundingError.invalidSupplementalSource,
+      );
+
+      final result = PromotionFundingAttributor.attribute(
+        applied: commissionFunding,
+        atUtc: _at,
+        commissionRequested: true,
+        commissionScopes: const [
+          PromotionMerchantStoreBranchScope(storeId: 41, branchId: null),
+        ],
+        commissionResolutions: [quoteResolution],
+        deliveryFeeQuote: _fee,
+        supplementalSources: [
+          PromotionFundingSupplement(
+            source: PromotionFundingSource.platform,
+            storeId: null,
+            branchId: null,
+            approvedCoverageMinor: BigInt.from(195),
+            currency: FxCurrency.USD,
+            isApproved: true,
+            approvedAtUtc: _at.subtract(const Duration(minutes: 1)),
+            approvalReference: 'fixture-approval-901',
+          ),
+        ],
+      );
+      expect(result.fundedMinor, BigInt.from(275));
+      expect(result.allocations.map((allocation) => allocation.amountMinor), [
+        BigInt.from(80),
+        BigInt.from(195),
+      ]);
+      expect(result.allocations.map((allocation) => allocation.source), [
+        PromotionFundingSource.merchantCommission,
+        PromotionFundingSource.platform,
+      ]);
+      expect(result.allocations.last.sourceReference, 'fixture-approval-901');
+      expect(
+        result.allocations.fold<BigInt>(
+          BigInt.zero,
+          (sum, allocation) => sum + allocation.amountMinor,
+        ),
+        BigInt.from(275),
+      );
+    },
+  );
 
   test('store funding requires explicit matching commission resolution', () {
     final noAgreement = PromotionFundingAttributor.attribute(
@@ -160,6 +292,10 @@ void main() {
       isNull,
     );
     expect(noAgreement.fundedMinor, BigInt.from(275));
+    expect(noAgreement.allocations, hasLength(1));
+    expect(noAgreement.allocations.single.source, PromotionFundingSource.store);
+    expect(noAgreement.allocations.single.storeId, 41);
+    expect(noAgreement.allocations.single.amountMinor, BigInt.from(275));
 
     final unknown = PromotionFundingAttributor.attribute(
       applied: _applied(funding: PromotionFundingSource.store, storeId: 41),
@@ -287,13 +423,7 @@ void main() {
   test(
     'delivery funding requires and preserves the exact fee quote reference',
     () {
-      const quote = DeliveryFeeQuote(
-        deliveryFeeVersionId: 61,
-        fxRateVersionId: 62,
-        currency: FxCurrency.USD,
-        items: [],
-        totalMinor: 500,
-      );
+      const quote = _fee;
       final result = PromotionFundingAttributor.attribute(
         applied: _applied(
           delivery: true,

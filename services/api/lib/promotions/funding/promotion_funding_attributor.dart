@@ -299,6 +299,10 @@ final class PromotionFundingAttributor {
       throw const PromotionFundingException(PromotionFundingError.invalidInput);
     }
     _validateAmount(applied.customerDiscountMinor);
+    if (applied.fundingSource == PromotionFundingSource.merchantCommission &&
+        !applied.isDeliveryDiscount) {
+      throw const PromotionFundingException(PromotionFundingError.invalidInput);
+    }
     if (applied.fundingSource == PromotionFundingSource.store ||
         applied.fundingSource == PromotionFundingSource.merchantCommission) {
       if (applied.fundingStoreId == null || applied.fundingStoreId! <= 0) {
