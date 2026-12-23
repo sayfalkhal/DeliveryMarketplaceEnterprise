@@ -105,6 +105,7 @@ void main() {
           '0015_catalog_products.sql',
           '0016_catalog_product_variants.sql',
           '0017_catalog_product_media.sql',
+          '0018_branch_items.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -116,6 +117,9 @@ void main() {
           'account_sessions',
           'accounts',
           'audit_events',
+          'branch_item_price_history',
+          'branch_item_prices',
+          'branch_items',
           'catalog_categories',
           'catalog_product_media',
           'catalog_product_variants',
@@ -158,6 +162,7 @@ void main() {
           '0015_catalog_products.sql',
           '0016_catalog_product_variants.sql',
           '0017_catalog_product_media.sql',
+          '0018_branch_items.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -165,6 +170,9 @@ void main() {
           'account_sessions',
           'accounts',
           'audit_events',
+          'branch_item_price_history',
+          'branch_item_prices',
+          'branch_items',
           'catalog_categories',
           'catalog_product_media',
           'catalog_product_variants',

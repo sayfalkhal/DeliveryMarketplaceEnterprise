@@ -254,5 +254,21 @@
   "productMediaSaveFailed": "Could not save this image.",
   "productMediaDeleteFailed": "Could not remove this image.",
   "productMediaProcessing": "Processing image…",
-  "productMediaPrimary": "Main image"
+  "productMediaPrimary": "Main image",
+  "branchItems": "Branch products",
+  "branch": "Branch",
+  "availability": "Availability",
+  "available": "Available",
+  "unavailable": "Unavailable",
+  "substituteProductId": "Substitute product ID",
+  "originalPrice": "Original price",
+  "discountedPrice": "Discounted price",
+  "priceHistory": "Price history",
+  "saveBranchItem": "Save branch product",
+  "branchItemSaved": "Branch product saved.",
+  "branchItemError": "Could not save or load branch product.",
+  "invalidPrice": "Enter valid positive prices and discounts.",
+  "noBranchItems": "No branch products or branches are available.",
+  "usdCurrency": "USD",
+  "lbpCurrency": "LBP"
 }

@@ -251,5 +251,21 @@
   "productMediaSaveFailed": "تعذر حفظ هذه الصورة.",
   "productMediaDeleteFailed": "تعذرت إزالة هذه الصورة.",
   "productMediaProcessing": "جارٍ تجهيز الصورة…",
-  "productMediaPrimary": "الصورة الرئيسية"
+  "productMediaPrimary": "الصورة الرئيسية",
+  "branchItems": "منتجات الفروع",
+  "branch": "الفرع",
+  "availability": "التوفر",
+  "available": "متوفر",
+  "unavailable": "غير متوفر",
+  "substituteProductId": "معرّف المنتج البديل",
+  "originalPrice": "السعر الأصلي",
+  "discountedPrice": "السعر بعد الحسم",
+  "priceHistory": "سجل الأسعار",
+  "saveBranchItem": "حفظ منتج الفرع",
+  "branchItemSaved": "تم حفظ منتج الفرع.",
+  "branchItemError": "تعذر تحميل منتج الفرع أو حفظه.",
+  "invalidPrice": "أدخل أسعاراً وخصومات موجبة وصحيحة.",
+  "noBranchItems": "لا توجد فروع أو منتجات فروع متاحة.",
+  "usdCurrency": "دولار أمريكي",
+  "lbpCurrency": "ليرة لبنانية"
 }

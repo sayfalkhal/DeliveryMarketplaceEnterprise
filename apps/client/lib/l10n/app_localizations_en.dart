@@ -789,4 +789,52 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get productMediaPrimary => 'Main image';
+
+  @override
+  String get branchItems => 'Branch products';
+
+  @override
+  String get branch => 'Branch';
+
+  @override
+  String get availability => 'Availability';
+
+  @override
+  String get available => 'Available';
+
+  @override
+  String get unavailable => 'Unavailable';
+
+  @override
+  String get substituteProductId => 'Substitute product ID';
+
+  @override
+  String get originalPrice => 'Original price';
+
+  @override
+  String get discountedPrice => 'Discounted price';
+
+  @override
+  String get priceHistory => 'Price history';
+
+  @override
+  String get saveBranchItem => 'Save branch product';
+
+  @override
+  String get branchItemSaved => 'Branch product saved.';
+
+  @override
+  String get branchItemError => 'Could not save or load branch product.';
+
+  @override
+  String get invalidPrice => 'Enter valid positive prices and discounts.';
+
+  @override
+  String get noBranchItems => 'No branch products or branches are available.';
+
+  @override
+  String get usdCurrency => 'USD';
+
+  @override
+  String get lbpCurrency => 'LBP';
 }
