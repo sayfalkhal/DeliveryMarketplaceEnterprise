@@ -921,4 +921,52 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get excelImportNoPermission =>
       'ليست لديك صلاحية استيراد بيانات الكتالوج.';
+
+  @override
+  String get customerCatalogTitle => 'المتاجر والكتالوج';
+
+  @override
+  String get customerSelectStore => 'اختر متجراً';
+
+  @override
+  String get customerSelectBranch => 'اختر فرعاً';
+
+  @override
+  String get customerStoresLoadFailed => 'تعذر تحميل المتاجر.';
+
+  @override
+  String get customerStoresEmpty => 'لا توجد متاجر متاحة.';
+
+  @override
+  String get customerBranchesLoadFailed => 'تعذر تحميل الفروع.';
+
+  @override
+  String get customerBranchesEmpty => 'لا توجد فروع ظاهرة.';
+
+  @override
+  String get customerProductsLoadFailed => 'تعذر تحميل كتالوج هذا الفرع.';
+
+  @override
+  String get customerProductsEmpty => 'لا توجد منتجات متاحة في هذا الفرع.';
+
+  @override
+  String get customerAvailable => 'متوفر';
+
+  @override
+  String get customerProductImage => 'صورة المنتج';
+
+  @override
+  String get customerNoImage => 'لا توجد صورة';
+
+  @override
+  String get customerUsdCurrency => 'دولار أمريكي';
+
+  @override
+  String get customerLbpCurrency => 'ليرة لبنانية';
+
+  @override
+  String get customerOriginalPrice => 'السعر الأصلي';
+
+  @override
+  String get customerDiscountedPrice => 'السعر بعد الخصم';
 }

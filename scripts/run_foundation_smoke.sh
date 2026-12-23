@@ -79,6 +79,10 @@ run_stage 'Flutter integration smoke test' \
   bash -c 'cd -- "$1" && flutter pub get --enforce-lockfile && flutter test test/foundation_smoke_runner_test.dart --reporter expanded --dart-define=INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=false' \
   _ "$repo_root/apps/client"
 
+run_stage 'Customer catalog Flutter integration test' \
+  bash -c 'cd -- "$1" && flutter test test/customer_catalog_integration_runner_test.dart --reporter expanded --dart-define=INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=false' \
+  _ "$repo_root/apps/client"
+
 run_stage 'Dart API analysis' \
   bash -c 'cd -- "$1" && dart pub get --enforce-lockfile && dart analyze' \
   _ "$repo_root/services/api"
@@ -89,6 +93,10 @@ run_stage 'Dart API integration smoke test' \
 
 run_stage 'Product catalog PostgreSQL and HTTP integration test' \
   bash -c 'cd -- "$1" && dart test test/catalog/ --reporter expanded' \
+  _ "$repo_root/services/api"
+
+run_stage 'Customer catalog PostgreSQL and HTTP integration test' \
+  bash -c 'cd -- "$1" && dart test test/integration/catalog/catalog_read_flow_test.dart --reporter expanded' \
   _ "$repo_root/services/api"
 
 run_stage 'Store media S3 upload and authorization integration test' \

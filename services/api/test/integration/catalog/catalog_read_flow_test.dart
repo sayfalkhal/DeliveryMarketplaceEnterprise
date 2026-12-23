@@ -181,6 +181,7 @@ void main() {
           deviceId: 't040-catalog-test',
         );
         expect(employeeSession, isNotNull);
+        final sessionValue = employeeSession!.token;
         server = await startApiServer(
           customerOtpService: customerOtp,
           sessionService: sessions,
@@ -235,7 +236,7 @@ void main() {
           client,
           server.port,
           '/api/stores',
-          token: employeeSession!.token,
+          token: sessionValue,
         );
         expect(employeeStoresResponse.$1, HttpStatus.ok);
 
@@ -323,12 +324,20 @@ Future<Connection> _connect(Map<String, String> environment) async {
     port: int.tryParse(environment['PGPORT'] ?? '5432') ?? 5432,
     database: environment['PGDATABASE']!.trim(),
     username: environment['PGUSER']!.trim(),
-    password: environment['PGPASSWORD']!,
+    password: _requiredSetting(environment, 'PGPASSWORD'),
     sslMode: sslMode,
     sslRootCertFile: sslMode == SslMode.verifyFull
         ? environment['PGSSLROOTCERT_FILE']
         : null,
   );
+}
+
+String _requiredSetting(Map<String, String> environment, String name) {
+  final value = environment[name]?.trim();
+  if (value == null || value.isEmpty) {
+    throw FormatException('Missing PostgreSQL setting $name.');
+  }
+  return value;
 }
 
 Future<int> _insertStore(

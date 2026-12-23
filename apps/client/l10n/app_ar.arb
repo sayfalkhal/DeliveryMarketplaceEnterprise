@@ -297,5 +297,21 @@
   "excelImportError": "الخطأ",
   "excelImportFileTooLarge": "يجب ألا يتجاوز حجم المصنف 5 ميبيبايت.",
   "excelImportRequired": "هذا الحقل مطلوب في المصنف.",
-  "excelImportNoPermission": "ليست لديك صلاحية استيراد بيانات الكتالوج."
+  "excelImportNoPermission": "ليست لديك صلاحية استيراد بيانات الكتالوج.",
+  "customerCatalogTitle": "المتاجر والكتالوج",
+  "customerSelectStore": "اختر متجراً",
+  "customerSelectBranch": "اختر فرعاً",
+  "customerStoresLoadFailed": "تعذر تحميل المتاجر.",
+  "customerStoresEmpty": "لا توجد متاجر متاحة.",
+  "customerBranchesLoadFailed": "تعذر تحميل الفروع.",
+  "customerBranchesEmpty": "لا توجد فروع ظاهرة.",
+  "customerProductsLoadFailed": "تعذر تحميل كتالوج هذا الفرع.",
+  "customerProductsEmpty": "لا توجد منتجات متاحة في هذا الفرع.",
+  "customerAvailable": "متوفر",
+  "customerProductImage": "صورة المنتج",
+  "customerNoImage": "لا توجد صورة",
+  "customerUsdCurrency": "دولار أمريكي",
+  "customerLbpCurrency": "ليرة لبنانية",
+  "customerOriginalPrice": "السعر الأصلي",
+  "customerDiscountedPrice": "السعر بعد الخصم"
 }

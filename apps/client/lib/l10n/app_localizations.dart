@@ -1871,6 +1871,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You do not have permission to import catalog data.'**
   String get excelImportNoPermission;
+
+  /// No description provided for @customerCatalogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Stores and catalog'**
+  String get customerCatalogTitle;
+
+  /// No description provided for @customerSelectStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a store'**
+  String get customerSelectStore;
+
+  /// No description provided for @customerSelectBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a branch'**
+  String get customerSelectBranch;
+
+  /// No description provided for @customerStoresLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load stores.'**
+  String get customerStoresLoadFailed;
+
+  /// No description provided for @customerStoresEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No stores are available.'**
+  String get customerStoresEmpty;
+
+  /// No description provided for @customerBranchesLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load branches.'**
+  String get customerBranchesLoadFailed;
+
+  /// No description provided for @customerBranchesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No visible branches are available.'**
+  String get customerBranchesEmpty;
+
+  /// No description provided for @customerProductsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load this branch catalog.'**
+  String get customerProductsLoadFailed;
+
+  /// No description provided for @customerProductsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No available products in this branch.'**
+  String get customerProductsEmpty;
+
+  /// No description provided for @customerAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Available'**
+  String get customerAvailable;
+
+  /// No description provided for @customerProductImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Product image'**
+  String get customerProductImage;
+
+  /// No description provided for @customerNoImage.
+  ///
+  /// In en, this message translates to:
+  /// **'No image'**
+  String get customerNoImage;
+
+  /// No description provided for @customerUsdCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'USD'**
+  String get customerUsdCurrency;
+
+  /// No description provided for @customerLbpCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'LBP'**
+  String get customerLbpCurrency;
+
+  /// No description provided for @customerOriginalPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Original price'**
+  String get customerOriginalPrice;
+
+  /// No description provided for @customerDiscountedPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Price after discount'**
+  String get customerDiscountedPrice;
 }
 
 class _AppLocalizationsDelegate
