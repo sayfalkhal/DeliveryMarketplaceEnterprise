@@ -3,6 +3,9 @@ import 'dart:typed_data';
 import 'package:delivery_marketplace_client/core/session/session_token_store.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_catalog_service.dart';
 import 'package:delivery_marketplace_client/features/sessions/session_screen.dart';
+import 'package:delivery_marketplace_client/features/loyalty_admin/loyalty_self_screen.dart';
+import 'package:delivery_marketplace_client/features/loyalty_admin/loyalty_service.dart';
+import 'package:delivery_marketplace_client/features/promotions_admin/feature_copy.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -53,6 +56,23 @@ final class _CustomerCatalogScreenState extends State<CustomerCatalogScreen> {
       appBar: AppBar(
         title: Text(l10n.customerCatalogTitle),
         actions: [
+          IconButton(
+            key: const Key('customer-catalog-loyalty'),
+            tooltip: featureCopy(context, 'My loyalty', 'ولائي'),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => Scaffold(
+                  appBar: AppBar(
+                    title: Text(featureCopy(context, 'My loyalty', 'ولائي')),
+                  ),
+                  body: LoyaltySelfScreen(
+                    service: LoyaltyAdminService(widget.service.apiClient),
+                  ),
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.stars_outlined),
+          ),
           IconButton(
             key: const Key('customer-catalog-sessions'),
             tooltip: l10n.sessionTitle,

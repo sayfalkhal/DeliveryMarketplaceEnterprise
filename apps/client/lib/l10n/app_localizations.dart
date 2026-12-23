@@ -1967,6 +1967,330 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Price after discount'**
   String get customerDiscountedPrice;
+
+  /// No description provided for @pricingAdminTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pricing administration'**
+  String get pricingAdminTitle;
+
+  /// No description provided for @pricingFxTab.
+  ///
+  /// In en, this message translates to:
+  /// **'FX'**
+  String get pricingFxTab;
+
+  /// No description provided for @pricingFeesTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Fees'**
+  String get pricingFeesTab;
+
+  /// No description provided for @pricingAgreementsTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Merchant agreements'**
+  String get pricingAgreementsTab;
+
+  /// No description provided for @pricingSubscriptionsTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscriptions'**
+  String get pricingSubscriptionsTab;
+
+  /// No description provided for @pricingVersionsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No versions.'**
+  String get pricingVersionsEmpty;
+
+  /// No description provided for @pricingLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load pricing data.'**
+  String get pricingLoadFailed;
+
+  /// No description provided for @pricingRequestApproval.
+  ///
+  /// In en, this message translates to:
+  /// **'Request approval'**
+  String get pricingRequestApproval;
+
+  /// No description provided for @pricingApprovalRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'Approval requested.'**
+  String get pricingApprovalRequested;
+
+  /// No description provided for @pricingFormTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Create explicit draft'**
+  String get pricingFormTitle;
+
+  /// No description provided for @pricingSaveDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Save draft'**
+  String get pricingSaveDraft;
+
+  /// No description provided for @pricingCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get pricingCancel;
+
+  /// No description provided for @pricingSourceCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'Source currency'**
+  String get pricingSourceCurrency;
+
+  /// No description provided for @pricingTargetCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'Target currency'**
+  String get pricingTargetCurrency;
+
+  /// No description provided for @pricingRateNumerator.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate numerator'**
+  String get pricingRateNumerator;
+
+  /// No description provided for @pricingRateDenominator.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate denominator'**
+  String get pricingRateDenominator;
+
+  /// No description provided for @pricingMarginNumerator.
+  ///
+  /// In en, this message translates to:
+  /// **'Margin numerator'**
+  String get pricingMarginNumerator;
+
+  /// No description provided for @pricingMarginDenominator.
+  ///
+  /// In en, this message translates to:
+  /// **'Margin denominator'**
+  String get pricingMarginDenominator;
+
+  /// No description provided for @pricingRoundingMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Rounding mode'**
+  String get pricingRoundingMode;
+
+  /// No description provided for @pricingEffectiveFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Effective from (UTC)'**
+  String get pricingEffectiveFrom;
+
+  /// No description provided for @pricingFxVersionId.
+  ///
+  /// In en, this message translates to:
+  /// **'FX version ID'**
+  String get pricingFxVersionId;
+
+  /// No description provided for @pricingCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'Currency'**
+  String get pricingCurrency;
+
+  /// No description provided for @pricingRegionKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Region key'**
+  String get pricingRegionKey;
+
+  /// No description provided for @pricingAggregationPolicy.
+  ///
+  /// In en, this message translates to:
+  /// **'Aggregation policy'**
+  String get pricingAggregationPolicy;
+
+  /// No description provided for @pricingRulesJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Explicit rules JSON'**
+  String get pricingRulesJson;
+
+  /// No description provided for @pricingPayloadJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Explicit terms JSON'**
+  String get pricingPayloadJson;
+
+  /// No description provided for @pricingCreateAgreement.
+  ///
+  /// In en, this message translates to:
+  /// **'Create agreement draft'**
+  String get pricingCreateAgreement;
+
+  /// No description provided for @pricingCreateSubscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Create subscription draft'**
+  String get pricingCreateSubscription;
+
+  /// No description provided for @pricingStoreId.
+  ///
+  /// In en, this message translates to:
+  /// **'Store ID'**
+  String get pricingStoreId;
+
+  /// No description provided for @pricingBranchId.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch ID'**
+  String get pricingBranchId;
+
+  /// No description provided for @pricingScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Scope'**
+  String get pricingScope;
+
+  /// No description provided for @pricingKind.
+  ///
+  /// In en, this message translates to:
+  /// **'Kind'**
+  String get pricingKind;
+
+  /// No description provided for @pricingAmountNumerator.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount numerator'**
+  String get pricingAmountNumerator;
+
+  /// No description provided for @pricingAmountDenominator.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount denominator'**
+  String get pricingAmountDenominator;
+
+  /// No description provided for @pricingPriority.
+  ///
+  /// In en, this message translates to:
+  /// **'Priority'**
+  String get pricingPriority;
+
+  /// No description provided for @pricingSelectionPolicy.
+  ///
+  /// In en, this message translates to:
+  /// **'Selection policy'**
+  String get pricingSelectionPolicy;
+
+  /// No description provided for @pricingInvoiceBasisKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Invoice basis key'**
+  String get pricingInvoiceBasisKey;
+
+  /// No description provided for @pricingIncludeStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Include start'**
+  String get pricingIncludeStart;
+
+  /// No description provided for @pricingEffectiveUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Effective until (UTC)'**
+  String get pricingEffectiveUntil;
+
+  /// No description provided for @pricingIncludeEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'Include end'**
+  String get pricingIncludeEnd;
+
+  /// No description provided for @pricingSubscriptionStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription status'**
+  String get pricingSubscriptionStatus;
+
+  /// No description provided for @pricingFeeMinor.
+  ///
+  /// In en, this message translates to:
+  /// **'Fee amount in minor units'**
+  String get pricingFeeMinor;
+
+  /// No description provided for @pricingFeeCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'Fee currency'**
+  String get pricingFeeCurrency;
+
+  /// No description provided for @pricingSubscriptionStoreId.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription store ID'**
+  String get pricingSubscriptionStoreId;
+
+  /// No description provided for @pricingDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft'**
+  String get pricingDraft;
+
+  /// No description provided for @pricingPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending approval'**
+  String get pricingPending;
+
+  /// No description provided for @pricingApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get pricingApproved;
+
+  /// No description provided for @pricingRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected'**
+  String get pricingRejected;
+
+  /// No description provided for @pricingVersionReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Version reference'**
+  String get pricingVersionReference;
+
+  /// No description provided for @pricingCreateFxDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Create FX draft'**
+  String get pricingCreateFxDraft;
+
+  /// No description provided for @pricingCreateFeeDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Create fee draft'**
+  String get pricingCreateFeeDraft;
+
+  /// No description provided for @pricingIsoDateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use an explicit ISO 8601 UTC date.'**
+  String get pricingIsoDateHint;
+
+  /// No description provided for @pricingFeeRulesHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter explicit fee rules; no defaults are inferred.'**
+  String get pricingFeeRulesHelper;
+
+  /// No description provided for @pricingLoadVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'Load versions'**
+  String get pricingLoadVersions;
 }
 
 class _AppLocalizationsDelegate
