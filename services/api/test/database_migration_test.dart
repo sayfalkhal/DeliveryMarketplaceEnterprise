@@ -113,6 +113,7 @@ void main() {
           '0023_promotion_definition_versions.sql',
           '0024_promotion_evaluation_policies.sql',
           '0025_promotion_coupons.sql',
+          '0026_loyalty_points.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -135,6 +136,9 @@ void main() {
           'delivery_fee_rules',
           'delivery_fee_versions',
           'fx_rate_versions',
+          'loyalty_customer_balances',
+          'loyalty_ledger_entries',
+          'loyalty_program_versions',
           'merchant_agreement_versions',
           'merchant_subscription_versions',
           'permissions',
@@ -186,6 +190,7 @@ void main() {
           '0023_promotion_definition_versions.sql',
           '0024_promotion_evaluation_policies.sql',
           '0025_promotion_coupons.sql',
+          '0026_loyalty_points.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -204,6 +209,9 @@ void main() {
           'delivery_fee_rules',
           'delivery_fee_versions',
           'fx_rate_versions',
+          'loyalty_customer_balances',
+          'loyalty_ledger_entries',
+          'loyalty_program_versions',
           'merchant_agreement_versions',
           'merchant_subscription_versions',
           'permissions',

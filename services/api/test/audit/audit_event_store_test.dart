@@ -259,6 +259,10 @@ void main() {
         ('admin.approval.review', 'rejected'),
         ('admin.promotions.coupons.create', 'success'),
         ('admin.promotions.coupons.setEnabled', 'success'),
+        ('admin.loyalty.programs.create', 'success'),
+        ('admin.loyalty.programs.setEnabled', 'approved'),
+        ('admin.loyalty.programs.setEnabled', 'success'),
+        ('loyalty.trusted_event.apply', 'success'),
       ];
       for (final (operationKey, resultKey) in cases) {
         final event = await store.append(

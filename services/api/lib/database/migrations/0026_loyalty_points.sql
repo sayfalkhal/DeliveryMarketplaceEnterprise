@@ -48,3 +48,64 @@ VALUES
   ('admin.loyalty.programs', 'edit'),
   ('admin.loyalty.programs', 'approve')
 ON CONFLICT (screen_key, action_key) DO NOTHING;
+
+CREATE OR REPLACE FUNCTION loyalty_ledger_reject_mutation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION 'loyalty_ledger_entries is append-only'
+    USING ERRCODE = '55000';
+END;
+$$;
+
+CREATE TRIGGER loyalty_ledger_append_only_guard
+  BEFORE UPDATE OR DELETE ON loyalty_ledger_entries
+  FOR EACH ROW
+  EXECUTE FUNCTION loyalty_ledger_reject_mutation();
+
+CREATE TRIGGER loyalty_ledger_no_truncate
+  BEFORE TRUNCATE ON loyalty_ledger_entries
+  FOR EACH STATEMENT
+  EXECUTE FUNCTION loyalty_ledger_reject_mutation();
+
+CREATE OR REPLACE FUNCTION loyalty_program_versions_reject_mutation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF TG_OP = 'DELETE' OR
+      OLD.program_version_id IS DISTINCT FROM NEW.program_version_id OR
+      OLD.version_number IS DISTINCT FROM NEW.version_number OR
+      OLD.configuration IS DISTINCT FROM NEW.configuration OR
+      OLD.created_by_account_id IS DISTINCT FROM NEW.created_by_account_id OR
+      OLD.created_at IS DISTINCT FROM NEW.created_at THEN
+    RAISE EXCEPTION 'loyalty program version snapshots are immutable'
+      USING ERRCODE = '55000';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER loyalty_program_versions_immutable_guard
+  BEFORE UPDATE OR DELETE ON loyalty_program_versions
+  FOR EACH ROW
+  EXECUTE FUNCTION loyalty_program_versions_reject_mutation();
+
+CREATE OR REPLACE FUNCTION loyalty_program_versions_no_truncate()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION 'loyalty_program_versions cannot be truncated'
+    USING ERRCODE = '55000';
+END;
+$$;
+
+CREATE TRIGGER loyalty_program_versions_truncate_guard
+  BEFORE TRUNCATE ON loyalty_program_versions
+  FOR EACH STATEMENT
+  EXECUTE FUNCTION loyalty_program_versions_no_truncate();
+
+REVOKE UPDATE, DELETE, TRUNCATE ON loyalty_ledger_entries FROM PUBLIC;
+REVOKE DELETE, TRUNCATE ON loyalty_program_versions FROM PUBLIC;

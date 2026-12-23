@@ -76,6 +76,9 @@ final class AuditEventStore {
     'admin.promotions.definitions.activate',
     'admin.promotions.coupons.create',
     'admin.promotions.coupons.setEnabled',
+    'admin.loyalty.programs.create',
+    'admin.loyalty.programs.setEnabled',
+    'loyalty.trusted_event.apply',
   };
 
   static const allowedResultKeys = <String>{
