@@ -85,7 +85,8 @@ CREATE TABLE promotion_definition_versions (
        (benefit_kind = 'fixed' AND benefit_numerator IS NOT NULL AND
         benefit_numerator ~ '^(0|[1-9][0-9]*)$' AND
         benefit_numerator::numeric <= 9223372036854775807 AND
-        benefit_denominator = '1' AND benefit_currency IS NOT NULL AND
+        benefit_denominator IS NOT NULL AND benefit_denominator = '1' AND
+        benefit_currency IS NOT NULL AND
         benefit_rounding_mode IS NOT NULL))) OR
     (kind = 'freeDelivery' AND value_kind IS NULL AND value_numerator IS NULL AND
       value_denominator IS NULL AND value_currency IS NULL AND value_rounding_mode IS NULL AND
