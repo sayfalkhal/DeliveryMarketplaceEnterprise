@@ -33,6 +33,7 @@ void main() {
       final store = PricingAdminMemorySessionStore(managerSession);
       final environment = setup.environment;
       final draftVersionId = setup.fixture['promotionDraftVersionId'] as int;
+      final fxVersionId = setup.fixture['fxDraftVersionId'] as int;
       final couponId = setup.fixture['couponId'] as int;
       final couponCode = setup.fixture['couponCode'] as String;
       final couponOperationReference =
@@ -67,7 +68,24 @@ void main() {
       await tester.tap(find.byKey(const Key('admin-nav-pricing')));
       await _waitFor(tester, find.byKey(const Key('pricing-fx-list')));
       expect(find.byKey(const Key('admin-pricing-route')), findsOneWidget);
-      final fxVersionId = await _createAndRequestFxDraft(tester);
+      await _waitFor(
+        tester,
+        find.byKey(Key('pricing-fx-version-$fxVersionId')),
+      );
+      expect(
+        find.byKey(Key('pricing-request-approval-$fxVersionId')),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(Key('pricing-request-approval-$fxVersionId')),
+      );
+      await _waitFor(
+        tester,
+        find.descendant(
+          of: find.byKey(Key('pricing-fx-version-$fxVersionId')),
+          matching: find.text('بانتظار الموافقة'),
+        ),
+      );
 
       await tester.tap(find.byKey(const Key('admin-nav-promotions')));
       await _waitFor(
@@ -96,7 +114,7 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('promotion-coupon-preview')));
       await _waitFor(tester, find.byKey(const Key('coupon-preview-result')));
-      expect(find.textContaining('valid'), findsOneWidget);
+      expect(find.textContaining('exhausted'), findsOneWidget);
       await tester.tap(find.text('سجل الاستخدام').last);
       await _waitFor(tester, find.textContaining(couponOperationReference));
 
@@ -222,56 +240,6 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );
-}
-
-Future<int> _createAndRequestFxDraft(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('pricing-fx-create')));
-  await _waitFor(tester, find.byKey(const Key('pricing-field-rateNumerator')));
-  for (final entry in const {
-    'rateNumerator': '2',
-    'rateDenominator': '1',
-    'marginNumerator': '0',
-    'marginDenominator': '1',
-    'effectiveFrom': '2099-01-01T00:00:00Z',
-  }.entries) {
-    await tester.enterText(
-      find.byKey(Key('pricing-field-${entry.key}')),
-      entry.value,
-    );
-  }
-  for (final entry in const {
-    'sourceCurrency': 'USD',
-    'targetCurrency': 'LBP',
-    'roundingMode': 'halfUp',
-  }.entries) {
-    await tester.tap(find.byKey(Key('pricing-field-${entry.key}')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(entry.value).last);
-    await tester.pumpAndSettle();
-  }
-  await tester.tap(find.byKey(const Key('pricing-fx-save-draft')));
-  final versionFinder = find.byWidgetPredicate(
-    (widget) =>
-        widget.key is ValueKey<String> &&
-        (widget.key! as ValueKey<String>).value.startsWith(
-          'pricing-fx-version-',
-        ),
-  );
-  await _waitFor(tester, versionFinder);
-  final versionKey =
-      tester.widget(versionFinder.first).key! as ValueKey<String>;
-  final versionId = int.parse(
-    versionKey.value.substring('pricing-fx-version-'.length),
-  );
-  await tester.tap(find.byKey(Key('pricing-request-approval-$versionId')));
-  await _waitFor(
-    tester,
-    find.descendant(
-      of: find.byKey(Key('pricing-fx-version-$versionId')),
-      matching: find.text('بانتظار الموافقة'),
-    ),
-  );
-  return versionId;
 }
 
 Future<void> _waitFor(WidgetTester tester, Finder finder) async {

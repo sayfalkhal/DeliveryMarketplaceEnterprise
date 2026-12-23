@@ -41,6 +41,7 @@ final class PricingAdminTestApi {
     _requireSession(decoded, 'customerSession', SessionPrincipalKind.customer);
     for (final key in const {
       'promotionDraftVersionId',
+      'fxDraftVersionId',
       'couponId',
       'couponCode',
       'couponOperationReference',
