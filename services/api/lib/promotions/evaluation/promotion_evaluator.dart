@@ -521,8 +521,8 @@ final class PromotionEvaluator {
       remainingCap -= repeats;
 
       final branchId = group.key.$2;
-      final price = branchId == null
-          ? null
+      final matchingPrices = branchId == null
+          ? const <PromotionEvaluationBonusPriceInput>[]
           : input.bonusItemPrices
                 .where(
                   (item) =>
@@ -530,7 +530,13 @@ final class PromotionEvaluator {
                       item.storeId == group.key.$1 &&
                       item.branchId == branchId,
                 )
-                .firstOrNull;
+                .toList();
+      if (matchingPrices.length > 1) {
+        throw const PromotionEvaluationException(
+          PromotionEvaluationError.invalidInput,
+        );
+      }
+      final price = matchingPrices.firstOrNull;
       if (price == null) {
         throw const PromotionEvaluationException(
           PromotionEvaluationError.missingBonusProductPrice,
@@ -866,7 +872,7 @@ final class PromotionEvaluator {
         input.bonusItemPrices
                 .map(
                   (price) =>
-                      '${price.productId}/${price.storeId}/${price.branchId}/${price.currency.name}',
+                      '${price.productId}/${price.storeId}/${price.branchId}',
                 )
                 .toSet()
                 .length !=
