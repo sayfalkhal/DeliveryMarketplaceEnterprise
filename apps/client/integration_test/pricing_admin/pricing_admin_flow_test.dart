@@ -155,13 +155,17 @@ void main() {
         find.byKey(const Key('admin-promotion-coupons-route')),
         findsOneWidget,
       );
+      final couponScrollable = find
+          .descendant(
+            of: find.byKey(const Key('promotion-coupons-list')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      expect(couponScrollable, findsOneWidget);
       await tester.scrollUntilVisible(
         consumedUse,
         400,
-        scrollable: find.descendant(
-          of: find.byKey(const Key('promotion-coupons-list')),
-          matching: find.byType(Scrollable),
-        ),
+        scrollable: couponScrollable,
       );
       await tester.pumpAndSettle();
       expect(consumedUse, findsOneWidget);
