@@ -29,19 +29,20 @@ final class PromotionEvaluator {
     final applied = <PromotionAppliedResult>[];
     for (final version in definitions) {
       _validateDefinition(version);
-      final skipReason = _eligibilitySkipReason(version, input, orderTotals);
-      if (skipReason != null) {
+      final eligibility = _eligibility(version, input, orderTotals);
+      if (eligibility.reason != null) {
         skipped.add(
           PromotionEvaluationSkip(
             promotionDefinitionId: version.promotionDefinitionId,
             promotionVersionId: version.promotionVersionId,
-            reason: skipReason,
+            reason: eligibility.reason!,
           ),
         );
         continue;
       }
 
       final scopedLines = _matchingLines(version, input.lines);
+      final firstAppliedIndex = applied.length;
       switch (version.kind) {
         case PromotionKind.discount:
           if (version.valueKind == PromotionValueKind.fixed) {
@@ -74,6 +75,14 @@ final class PromotionEvaluator {
           throw const PromotionEvaluationException(
             PromotionEvaluationError.unsupportedBuyXGetYSemantics,
           );
+      }
+      if (eligibility.fxVersionIds.isNotEmpty) {
+        for (var index = firstAppliedIndex; index < applied.length; index++) {
+          applied[index] = _withAdditionalFx(
+            applied[index],
+            eligibility.fxVersionIds,
+          );
+        }
       }
     }
 
@@ -179,31 +188,49 @@ final class PromotionEvaluator {
     );
   }
 
-  static PromotionEvaluationSkipReason? _eligibilitySkipReason(
+  static ({PromotionEvaluationSkipReason? reason, List<int> fxVersionIds})
+  _eligibility(
     PromotionDefinitionVersion version,
     PromotionEvaluationInput input,
     Map<FxCurrency, BigInt> orderTotals,
   ) {
     if (!version.enabled || version.state != PromotionState.approved) {
-      return PromotionEvaluationSkipReason.disabled;
+      return (
+        reason: PromotionEvaluationSkipReason.disabled,
+        fxVersionIds: const [],
+      );
     }
     if (!_containsTime(version, input.atUtc)) {
-      return PromotionEvaluationSkipReason.outsideEffectiveWindow;
+      return (
+        reason: PromotionEvaluationSkipReason.outsideEffectiveWindow,
+        fxVersionIds: const [],
+      );
     }
     if (_matchingLines(version, input.lines).isEmpty) {
-      return PromotionEvaluationSkipReason.scopeMismatch;
+      return (
+        reason: PromotionEvaluationSkipReason.scopeMismatch,
+        fxVersionIds: const [],
+      );
     }
     if (version.regionKey != null && version.regionKey != input.regionKey) {
-      return PromotionEvaluationSkipReason.regionMismatch;
+      return (
+        reason: PromotionEvaluationSkipReason.regionMismatch,
+        fxVersionIds: const [],
+      );
     }
+    final minimumFxIds = <int>[];
     if (version.minimumOrderMinor != null) {
-      final total = _orderTotalInCurrency(
+      final convertedTotal = _orderTotalInCurrency(
         orderTotals,
         version.minimumOrderCurrency!,
         input,
       );
-      if (total < version.minimumOrderMinor!) {
-        return PromotionEvaluationSkipReason.minimumNotMet;
+      minimumFxIds.addAll(convertedTotal.fxVersionIds);
+      if (convertedTotal.minor < version.minimumOrderMinor!) {
+        return (
+          reason: PromotionEvaluationSkipReason.minimumNotMet,
+          fxVersionIds: List.unmodifiable(minimumFxIds.toSet()),
+        );
       }
     }
     if (version.customerSegmentKeys.isNotEmpty) {
@@ -217,21 +244,31 @@ final class PromotionEvaluator {
           input.firstOrderEvidenceByKey[firstOrderKey] ??
           PromotionFirstOrderEvidence.unknown;
       if (evidence == PromotionFirstOrderEvidence.ineligible) {
-        return PromotionEvaluationSkipReason.firstOrderIneligible;
+        return (
+          reason: PromotionEvaluationSkipReason.firstOrderIneligible,
+          fxVersionIds: List.unmodifiable(minimumFxIds.toSet()),
+        );
       }
       if (evidence == PromotionFirstOrderEvidence.unknown) {
-        return PromotionEvaluationSkipReason.firstOrderUnknown;
+        return (
+          reason: PromotionEvaluationSkipReason.firstOrderUnknown,
+          fxVersionIds: List.unmodifiable(minimumFxIds.toSet()),
+        );
       }
     }
-    return null;
+    return (
+      reason: null,
+      fxVersionIds: List.unmodifiable(minimumFxIds.toSet()),
+    );
   }
 
-  static BigInt _orderTotalInCurrency(
+  static ({BigInt minor, List<int> fxVersionIds}) _orderTotalInCurrency(
     Map<FxCurrency, BigInt> totals,
     FxCurrency targetCurrency,
     PromotionEvaluationInput input,
   ) {
     var result = BigInt.zero;
+    final fxVersionIds = <int>[];
     for (final entry in totals.entries) {
       if (entry.key == targetCurrency) {
         result += entry.value;
@@ -244,11 +281,35 @@ final class PromotionEvaluator {
           fxVersions: input.fxVersions,
         );
         result += converted.minor;
+        fxVersionIds.add(converted.versionId);
       }
       _checkOutput(result);
     }
-    return result;
+    return (
+      minor: result,
+      fxVersionIds: List.unmodifiable(fxVersionIds.toSet()),
+    );
   }
+
+  static PromotionAppliedResult _withAdditionalFx(
+    PromotionAppliedResult source,
+    List<int> fxVersionIds,
+  ) => PromotionAppliedResult(
+    promotionDefinitionId: source.promotionDefinitionId,
+    promotionVersionId: source.promotionVersionId,
+    kind: source.kind,
+    customerDiscountMinor: source.customerDiscountMinor,
+    currency: source.currency,
+    fundingSource: source.fundingSource,
+    fundingStoreId: source.fundingStoreId,
+    basisLineKeys: source.basisLineKeys,
+    basisLines: source.basisLines,
+    fxRateVersionIds: {...source.fxRateVersionIds, ...fxVersionIds}.toList()
+      ..sort(),
+    isDeliveryDiscount: source.isDeliveryDiscount,
+    deliveryFeeVersionId: source.deliveryFeeVersionId,
+    deliveryFeeFxRateVersionId: source.deliveryFeeFxRateVersionId,
+  );
 
   static bool _containsTime(
     PromotionDefinitionVersion version,
