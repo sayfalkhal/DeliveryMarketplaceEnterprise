@@ -402,6 +402,46 @@ final class SensitiveApprovalService {
           );
           if (rejected.isEmpty) throw const ApprovalConflictException();
         }
+        if (!approve &&
+            request.operationKey ==
+                'admin.pricing.merchant_agreements.activate') {
+          final versionId = int.tryParse(request.targetRecordKey);
+          if (versionId == null || versionId <= 0) {
+            throw const ApprovalConflictException();
+          }
+          final rejected = await transaction.execute(
+            Sql.named('''
+              UPDATE merchant_agreement_versions
+              SET state = 'rejected'
+              WHERE agreement_version_id = @versionId
+                AND state = 'pending'
+                AND approval_id = @approvalId
+              RETURNING agreement_version_id
+            '''),
+            parameters: {'versionId': versionId, 'approvalId': approvalId},
+          );
+          if (rejected.isEmpty) throw const ApprovalConflictException();
+        }
+        if (!approve &&
+            request.operationKey ==
+                'admin.pricing.merchant_subscriptions.activate') {
+          final versionId = int.tryParse(request.targetRecordKey);
+          if (versionId == null || versionId <= 0) {
+            throw const ApprovalConflictException();
+          }
+          final rejected = await transaction.execute(
+            Sql.named('''
+              UPDATE merchant_subscription_versions
+              SET state = 'rejected'
+              WHERE subscription_version_id = @versionId
+                AND state = 'pending'
+                AND approval_id = @approvalId
+              RETURNING subscription_version_id
+            '''),
+            parameters: {'versionId': versionId, 'approvalId': approvalId},
+          );
+          if (rejected.isEmpty) throw const ApprovalConflictException();
+        }
       });
     } on ApprovalAuthorizationException {
       await _auditEvents.append(
@@ -582,6 +622,8 @@ final class SensitiveApprovalService {
       const {
         'admin.pricing.fx.activate',
         'admin.pricing.fees.activate',
+        'admin.pricing.merchant_agreements.activate',
+        'admin.pricing.merchant_subscriptions.activate',
       }.contains(operationKey)
       ? null
       : int.tryParse(targetKey);

@@ -32,6 +32,15 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
       'admin.pricing.fees.activate';
   static const deliveryFeeVersionResourceKey = 'pricing.delivery_fee.version';
   static const deliveryFeeScreenKey = 'admin.pricing.fees';
+  static const merchantAgreementActivationOperationKey =
+      'admin.pricing.merchant_agreements.activate';
+  static const merchantAgreementVersionResourceKey =
+      'pricing.merchant_agreement.version';
+  static const merchantAgreementScreenKey = 'admin.pricing.merchant_agreements';
+  static const merchantSubscriptionActivationOperationKey =
+      'admin.pricing.merchant_subscriptions.activate';
+  static const merchantSubscriptionVersionResourceKey =
+      'pricing.merchant_subscription.version';
 
   final Connection _connection;
   final Set<String> _eligibleStatusKeys;
@@ -81,6 +90,44 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
         screenKey: deliveryFeeScreenKey,
         actionKey: 'edit',
         resourceKey: deliveryFeeVersionResourceKey,
+        recordKey: targetRecordKey,
+        transaction: transaction,
+      );
+    }
+    if (operationKey == merchantAgreementActivationOperationKey) {
+      final versionId = _versionId(targetRecordKey);
+      if (targetResourceKey != merchantAgreementVersionResourceKey ||
+          versionId == null ||
+          !_hasValidVersionOperationParameters(
+            operationParameters,
+            versionId,
+          )) {
+        return false;
+      }
+      return _hasScopedAction(
+        accountId: requesterAccountId,
+        screenKey: merchantAgreementScreenKey,
+        actionKey: 'edit',
+        resourceKey: merchantAgreementVersionResourceKey,
+        recordKey: targetRecordKey,
+        transaction: transaction,
+      );
+    }
+    if (operationKey == merchantSubscriptionActivationOperationKey) {
+      final versionId = _subscriptionVersionId(targetRecordKey);
+      if (targetResourceKey != merchantSubscriptionVersionResourceKey ||
+          versionId == null ||
+          !_hasValidSubscriptionOperationParameters(
+            operationParameters,
+            versionId,
+          )) {
+        return false;
+      }
+      return _hasScopedAction(
+        accountId: requesterAccountId,
+        screenKey: merchantAgreementScreenKey,
+        actionKey: 'edit',
+        resourceKey: merchantSubscriptionVersionResourceKey,
         recordKey: targetRecordKey,
         transaction: transaction,
       );
@@ -148,6 +195,26 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
         transaction: transaction,
       );
     }
+    if (request.operationKey == merchantAgreementActivationOperationKey) {
+      return _reviewerCanAccessVersionRequest(
+        reviewerAccountId: reviewerAccountId,
+        request: request,
+        transaction: transaction,
+        operationKey: merchantAgreementActivationOperationKey,
+        resourceKey: merchantAgreementVersionResourceKey,
+        parameterName: 'versionId',
+      );
+    }
+    if (request.operationKey == merchantSubscriptionActivationOperationKey) {
+      return _reviewerCanAccessVersionRequest(
+        reviewerAccountId: reviewerAccountId,
+        request: request,
+        transaction: transaction,
+        operationKey: merchantSubscriptionActivationOperationKey,
+        resourceKey: merchantSubscriptionVersionResourceKey,
+        parameterName: 'subscriptionVersionId',
+      );
+    }
     final canAccess = await _reviewerCanAccessRequest(
       reviewerAccountId: reviewerAccountId,
       request: request,
@@ -187,6 +254,26 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
         reviewerAccountId: reviewerAccountId,
         request: request,
         transaction: transaction,
+      );
+    }
+    if (request.operationKey == merchantAgreementActivationOperationKey) {
+      return _reviewerCanAccessVersionRequest(
+        reviewerAccountId: reviewerAccountId,
+        request: request,
+        transaction: transaction,
+        operationKey: merchantAgreementActivationOperationKey,
+        resourceKey: merchantAgreementVersionResourceKey,
+        parameterName: 'versionId',
+      );
+    }
+    if (request.operationKey == merchantSubscriptionActivationOperationKey) {
+      return _reviewerCanAccessVersionRequest(
+        reviewerAccountId: reviewerAccountId,
+        request: request,
+        transaction: transaction,
+        operationKey: merchantSubscriptionActivationOperationKey,
+        resourceKey: merchantSubscriptionVersionResourceKey,
+        parameterName: 'subscriptionVersionId',
       );
     }
     final targetAccountId = int.tryParse(request.targetRecordKey);
@@ -364,6 +451,36 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
     );
   }
 
+  Future<bool> _reviewerCanAccessVersionRequest({
+    required int reviewerAccountId,
+    required ApprovalRequest request,
+    required TxSession? transaction,
+    required String operationKey,
+    required String resourceKey,
+    required String parameterName,
+  }) async {
+    final versionId = _versionId(request.targetRecordKey);
+    if (request.operationKey != operationKey ||
+        versionId == null ||
+        request.targetResourceKey != resourceKey ||
+        !_hasValidNamedVersionOperationParameters(
+          request.operationParameters,
+          parameterName,
+          versionId,
+        ) ||
+        reviewerAccountId == request.requesterAccountId) {
+      return false;
+    }
+    return _hasScopedAction(
+      accountId: reviewerAccountId,
+      screenKey: approvalScreenKey,
+      actionKey: approvalActionKey,
+      resourceKey: resourceKey,
+      recordKey: versionId.toString(),
+      transaction: transaction,
+    );
+  }
+
   Future<bool> _hasScopedAction({
     required int accountId,
     required String screenKey,
@@ -437,6 +554,26 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
       parameters.length == 1 &&
       parameters.keys.single == 'versionId' &&
       parameters['versionId'] == versionId;
+
+  static int? _subscriptionVersionId(String recordKey) => _versionId(recordKey);
+
+  static bool _hasValidSubscriptionOperationParameters(
+    Map<String, Object?> parameters,
+    int versionId,
+  ) => _hasValidNamedVersionOperationParameters(
+    parameters,
+    'subscriptionVersionId',
+    versionId,
+  );
+
+  static bool _hasValidNamedVersionOperationParameters(
+    Map<String, Object?> parameters,
+    String parameterName,
+    int versionId,
+  ) =>
+      parameters.length == 1 &&
+      parameters.keys.single == parameterName &&
+      parameters[parameterName] == versionId;
 
   Future<bool> _canManageCredentials({
     required int actorAccountId,
