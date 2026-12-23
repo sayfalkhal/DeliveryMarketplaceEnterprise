@@ -64,6 +64,7 @@ final class QuoteLineRequest {
 final class QuoteRequest {
   QuoteRequest({
     required List<QuoteLineRequest> lines,
+    required this.deliveryRegionKey,
     required this.reportCurrency,
     required this.optionalCustomerFeeAccepted,
     this.couponCode,
@@ -71,6 +72,7 @@ final class QuoteRequest {
   }) : lines = List.unmodifiable(lines);
 
   final List<QuoteLineRequest> lines;
+  final String deliveryRegionKey;
   final FxCurrency reportCurrency;
   final bool optionalCustomerFeeAccepted;
   final String? couponCode;
@@ -78,6 +80,7 @@ final class QuoteRequest {
 
   Map<String, Object?> toJson() => {
     'lines': lines.map((line) => line.toJson()).toList(growable: false),
+    'deliveryRegionKey': deliveryRegionKey,
     'reportCurrency': reportCurrency.name,
     'optionalCustomerFeeAccepted': optionalCustomerFeeAccepted,
     'couponCode': couponCode,
@@ -95,6 +98,7 @@ final class QuoteRequest {
             ),
           )
           .toList(growable: false),
+      deliveryRegionKey: json['deliveryRegionKey']! as String,
       reportCurrency: FxCurrency.values.byName(
         json['reportCurrency']! as String,
       ),
@@ -144,10 +148,16 @@ final class QuoteInvoiceBasis {
 }
 
 abstract interface class QuoteContextProvider {
+  Future<List<String>> listAvailableRegions();
+
   Future<QuoteTrustedContext> resolve({
     required int customerAccountId,
     required QuoteRequest request,
   });
+}
+
+abstract interface class QuotePointsBalanceProvider {
+  Future<BigInt> balanceForCustomer(int customerAccountId);
 }
 
 final class QuotePricedLine {
@@ -241,6 +251,7 @@ final class QuotePublicSnapshot {
     required this.deliveryFeeMinor,
     required this.discountMinor,
     required this.totalMinor,
+    required this.loyaltyPointsBalance,
     required Map<String, Object?> publicVersionRefs,
   }) : itemLines = List.unmodifiable(itemLines),
        deliveryFeeLines = List.unmodifiable(deliveryFeeLines),
@@ -255,6 +266,7 @@ final class QuotePublicSnapshot {
   final BigInt deliveryFeeMinor;
   final BigInt discountMinor;
   final BigInt totalMinor;
+  final BigInt loyaltyPointsBalance;
   final Map<String, Object?> publicVersionRefs;
 
   factory QuotePublicSnapshot.fromJson(Map<String, Object?> json) =>
@@ -267,6 +279,9 @@ final class QuotePublicSnapshot {
         deliveryFeeMinor: BigInt.parse(json['deliveryFeeMinor']! as String),
         discountMinor: BigInt.parse(json['discountMinor']! as String),
         totalMinor: BigInt.parse(json['totalMinor']! as String),
+        loyaltyPointsBalance: BigInt.parse(
+          json['loyaltyPointsBalance'] as String? ?? '0',
+        ),
         publicVersionRefs: Map<String, Object?>.from(
           json['sourceVersions']! as Map,
         ),
@@ -281,6 +296,7 @@ final class QuotePublicSnapshot {
     'deliveryFeeMinor': deliveryFeeMinor.toString(),
     'discountMinor': discountMinor.toString(),
     'totalMinor': totalMinor.toString(),
+    'loyaltyPointsBalance': loyaltyPointsBalance.toString(),
     'sourceVersions': publicVersionRefs,
   };
 }

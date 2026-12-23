@@ -17,13 +17,19 @@ final class QuoteService {
     required QuoteRepository repository,
     required QuoteContextProvider contextProvider,
     required QuoteSourceProvider sourceProvider,
+    required QuotePointsBalanceProvider pointsBalanceProvider,
   }) : _repository = repository,
        _contextProvider = contextProvider,
-       _sourceProvider = sourceProvider;
+       _sourceProvider = sourceProvider,
+       _pointsBalanceProvider = pointsBalanceProvider;
 
   final QuoteRepository _repository;
   final QuoteContextProvider _contextProvider;
   final QuoteSourceProvider _sourceProvider;
+  final QuotePointsBalanceProvider _pointsBalanceProvider;
+
+  Future<List<String>> listAvailableRegions() async =>
+      _contextProvider.listAvailableRegions();
 
   Future<QuoteSnapshot> createQuote({
     required int customerAccountId,
@@ -32,7 +38,7 @@ final class QuoteService {
     _validateCustomer(customerAccountId);
     _validateRequest(request);
     final context = await _context(customerAccountId, request);
-    final calculated = await _calculate(request, context);
+    final calculated = await _calculate(customerAccountId, request, context);
     return _repository.createSnapshot(
       customerAccountId: customerAccountId,
       repriceOfQuoteId: null,
@@ -65,7 +71,11 @@ final class QuoteService {
       quoteId: quoteId,
     );
     final context = await _context(customerAccountId, stored.request);
-    final current = await _calculate(stored.request, context);
+    final current = await _calculate(
+      customerAccountId,
+      stored.request,
+      context,
+    );
     final changedRefs = _changedVersionRefs(
       stored.publicSnapshot.publicVersionRefs,
       current.publicSnapshot.publicVersionRefs,
@@ -99,7 +109,11 @@ final class QuoteService {
       quoteId: quoteId,
     );
     final context = await _context(customerAccountId, prior.request);
-    final calculated = await _calculate(prior.request, context);
+    final calculated = await _calculate(
+      customerAccountId,
+      prior.request,
+      context,
+    );
     final current = await _repository.createSnapshot(
       customerAccountId: customerAccountId,
       repriceOfQuoteId: prior.quoteId,
@@ -144,9 +158,15 @@ final class QuoteService {
   }
 
   Future<_CalculatedQuote> _calculate(
+    int customerAccountId,
     QuoteRequest request,
     QuoteTrustedContext context,
   ) async {
+    final loyaltyPointsBalance = await _pointsBalanceProvider
+        .balanceForCustomer(customerAccountId);
+    if (loyaltyPointsBalance < BigInt.zero) {
+      throw const QuoteSourceUnavailableException();
+    }
     final sources = await _sourceProvider.load(
       request: request,
       context: context,
@@ -387,6 +407,7 @@ final class QuoteService {
               .toSet()
               .toList()
             ..sort(),
+      'loyaltyPointsBalance': loyaltyPointsBalance.toString(),
     };
     final publicSnapshot = QuotePublicSnapshot(
       currency: request.reportCurrency,
@@ -406,10 +427,12 @@ final class QuoteService {
       deliveryFeeMinor: feeConversion.minor,
       discountMinor: discount,
       totalMinor: total,
+      loyaltyPointsBalance: loyaltyPointsBalance,
       publicVersionRefs: publicRefs,
     );
     final versions = <String, Object?>{
       ...sources.sourceVersions,
+      'loyaltyPointsBalance': loyaltyPointsBalance.toString(),
       'trustedContext': {
         'regionKey': context.regionKey,
         'feeQuantities': {
@@ -556,6 +579,9 @@ final class QuoteService {
 
   void _validateRequest(QuoteRequest request) {
     if (request.lines.isEmpty) throw const QuoteValidationException('lines');
+    if (request.deliveryRegionKey.trim().isEmpty) {
+      throw const QuoteValidationException('deliveryRegionKey');
+    }
     if (request.couponCode?.trim().isNotEmpty == true) {
       throw const QuoteUnsupportedIntentException('coupon');
     }
