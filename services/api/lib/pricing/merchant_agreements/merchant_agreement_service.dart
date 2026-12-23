@@ -227,6 +227,13 @@ final class MerchantAgreementService {
       throw const MerchantAgreementAuthorizationException();
     } on ApprovalConflictException {
       throw const MerchantAgreementConflictException();
+    } on ServerException catch (error) {
+      if (error.code == '23P01' ||
+          error.code == '23505' ||
+          error.code == '23514') {
+        throw const MerchantAgreementConflictException();
+      }
+      rethrow;
     }
   }
 
@@ -409,6 +416,13 @@ final class MerchantAgreementService {
       throw const MerchantAgreementAuthorizationException();
     } on ApprovalConflictException {
       throw const MerchantAgreementConflictException();
+    } on ServerException catch (error) {
+      if (error.code == '23P01' ||
+          error.code == '23505' ||
+          error.code == '23514') {
+        throw const MerchantAgreementConflictException();
+      }
+      rethrow;
     }
   }
 
