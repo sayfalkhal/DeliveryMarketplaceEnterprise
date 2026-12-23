@@ -21,6 +21,8 @@ The administrator catalog importer accepts an `.xlsx` workbook with one row per 
 
 Every row must provide both `usd_original` and `lbp_original`. A discounted price may be blank; when supplied it must be nonnegative and no greater than its original price. USD values are converted exactly to cents, and LBP values remain whole LBP units. Category, subcategory, and branch IDs must already exist and refer to the appropriate records.
 
+Imported branch items are created as unavailable. An administrator must change availability separately before customers can order the item.
+
 ## Example
 
 | barcode | name_ar | name_en | category_id | branch_id | usd_original | usd_discounted | lbp_original | lbp_discounted | internal_code | description | subcategory_id |
