@@ -257,6 +257,8 @@ void main() {
         ('admin.approval.list', 'success'),
         ('admin.approval.review', 'approved'),
         ('admin.approval.review', 'rejected'),
+        ('admin.promotions.coupons.create', 'success'),
+        ('admin.promotions.coupons.setEnabled', 'success'),
       ];
       for (final (operationKey, resultKey) in cases) {
         final event = await store.append(

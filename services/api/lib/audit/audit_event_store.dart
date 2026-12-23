@@ -74,6 +74,8 @@ final class AuditEventStore {
     'admin.promotions.definitions.create',
     'admin.promotions.definitions.approval.request',
     'admin.promotions.definitions.activate',
+    'admin.promotions.coupons.create',
+    'admin.promotions.coupons.setEnabled',
   };
 
   static const allowedResultKeys = <String>{
