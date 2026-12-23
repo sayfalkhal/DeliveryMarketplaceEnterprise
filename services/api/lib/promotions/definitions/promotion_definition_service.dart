@@ -115,6 +115,18 @@ final class PromotionDefinitionService {
       AuthorizationAction.add,
       'admin.promotions.definitions.create',
     );
+    final authorizedLatest = await _repository.latestVersion(
+      promotionDefinitionId: promotionDefinitionId,
+    );
+    if (authorizedLatest == null) {
+      throw const PromotionDefinitionNotFoundException();
+    }
+    await _requireRecordAction(
+      actorAccountId,
+      authorizedLatest.promotionVersionId,
+      AuthorizationAction.edit,
+      'admin.promotions.definitions.create',
+    );
     try {
       return await _repository.transaction((transaction) async {
         await _repository.lockDefinition(
@@ -127,12 +139,9 @@ final class PromotionDefinitionService {
           forUpdate: true,
         );
         if (latest == null) throw const PromotionDefinitionNotFoundException();
-        await _requireRecordAction(
-          actorAccountId,
-          latest.promotionVersionId,
-          AuthorizationAction.edit,
-          'admin.promotions.definitions.create',
-        );
+        if (latest.promotionVersionId != authorizedLatest.promotionVersionId) {
+          throw const PromotionDefinitionConflictException();
+        }
         await _validateReferences(terms, transaction);
         final versionNumber = await _repository.nextVersionNumber(
           transaction: transaction,
