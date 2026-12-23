@@ -491,6 +491,80 @@ void main() {
         _price(afterOversize.body['items'] as List, productOne, 'USD'),
         1399,
       );
+      const maxSignedBigint = 0x7fffffffffffffff;
+      final maxBoundaryBulk = await _send(
+        client,
+        base,
+        'POST',
+        '/api/admin/catalog/branches/$branchOne/items/bulk-prices',
+        admin.accountId,
+        _payload('BIGINT-MAX', [
+          _entry(
+            productOne,
+            usd: maxSignedBigint,
+            usdDiscount: maxSignedBigint,
+            lbp: maxSignedBigint,
+            lbpDiscount: null,
+          ),
+        ]),
+      );
+      expect(maxBoundaryBulk.statusCode, HttpStatus.ok);
+      final historyAtMax = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/catalog/branches/$branchOne/items/$productOne/price-history',
+        admin.accountId,
+      );
+      final historyCountAtMax = (historyAtMax.body['history'] as List).length;
+      final aboveMaxBulk = await _send(
+        client,
+        base,
+        'POST',
+        '/api/admin/catalog/branches/$branchOne/items/bulk-prices',
+        admin.accountId,
+        _payload('BIGINT-ABOVE-MAX', [
+          {
+            'productId': productOne,
+            'prices': [
+              {
+                'currency': 'USD',
+                'originalMinor': 9.223372036854778e18,
+                'discountedMinor': null,
+              },
+              {
+                'currency': 'LBP',
+                'originalMinor': 12000000,
+                'discountedMinor': null,
+              },
+            ],
+          },
+        ]),
+      );
+      expect(aboveMaxBulk.statusCode, HttpStatus.badRequest);
+      final afterAboveMaxBulk = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/catalog/branches/$branchOne/items',
+        admin.accountId,
+      );
+      expect(
+        _price(afterAboveMaxBulk.body['items'] as List, productOne, 'USD'),
+        maxSignedBigint,
+      );
+      final historyAfterAboveMax = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/catalog/branches/$branchOne/items/$productOne/price-history',
+        admin.accountId,
+      );
+      expect(
+        (historyAfterAboveMax.body['history'] as List),
+        hasLength(historyCountAtMax),
+        reason: 'out-of-range bulk input must not update prices or history',
+      );
 
       final addDenied = await _send(
         client,

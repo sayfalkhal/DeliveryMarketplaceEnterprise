@@ -340,6 +340,95 @@ void main() {
         },
       );
       expect(rejectedMoney.statusCode, HttpStatus.badRequest);
+      const maxSignedBigint = 0x7fffffffffffffff;
+      final maxMoney = await _send(
+        client,
+        base,
+        'PUT',
+        '/api/admin/catalog/branches/$branchOne/items/$productId',
+        admin.accountId,
+        {
+          'availability': 'unavailable',
+          'substituteProductId': null,
+          'prices': [
+            {
+              'currency': 'USD',
+              'originalMinor': maxSignedBigint,
+              'discountedMinor': maxSignedBigint,
+            },
+            {
+              'currency': 'LBP',
+              'originalMinor': maxSignedBigint,
+              'discountedMinor': null,
+            },
+          ],
+        },
+      );
+      expect(maxMoney.statusCode, HttpStatus.ok);
+      final maxHistory = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/catalog/branches/$branchOne/items/$productId/price-history',
+        admin.accountId,
+      );
+      final historyCountAtMax = (maxHistory.body['history'] as List)
+          .where((row) => (row as Map)['oldOriginalMinor'] != null)
+          .length;
+      final aboveMaxMoney = await _send(
+        client,
+        base,
+        'PUT',
+        '/api/admin/catalog/branches/$branchOne/items/$productId',
+        admin.accountId,
+        {
+          'availability': 'available',
+          'substituteProductId': null,
+          'prices': [
+            {
+              'currency': 'USD',
+              // The next value above BIGINT is deliberately encoded as a
+              // JSON number that cannot be represented as a Dart int.
+              'originalMinor': 9.223372036854778e18,
+              'discountedMinor': null,
+            },
+            {
+              'currency': 'LBP',
+              'originalMinor': 11000000,
+              'discountedMinor': null,
+            },
+          ],
+        },
+      );
+      expect(aboveMaxMoney.statusCode, HttpStatus.badRequest);
+      final afterAboveMax = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/catalog/branches/$branchOne/items',
+        admin.accountId,
+      );
+      final maxItem = (afterAboveMax.body['items'] as List).single as Map;
+      expect(maxItem['availability'], 'unavailable');
+      final maxUsd = (maxItem['prices'] as List).cast<Map>().singleWhere(
+        (row) => row['currency'] == 'USD',
+      );
+      expect(maxUsd['originalMinor'], maxSignedBigint);
+      expect(maxUsd['discountedMinor'], maxSignedBigint);
+      final historyAfterAboveMax = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/catalog/branches/$branchOne/items/$productId/price-history',
+        admin.accountId,
+      );
+      expect(
+        (historyAfterAboveMax.body['history'] as List)
+            .where((row) => (row as Map)['oldOriginalMinor'] != null)
+            .length,
+        historyCountAtMax,
+        reason: 'out-of-range input must leave prices and history unchanged',
+      );
       final selfSubstitute = await _send(
         client,
         base,

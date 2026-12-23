@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:delivery_marketplace_api/catalog/branch_items/branch_item.dart';
+import 'package:delivery_marketplace_api/catalog/money/minor_units.dart';
 import 'package:excel_plus/excel_plus.dart';
 
 import 'catalog_import.dart';
@@ -9,7 +10,7 @@ class CatalogXlsxParser {
   static const maxBytes = 5 * 1024 * 1024;
   static const maxWorksheetRows = 1002;
   static const maxWorksheetColumns = 32;
-  static final BigInt _maxSignedBigint = BigInt.parse('9223372036854775807');
+  static final BigInt _maxSignedBigint = BigInt.from(catalogMaxSignedMinor);
   // Excel stores numeric cells as IEEE-754 doubles. Beyond this minor-unit
   // range, adjacent integer amounts cannot be represented exactly.
   static final BigInt _maxExactDoubleInteger = BigInt.parse('9007199254740991');

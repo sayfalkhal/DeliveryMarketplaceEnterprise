@@ -2,6 +2,7 @@ import 'package:delivery_marketplace_api/authorization/authorization_policy.dart
 import 'package:delivery_marketplace_api/authorization/authorization_service.dart';
 import 'package:delivery_marketplace_api/catalog/branch_items/branch_item.dart';
 import 'package:delivery_marketplace_api/catalog/branch_items/branch_item_service.dart';
+import 'package:delivery_marketplace_api/catalog/money/minor_units.dart';
 import 'package:postgres/postgres.dart';
 
 import 'bulk_price.dart';
@@ -101,8 +102,10 @@ class BulkPriceService {
     final byCurrency = <BranchItemCurrency, BranchItemPrice>{};
     for (final price in prices) {
       if (price.originalMinor <= 0 ||
+          price.originalMinor > catalogMaxSignedMinor ||
           (price.discountedMinor != null &&
               (price.discountedMinor! < 0 ||
+                  price.discountedMinor! > catalogMaxSignedMinor ||
                   price.discountedMinor! > price.originalMinor)) ||
           byCurrency.containsKey(price.currency)) {
         throw const FormatException('Currency price values are invalid.');
