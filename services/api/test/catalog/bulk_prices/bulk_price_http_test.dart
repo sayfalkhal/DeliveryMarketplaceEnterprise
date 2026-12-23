@@ -517,29 +517,17 @@ void main() {
         admin.accountId,
       );
       final historyCountAtMax = (historyAtMax.body['history'] as List).length;
-      final aboveMaxBulk = await _send(
+      final aboveMaxBulk = await _sendJson(
         client,
         base,
         'POST',
         '/api/admin/catalog/branches/$branchOne/items/bulk-prices',
         admin.accountId,
-        _payload('BIGINT-ABOVE-MAX', [
-          {
-            'productId': productOne,
-            'prices': [
-              {
-                'currency': 'USD',
-                'originalMinor': 9.223372036854778e18,
-                'discountedMinor': null,
-              },
-              {
-                'currency': 'LBP',
-                'originalMinor': 12000000,
-                'discountedMinor': null,
-              },
-            ],
-          },
-        ]),
+        '{"changeReference":"BIGINT-ABOVE-MAX","entries":[{'
+            '"productId":$productOne,"prices":[{"currency":"USD",'
+            '"originalMinor":9223372036854775808,"discountedMinor":null},'
+            '{"currency":"LBP","originalMinor":12000000,'
+            '"discountedMinor":null}]}]}',
       );
       expect(aboveMaxBulk.statusCode, HttpStatus.badRequest);
       final afterAboveMaxBulk = await _send(
@@ -759,6 +747,28 @@ Future<_Response> _send(
     request.headers.contentType = ContentType.json;
     request.write(jsonEncode(body));
   }
+  final response = await request.close();
+  final text = await response.transform(utf8.decoder).join();
+  return _Response(
+    response.statusCode,
+    text.isEmpty
+        ? <String, Object?>{}
+        : jsonDecode(text) as Map<String, Object?>,
+  );
+}
+
+Future<_Response> _sendJson(
+  HttpClient client,
+  Uri base,
+  String method,
+  String path,
+  int actorId,
+  String body,
+) async {
+  final request = await client.openUrl(method, base.resolve(path));
+  request.headers.set('x-test-actor', '$actorId');
+  request.headers.contentType = ContentType.json;
+  request.write(body);
   final response = await request.close();
   final text = await response.transform(utf8.decoder).join();
   return _Response(
