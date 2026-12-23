@@ -106,6 +106,7 @@ void main() {
           '0016_catalog_product_variants.sql',
           '0017_catalog_product_media.sql',
           '0018_branch_items.sql',
+          '0019_bulk_price_history_context.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -163,6 +164,7 @@ void main() {
           '0016_catalog_product_variants.sql',
           '0017_catalog_product_media.sql',
           '0018_branch_items.sql',
+          '0019_bulk_price_history_context.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',

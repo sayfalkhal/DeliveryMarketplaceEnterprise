@@ -4,7 +4,9 @@ import 'package:delivery_marketplace_client/core/network/api_client.dart';
 import 'package:delivery_marketplace_client/features/admin_branches/admin_branches_service.dart';
 import 'package:delivery_marketplace_client/features/admin_catalog/products/admin_catalog_products_service.dart';
 import 'package:delivery_marketplace_client/features/admin_catalog/branch_items/branch_items_panel.dart';
+import 'package:delivery_marketplace_client/features/admin_catalog/bulk_prices/bulk_branch_price_panel.dart';
 import 'package:delivery_marketplace_client/features/admin_catalog/product_media/product_media_panel.dart';
+import 'package:delivery_marketplace_client/features/admin_catalog/price_history/branch_item_price_history_panel.dart';
 import 'package:delivery_marketplace_client/features/admin_catalog/variants/admin_catalog_variants_panel.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -537,6 +539,23 @@ final class _ProductsPaneState extends State<_ProductsPane> {
           ),
         if (_editing != null || (widget.canAdd && _showForm))
           _productForm(l10n),
+        if (widget.canView || widget.canEdit)
+          BulkBranchPricePanel(
+            apiClient: widget.apiClient,
+            branches: [
+              for (final branch in _branchOptions)
+                BulkBranchPriceOption(id: branch.id, name: branch.name),
+            ],
+            products: [
+              for (final product in _products)
+                BulkBranchPriceProductOption(
+                  productId: product.productId,
+                  name: product.localizedName(languageCode),
+                ),
+            ],
+            canView: widget.canView,
+            canEdit: widget.canEdit,
+          ),
         if (_products.isEmpty && _editing == null)
           Padding(
             padding: const EdgeInsets.all(24),
@@ -617,6 +636,16 @@ final class _ProductsPaneState extends State<_ProductsPane> {
                     canEdit: widget.canEdit,
                     canDelete: widget.canDelete,
                   ),
+                if (widget.canView)
+                  for (final branch in _branchOptions)
+                    BranchItemPriceHistoryPanel(
+                      key: Key(
+                        'admin-catalog-price-history-${branch.id}-${product.productId}',
+                      ),
+                      apiClient: widget.apiClient,
+                      branchId: branch.id,
+                      productId: product.productId,
+                    ),
               ],
             ),
           ),

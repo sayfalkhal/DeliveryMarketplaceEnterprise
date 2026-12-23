@@ -270,5 +270,17 @@
   "invalidPrice": "Enter valid positive prices and discounts.",
   "noBranchItems": "No branch products or branches are available.",
   "usdCurrency": "USD",
-  "lbpCurrency": "LBP"
+  "lbpCurrency": "LBP",
+  "bulkPriceTitle": "Bulk branch price update",
+  "bulkPriceSelectAll": "Select all branch products",
+  "bulkPriceSelectItems": "Select products to update",
+  "bulkPriceReference": "Change reference",
+  "bulkPriceApply": "Apply prices",
+  "bulkPriceApplied": "Branch prices updated.",
+  "bulkPriceNoSelection": "Select at least one branch product.",
+  "priceHistoryTitle": "Price history",
+  "priceHistoryEmpty": "No price changes have been recorded.",
+  "priceHistoryLoadFailed": "Could not load price history.",
+  "priceHistoryRetry": "Retry loading price history",
+  "priceHistoryChangedByReference": "Changed by / reference"
 }

@@ -837,4 +837,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lbpCurrency => 'LBP';
+
+  @override
+  String get bulkPriceTitle => 'Bulk branch price update';
+
+  @override
+  String get bulkPriceSelectAll => 'Select all branch products';
+
+  @override
+  String get bulkPriceSelectItems => 'Select products to update';
+
+  @override
+  String get bulkPriceReference => 'Change reference';
+
+  @override
+  String get bulkPriceApply => 'Apply prices';
+
+  @override
+  String get bulkPriceApplied => 'Branch prices updated.';
+
+  @override
+  String get bulkPriceNoSelection => 'Select at least one branch product.';
+
+  @override
+  String get priceHistoryTitle => 'Price history';
+
+  @override
+  String get priceHistoryEmpty => 'No price changes have been recorded.';
+
+  @override
+  String get priceHistoryLoadFailed => 'Could not load price history.';
+
+  @override
+  String get priceHistoryRetry => 'Retry loading price history';
+
+  @override
+  String get priceHistoryChangedByReference => 'Changed by / reference';
 }

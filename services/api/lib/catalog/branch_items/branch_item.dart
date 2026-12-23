@@ -39,6 +39,8 @@ class BranchItemPriceHistoryRecord {
     required this.newOriginalMinor,
     required this.newDiscountedMinor,
     required this.changedAt,
+    this.changedByAccountId,
+    this.changeReference,
   });
 
   final int historyId;
@@ -50,4 +52,6 @@ class BranchItemPriceHistoryRecord {
   final int newOriginalMinor;
   final int? newDiscountedMinor;
   final DateTime changedAt;
+  final int? changedByAccountId;
+  final String? changeReference;
 }

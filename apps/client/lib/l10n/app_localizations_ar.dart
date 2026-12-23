@@ -828,4 +828,40 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get lbpCurrency => 'ليرة لبنانية';
+
+  @override
+  String get bulkPriceTitle => 'تعديل أسعار الفروع جماعياً';
+
+  @override
+  String get bulkPriceSelectAll => 'تحديد جميع منتجات الفرع';
+
+  @override
+  String get bulkPriceSelectItems => 'اختر المنتجات المطلوب تعديلها';
+
+  @override
+  String get bulkPriceReference => 'مرجع التعديل';
+
+  @override
+  String get bulkPriceApply => 'تطبيق الأسعار';
+
+  @override
+  String get bulkPriceApplied => 'تم تحديث أسعار الفرع.';
+
+  @override
+  String get bulkPriceNoSelection => 'اختر منتجاً واحداً على الأقل من الفرع.';
+
+  @override
+  String get priceHistoryTitle => 'سجل الأسعار';
+
+  @override
+  String get priceHistoryEmpty => 'لم تُسجل تغييرات أسعار.';
+
+  @override
+  String get priceHistoryLoadFailed => 'تعذر تحميل سجل الأسعار.';
+
+  @override
+  String get priceHistoryRetry => 'إعادة محاولة تحميل سجل الأسعار';
+
+  @override
+  String get priceHistoryChangedByReference => 'عدّل بواسطة / المرجع';
 }

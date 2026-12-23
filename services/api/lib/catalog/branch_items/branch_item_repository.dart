@@ -256,7 +256,8 @@ class BranchItemRepository {
       Sql.named('''
         SELECT history_id, branch_id, product_id, currency,
                old_original_minor, old_discounted_minor,
-               new_original_minor, new_discounted_minor, changed_at
+               new_original_minor, new_discounted_minor, changed_at,
+               actor_account_id, change_reference
         FROM branch_item_price_history
         WHERE branch_id=@branchId AND product_id=@productId
         ORDER BY changed_at DESC, history_id DESC
@@ -316,6 +317,8 @@ class BranchItemRepository {
         newOriginalMinor: row[6] as int,
         newDiscountedMinor: row[7] as int?,
         changedAt: row[8] as DateTime,
+        changedByAccountId: row[9] as int?,
+        changeReference: row[10] as String?,
       );
 }
 
