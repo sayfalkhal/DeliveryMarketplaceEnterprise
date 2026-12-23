@@ -115,8 +115,18 @@ void main() {
       await tester.tap(find.byKey(const Key('promotion-coupon-preview')));
       await _waitFor(tester, find.byKey(const Key('coupon-preview-result')));
       expect(find.textContaining('exhausted'), findsOneWidget);
-      await tester.tap(find.text('سجل الاستخدام').last);
-      await _waitFor(tester, find.textContaining(couponOperationReference));
+      final couponCard = find.byKey(Key('promotion-coupon-$couponId'));
+      final usesButton = find.descendant(
+        of: couponCard,
+        matching: find.text('سجل الاستخدام'),
+      );
+      await tester.ensureVisible(usesButton);
+      await tester.tap(usesButton);
+      final consumedUse = find.textContaining(
+        '$couponOperationReference · consumed',
+      );
+      await _waitFor(tester, consumedUse);
+      expect(consumedUse, findsOneWidget);
 
       await tester.tap(find.byKey(const Key('admin-nav-loyalty')));
       await _waitFor(
