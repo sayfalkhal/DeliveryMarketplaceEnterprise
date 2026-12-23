@@ -93,6 +93,8 @@ void main() {
       expect(json['fundingSource'], 'platform');
       expect(json['fundingStoreId'], isNull);
       expect(json['combinationRule'], 'combinable');
+      expect(json['customerSegmentMatchMode'], 'any');
+      expect(json['fixedDiscountMultiplicity'], 'perCart');
     });
 
     test('preserves fixed amount and funding store without converting BIGINT to double', () {
@@ -118,6 +120,19 @@ void main() {
       expect(json['fundingSource'], 'store');
       expect(json['fundingStoreId'], 8);
       expect(json['combinationRule'], 'nonCombinable');
+    });
+
+    test('preserves explicit customer segment and fixed discount policies', () {
+      final version = _version(
+        valueNumerator: BigInt.from(125),
+        valueDenominator: BigInt.from(10000),
+        customerSegmentMatchMode: PromotionSegmentMatchMode.all,
+        fixedDiscountMultiplicity:
+            PromotionFixedDiscountMultiplicity.perEligibleUnit,
+      );
+
+      expect(version.toJson()['customerSegmentMatchMode'], 'all');
+      expect(version.toJson()['fixedDiscountMultiplicity'], 'perEligibleUnit');
     });
 
     test('records Buy X Get Y products, quantities, and explicit benefit', () {
@@ -247,6 +262,10 @@ PromotionDefinitionVersion _version({
   int? fundingStoreId,
   PromotionCombinationRule combinationRule =
       PromotionCombinationRule.nonCombinable,
+  PromotionSegmentMatchMode customerSegmentMatchMode =
+      PromotionSegmentMatchMode.any,
+  PromotionFixedDiscountMultiplicity fixedDiscountMultiplicity =
+      PromotionFixedDiscountMultiplicity.perCart,
   PromotionState state = PromotionState.draft,
   int? approvalId,
   int createdByAccountId = 9,
@@ -286,6 +305,8 @@ PromotionDefinitionVersion _version({
   fundingSource: fundingSource,
   fundingStoreId: fundingStoreId,
   combinationRule: combinationRule,
+  customerSegmentMatchMode: customerSegmentMatchMode,
+  fixedDiscountMultiplicity: fixedDiscountMultiplicity,
   state: state,
   approvalId: approvalId,
   createdByAccountId: createdByAccountId,
