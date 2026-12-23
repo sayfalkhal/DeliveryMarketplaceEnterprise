@@ -217,7 +217,7 @@ void main() {
         ),
       );
       await _waitFor(tester, find.byKey(const Key('employee-admin-shell')));
-      expect(find.text('Pricing administration'), findsOneWidget);
+      expect(find.text('Administration'), findsOneWidget);
       await tester.tap(find.byKey(const Key('admin-nav-approvals')));
       await _waitFor(tester, find.byKey(Key('approval-approve-$approvalId')));
       expect(
