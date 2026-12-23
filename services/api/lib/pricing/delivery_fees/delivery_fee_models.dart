@@ -55,6 +55,7 @@ final class DeliveryFeePolicyVersion {
     required this.deliveryFeeVersionId,
     required this.fxRateVersionId,
     required this.currency,
+    required this.regionKey,
     required this.effectiveFrom,
     required this.state,
     required this.approvalId,
@@ -65,6 +66,7 @@ final class DeliveryFeePolicyVersion {
   final int deliveryFeeVersionId;
   final int fxRateVersionId;
   final FxCurrency currency;
+  final String regionKey;
   final DateTime effectiveFrom;
   final String state;
   final int? approvalId;
@@ -75,6 +77,7 @@ final class DeliveryFeePolicyVersion {
     'deliveryFeeVersionId': deliveryFeeVersionId,
     'fxRateVersionId': fxRateVersionId,
     'currency': currency.name,
+    'regionKey': regionKey,
     'effectiveFrom': effectiveFrom.toUtc().toIso8601String(),
     'state': state,
     'approvalId': approvalId,
@@ -89,6 +92,7 @@ final class DeliveryFeePolicyVersion {
       deliveryFeeVersionId: _required<int>(map, 'deliveryFeeVersionId'),
       fxRateVersionId: _required<int>(map, 'fxRateVersionId'),
       currency: _enumValue(FxCurrency.values, map, 'currency'),
+      regionKey: _required<String>(map, 'regionKey'),
       effectiveFrom: _utcDateTime(map, 'effectiveFrom'),
       state: _required<String>(map, 'state'),
       approvalId: _nullable<int>(map, 'approvalId'),
@@ -220,11 +224,13 @@ final class DeliveryFeeQuoteInput {
     required this.quantitiesByUnit,
     required this.regionKey,
     required this.occurredAtUtc,
+    required this.optionalCustomerFeeAccepted,
   });
 
   final Map<String, DeliveryFeeQuantity> quantitiesByUnit;
   final String regionKey;
   final DateTime occurredAtUtc;
+  final bool optionalCustomerFeeAccepted;
 }
 
 final class DeliveryFeeQuoteItem {
@@ -333,7 +339,11 @@ BigInt? _nullableBigInt(Map<String, Object?> map, String key) {
   return BigInt.parse(raw);
 }
 
-T _enumValue<T extends Enum>(List<T> values, Map<String, Object?> map, String key) {
+T _enumValue<T extends Enum>(
+  List<T> values,
+  Map<String, Object?> map,
+  String key,
+) {
   final name = _required<String>(map, key);
   for (final value in values) {
     if (value.name == name) return value;
