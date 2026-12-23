@@ -15,6 +15,18 @@ PromotionDefinitionVersion _definition({
   PromotionScopeKind scope = PromotionScopeKind.store,
   int scopeRefId = 10,
   PromotionValueKind? valueKind = PromotionValueKind.percentage,
+  PromotionSegmentMatchMode segmentMatchMode = PromotionSegmentMatchMode.any,
+  PromotionFixedDiscountMultiplicity fixedDiscountMultiplicity =
+      PromotionFixedDiscountMultiplicity.perCart,
+  int? buyProductId,
+  int? buyQuantity,
+  int? getProductId,
+  int? getQuantity,
+  PromotionBenefitKind? benefitKind,
+  BigInt? benefitNumerator,
+  BigInt? benefitDenominator,
+  FxCurrency? benefitCurrency,
+  FxRoundingMode? benefitRounding,
   bool noValueTerms = false,
   BigInt? numerator,
   BigInt? denominator,
@@ -47,15 +59,15 @@ PromotionDefinitionVersion _definition({
   valueDenominator: noValueTerms ? null : (denominator ?? BigInt.from(4)),
   valueCurrency: noValueTerms ? null : valueCurrency,
   valueRoundingMode: noValueTerms ? null : rounding,
-  buyProductId: null,
-  buyQuantity: null,
-  getProductId: null,
-  getQuantity: null,
-  benefitKind: null,
-  benefitNumerator: null,
-  benefitDenominator: null,
-  benefitCurrency: null,
-  benefitRoundingMode: null,
+  buyProductId: buyProductId,
+  buyQuantity: buyQuantity,
+  getProductId: getProductId,
+  getQuantity: getQuantity,
+  benefitKind: benefitKind,
+  benefitNumerator: benefitNumerator,
+  benefitDenominator: benefitDenominator,
+  benefitCurrency: benefitCurrency,
+  benefitRoundingMode: benefitRounding,
   enabled: enabled,
   firstOrderEligibilityKey: firstOrderKey,
   regionKey: regionKey,
@@ -69,6 +81,8 @@ PromotionDefinitionVersion _definition({
   fundingSource: funding,
   fundingStoreId: fundingStoreId,
   combinationRule: combination,
+  customerSegmentMatchMode: segmentMatchMode,
+  fixedDiscountMultiplicity: fixedDiscountMultiplicity,
   state: state,
   approvalId: 77,
   createdByAccountId: 9,
@@ -98,18 +112,23 @@ PromotionEvaluationInput _input({
   DateTime? at,
   String? region = 'fixture-north',
   Map<String, PromotionFirstOrderEvidence> firstOrder = const {},
+  Set<String> segments = const {},
   DeliveryFeeQuote? fee,
   List<FxRateVersion> fx = const [],
   FxCurrency? reportCurrency,
+  List<PromotionEvaluationBonusPriceInput> bonusItemPrices = const [],
+  Map<int, int> remainingUsageCapByPromotionVersionId = const {},
 }) => PromotionEvaluationInput(
   atUtc: at ?? _at,
   lines: lines ?? [_line()],
   regionKey: region,
-  customerSegmentKeys: const {},
+  customerSegmentKeys: segments,
   firstOrderEvidenceByKey: firstOrder,
   deliveryFeeQuote: fee,
   fxVersions: fx,
   reportCurrency: reportCurrency,
+  bonusItemPrices: bonusItemPrices,
+  remainingUsageCapByPromotionVersionId: remainingUsageCapByPromotionVersionId,
 );
 
 const _fee = DeliveryFeeQuote(
@@ -171,6 +190,248 @@ void main() {
       PromotionEvaluationSkipReason.minimumNotMet,
     ]);
   });
+
+  test('Buy X/Get Y repeats per complete X group up to caller usage cap', () {
+    final promotion = _definition(
+      kind: PromotionKind.buyXGetY,
+      valueKind: null,
+      noValueTerms: true,
+      buyProductId: 11,
+      buyQuantity: 2,
+      getProductId: 12,
+      getQuantity: 1,
+      benefitKind: PromotionBenefitKind.fixed,
+      benefitNumerator: BigInt.from(150),
+      benefitDenominator: BigInt.one,
+      benefitCurrency: FxCurrency.USD,
+      benefitRounding: FxRoundingMode.halfUp,
+      scope: PromotionScopeKind.store,
+    );
+    final lines = [
+      _line(key: 'fixture-buy-a', product: 11, quantity: 2),
+      _line(key: 'fixture-buy-b', product: 11, quantity: 3),
+    ];
+    final capped = PromotionEvaluator.evaluate(
+      definitions: [promotion],
+      input: _input(
+        lines: lines,
+        bonusItemPrices: [
+          PromotionEvaluationBonusPriceInput(
+            productId: 12,
+            storeId: 10,
+            branchId: 20,
+            unitPriceMinor: BigInt.from(400),
+            currency: FxCurrency.USD,
+          ),
+        ],
+        remainingUsageCapByPromotionVersionId: {
+          promotion.promotionVersionId: 2,
+        },
+      ),
+    );
+    expect(capped.applied, hasLength(1));
+    expect(capped.applied.single.customerDiscountMinor, BigInt.from(300));
+    expect(capped.applied.single.bonusItems, hasLength(1));
+    expect(capped.applied.single.bonusItems.single.productId, 12);
+    expect(capped.applied.single.bonusItems.single.quantity, BigInt.from(2));
+    expect(
+      capped.applied.single.bonusItems.single.unitPriceMinor,
+      BigInt.from(400),
+    );
+    expect(
+      capped.applied.single.basisLines.fold<int>(
+        0,
+        (sum, line) => sum + line.quantity,
+      ),
+      4,
+    );
+
+    final branchScoped = PromotionEvaluator.evaluate(
+      definitions: [promotion],
+      input: _input(
+        lines: [
+          _line(key: 'fixture-branch-first', product: 11, quantity: 2),
+          _line(
+            key: 'fixture-branch-second',
+            product: 11,
+            branch: 21,
+            quantity: 2,
+          ),
+        ],
+        bonusItemPrices: [
+          PromotionEvaluationBonusPriceInput(
+            productId: 12,
+            storeId: 10,
+            branchId: 20,
+            unitPriceMinor: BigInt.from(300),
+            currency: FxCurrency.USD,
+          ),
+          PromotionEvaluationBonusPriceInput(
+            productId: 12,
+            storeId: 10,
+            branchId: 21,
+            unitPriceMinor: BigInt.from(500),
+            currency: FxCurrency.USD,
+          ),
+        ],
+        remainingUsageCapByPromotionVersionId: {
+          promotion.promotionVersionId: 1,
+        },
+      ),
+    );
+    expect(branchScoped.applied.single.bonusItems, hasLength(1));
+    expect(branchScoped.applied.single.bonusItems.single.branchId, 20);
+
+    final partialGroup = PromotionEvaluator.evaluate(
+      definitions: [promotion],
+      input: _input(
+        lines: [_line(key: 'fixture-buy-partial', product: 11, quantity: 1)],
+      ),
+    );
+    expect(partialGroup.applied, isEmpty);
+    expect(
+      partialGroup.skipped.single.reason,
+      PromotionEvaluationSkipReason.buyXGetYNotMet,
+    );
+
+    expect(
+      () => PromotionEvaluator.evaluate(
+        definitions: [promotion],
+        input: _input(
+          lines: [_line(key: 'fixture-buy-complete', product: 11, quantity: 2)],
+        ),
+      ),
+      throwsA(
+        isA<PromotionEvaluationException>().having(
+          (error) => error.code,
+          'code',
+          PromotionEvaluationError.missingBonusProductPrice,
+        ),
+      ),
+    );
+    expect(
+      () => PromotionEvaluator.evaluate(
+        definitions: [promotion],
+        input: _input(
+          lines: [_line(key: 'fixture-buy-complete', product: 11, quantity: 2)],
+          bonusItemPrices: [
+            PromotionEvaluationBonusPriceInput(
+              productId: 12,
+              storeId: 10,
+              branchId: 20,
+              unitPriceMinor: BigInt.from(400),
+              currency: FxCurrency.USD,
+            ),
+            PromotionEvaluationBonusPriceInput(
+              productId: 12,
+              storeId: 10,
+              branchId: 20,
+              unitPriceMinor: BigInt.from(450),
+              currency: FxCurrency.USD,
+            ),
+          ],
+        ),
+      ),
+      throwsA(
+        isA<PromotionEvaluationException>().having(
+          (error) => error.code,
+          'code',
+          PromotionEvaluationError.invalidInput,
+        ),
+      ),
+    );
+
+    final exhausted = PromotionEvaluator.evaluate(
+      definitions: [promotion],
+      input: _input(
+        lines: lines,
+        remainingUsageCapByPromotionVersionId: {
+          promotion.promotionVersionId: 0,
+        },
+      ),
+    );
+    expect(exhausted.applied, isEmpty);
+    expect(
+      exhausted.skipped.single.reason,
+      PromotionEvaluationSkipReason.usageCapReached,
+    );
+  });
+
+  test(
+    'customer segment matching defaults to OR and supports explicit AND',
+    () {
+      final any = _definition(segments: ['fixture-vip', 'fixture-student']);
+      final all = _definition(
+        id: 2,
+        segments: ['fixture-vip', 'fixture-student'],
+        segmentMatchMode: PromotionSegmentMatchMode.all,
+      );
+      final oneSegment = _input(segments: {'fixture-vip'});
+      final defaultAny = PromotionEvaluator.evaluate(
+        definitions: [any],
+        input: oneSegment,
+      );
+      final explicitAll = PromotionEvaluator.evaluate(
+        definitions: [all],
+        input: oneSegment,
+      );
+      expect(defaultAny.applied, hasLength(1));
+      expect(explicitAll.applied, isEmpty);
+
+      final bothSegments = PromotionEvaluator.evaluate(
+        definitions: [all],
+        input: _input(segments: {'fixture-vip', 'fixture-student'}),
+      );
+      expect(bothSegments.applied, hasLength(1));
+    },
+  );
+
+  test(
+    'fixed product discount defaults per cart and supports per eligible unit',
+    () {
+      final lines = [
+        _line(key: 'fixture-fixed-a', quantity: 2, price: 500),
+        _line(key: 'fixture-fixed-b', product: 12, quantity: 2, price: 500),
+      ];
+      final perCart = _definition(
+        valueKind: PromotionValueKind.fixed,
+        numerator: BigInt.from(100),
+        denominator: BigInt.one,
+        valueCurrency: FxCurrency.USD,
+      );
+      final perUnit = _definition(
+        id: 2,
+        valueKind: PromotionValueKind.fixed,
+        numerator: BigInt.from(100),
+        denominator: BigInt.one,
+        valueCurrency: FxCurrency.USD,
+        fixedDiscountMultiplicity:
+            PromotionFixedDiscountMultiplicity.perEligibleUnit,
+      );
+      final defaultResult = PromotionEvaluator.evaluate(
+        definitions: [perCart],
+        input: _input(lines: lines),
+      );
+      final unitResult = PromotionEvaluator.evaluate(
+        definitions: [perUnit],
+        input: _input(lines: lines),
+      );
+      expect(
+        defaultResult.applied.single.customerDiscountMinor,
+        BigInt.from(100),
+      );
+      expect(unitResult.applied, hasLength(1));
+      expect(unitResult.applied.single.customerDiscountMinor, BigInt.from(400));
+      expect(
+        defaultResult.totalCustomerDiscountsByCurrency[FxCurrency.USD],
+        BigInt.from(100),
+      );
+      expect(
+        unitResult.totalCustomerDiscountsByCurrency[FxCurrency.USD],
+        BigInt.from(400),
+      );
+    },
+  );
 
   test(
     'first-order evidence fails closed when unknown and skips ineligible',
@@ -475,30 +736,6 @@ void main() {
         result.totalCustomerDiscountsByCurrency[FxCurrency.USD],
         BigInt.from(500),
       );
-    },
-  );
-
-  test(
-    'unsupported segment, Buy X Get Y and fixed multiplicity fail typed',
-    () {
-      for (final definition in [
-        _definition(segments: const ['fixture-vip']),
-        _definition(kind: PromotionKind.buyXGetY, valueKind: null),
-        _definition(
-          valueKind: PromotionValueKind.fixed,
-          valueCurrency: FxCurrency.USD,
-          numerator: BigInt.from(50),
-          denominator: BigInt.one,
-        ),
-      ]) {
-        expect(
-          () => PromotionEvaluator.evaluate(
-            definitions: [definition],
-            input: _input(),
-          ),
-          throwsA(isA<PromotionEvaluationException>()),
-        );
-      }
     },
   );
 
