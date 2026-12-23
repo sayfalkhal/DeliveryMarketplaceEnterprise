@@ -11,15 +11,15 @@ The administrator catalog importer accepts an `.xlsx` workbook with one workshee
 | `name_en` | Yes | English product name. |
 | `category_id` | Yes | Existing category ID. |
 | `branch_id` | Yes | Existing branch ID receiving the item and prices. |
-| `usd_original` | No | USD original price, with at most two decimal places. |
+| `usd_original` | Yes | USD original price, with at most two decimal places. |
 | `usd_discounted` | No | Optional USD discounted price, at most two decimal places. |
-| `lbp_original` | No | LBP original price, as a whole number. |
+| `lbp_original` | Yes | LBP original price, as a whole number. |
 | `lbp_discounted` | No | Optional LBP discounted price, as a whole number. |
 | `internal_code` | No | Internal product code. |
 | `description` | No | Product description. |
 | `subcategory_id` | No | Existing subcategory ID belonging to `category_id`. |
 
-Every row must provide both `usd_original` and `lbp_original`. A discounted price may be blank; when supplied it must be nonnegative and no greater than its original price. USD values are converted exactly to cents, and LBP values remain whole LBP units. Category, subcategory, and branch IDs must already exist and refer to the appropriate records.
+Every row must provide both `usd_original` and `lbp_original`. A discounted price may be blank; when supplied it must be nonnegative and no greater than its original price. Formula cells are rejected; provide literal values instead. Malformed XLSX workbooks are rejected before any rows are committed. USD values are converted exactly to cents, and LBP values remain whole LBP units. Category, subcategory, and branch IDs must already exist and refer to the appropriate records.
 
 Imported branch items are created as unavailable. An administrator must change availability separately before customers can order the item.
 
