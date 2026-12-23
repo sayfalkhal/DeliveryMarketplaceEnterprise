@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:delivery_marketplace_client/core/network/api_client.dart';
+import 'package:delivery_marketplace_client/features/admin_branches/admin_branches_service.dart';
 import 'package:delivery_marketplace_client/features/admin_catalog/products/admin_catalog_products_service.dart';
+import 'package:delivery_marketplace_client/features/admin_catalog/branch_items/branch_items_panel.dart';
 import 'package:delivery_marketplace_client/features/admin_catalog/product_media/product_media_panel.dart';
 import 'package:delivery_marketplace_client/features/admin_catalog/variants/admin_catalog_variants_panel.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
@@ -440,6 +444,7 @@ final class _ProductsPane extends StatefulWidget {
 final class _ProductsPaneState extends State<_ProductsPane> {
   List<CatalogProduct> _products = const [];
   List<CatalogCategory> _categories = const [];
+  List<BranchItemBranchOption> _branchOptions = const [];
   bool _loading = true;
   bool _saving = false;
   String? _error;
@@ -464,6 +469,9 @@ final class _ProductsPaneState extends State<_ProductsPane> {
   void initState() {
     super.initState();
     _load();
+    if (widget.canView || widget.canAdd || widget.canEdit || widget.canDelete) {
+      unawaited(_loadBranchOptions());
+    }
   }
 
   @override
@@ -595,6 +603,20 @@ final class _ProductsPaneState extends State<_ProductsPane> {
                   canEdit: widget.canEdit,
                   onVisibilityChanged: (_) => _load(),
                 ),
+                if (widget.canView ||
+                    widget.canAdd ||
+                    widget.canEdit ||
+                    widget.canDelete)
+                  BranchItemsPanel(
+                    key: Key('admin-branch-items-${product.productId}'),
+                    apiClient: widget.apiClient,
+                    productId: product.productId,
+                    branches: _branchOptions,
+                    canView: widget.canView,
+                    canAdd: widget.canAdd,
+                    canEdit: widget.canEdit,
+                    canDelete: widget.canDelete,
+                  ),
               ],
             ),
           ),
@@ -992,6 +1014,32 @@ final class _ProductsPaneState extends State<_ProductsPane> {
         _loading = false;
         _error = 'load';
       });
+    }
+  }
+
+  Future<void> _loadBranchOptions() async {
+    try {
+      final service = AdminBranchesService(widget.apiClient);
+      final stores = await service.listStores();
+      final languageCode = Localizations.localeOf(context).languageCode;
+      final branchesByStore = await Future.wait(
+        stores.map((store) => service.listBranches(store.storeId)),
+      );
+      if (!mounted) return;
+      setState(() {
+        _branchOptions = [
+          for (var index = 0; index < stores.length; index++)
+            for (final branch in branchesByStore[index])
+              BranchItemBranchOption(
+                id: branch.branchId,
+                name:
+                    '${stores[index].localizedName(languageCode)} — ${branch.address}',
+              ),
+        ];
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _branchOptions = const []);
     }
   }
 

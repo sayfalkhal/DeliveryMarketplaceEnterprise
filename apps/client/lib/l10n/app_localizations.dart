@@ -1595,6 +1595,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Main image'**
   String get productMediaPrimary;
+
+  /// No description provided for @branchItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch products'**
+  String get branchItems;
+
+  /// No description provided for @branch.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch'**
+  String get branch;
+
+  /// No description provided for @availability.
+  ///
+  /// In en, this message translates to:
+  /// **'Availability'**
+  String get availability;
+
+  /// No description provided for @available.
+  ///
+  /// In en, this message translates to:
+  /// **'Available'**
+  String get available;
+
+  /// No description provided for @unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get unavailable;
+
+  /// No description provided for @substituteProductId.
+  ///
+  /// In en, this message translates to:
+  /// **'Substitute product ID'**
+  String get substituteProductId;
+
+  /// No description provided for @originalPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Original price'**
+  String get originalPrice;
+
+  /// No description provided for @discountedPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Discounted price'**
+  String get discountedPrice;
+
+  /// No description provided for @priceHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Price history'**
+  String get priceHistory;
+
+  /// No description provided for @saveBranchItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Save branch product'**
+  String get saveBranchItem;
+
+  /// No description provided for @branchItemSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch product saved.'**
+  String get branchItemSaved;
+
+  /// No description provided for @branchItemError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save or load branch product.'**
+  String get branchItemError;
+
+  /// No description provided for @invalidPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter valid positive prices and discounts.'**
+  String get invalidPrice;
+
+  /// No description provided for @noBranchItems.
+  ///
+  /// In en, this message translates to:
+  /// **'No branch products or branches are available.'**
+  String get noBranchItems;
+
+  /// No description provided for @usdCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'USD'**
+  String get usdCurrency;
+
+  /// No description provided for @lbpCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'LBP'**
+  String get lbpCurrency;
 }
 
 class _AppLocalizationsDelegate

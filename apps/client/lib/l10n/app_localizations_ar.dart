@@ -780,4 +780,52 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get productMediaPrimary => 'الصورة الرئيسية';
+
+  @override
+  String get branchItems => 'منتجات الفروع';
+
+  @override
+  String get branch => 'الفرع';
+
+  @override
+  String get availability => 'التوفر';
+
+  @override
+  String get available => 'متوفر';
+
+  @override
+  String get unavailable => 'غير متوفر';
+
+  @override
+  String get substituteProductId => 'معرّف المنتج البديل';
+
+  @override
+  String get originalPrice => 'السعر الأصلي';
+
+  @override
+  String get discountedPrice => 'السعر بعد الحسم';
+
+  @override
+  String get priceHistory => 'سجل الأسعار';
+
+  @override
+  String get saveBranchItem => 'حفظ منتج الفرع';
+
+  @override
+  String get branchItemSaved => 'تم حفظ منتج الفرع.';
+
+  @override
+  String get branchItemError => 'تعذر تحميل منتج الفرع أو حفظه.';
+
+  @override
+  String get invalidPrice => 'أدخل أسعاراً وخصومات موجبة وصحيحة.';
+
+  @override
+  String get noBranchItems => 'لا توجد فروع أو منتجات فروع متاحة.';
+
+  @override
+  String get usdCurrency => 'دولار أمريكي';
+
+  @override
+  String get lbpCurrency => 'ليرة لبنانية';
 }
