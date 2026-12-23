@@ -382,4 +382,591 @@ class AppLocalizationsAr extends AppLocalizations {
   String adminAccountCreatedReference(Object accountId) {
     return 'تم إنشاء الحساب $accountId.';
   }
+
+  @override
+  String get storesTitle => 'المتاجر';
+
+  @override
+  String get storesLoadFailed => 'تعذر تحميل المتاجر.';
+
+  @override
+  String get storesEmpty => 'لا توجد متاجر.';
+
+  @override
+  String get storeCreate => 'إنشاء متجر';
+
+  @override
+  String get storeEdit => 'تعديل المتجر';
+
+  @override
+  String get storeDelete => 'حذف المتجر';
+
+  @override
+  String get storeNameArabic => 'الاسم بالعربية';
+
+  @override
+  String get storeNameEnglish => 'الاسم بالإنكليزية';
+
+  @override
+  String get storeCategories => 'التصنيفات';
+
+  @override
+  String get storeStatus => 'الحالة';
+
+  @override
+  String get storeStatusUnavailable => 'الحالة غير متاحة';
+
+  @override
+  String get storeVisibility => 'الظهور';
+
+  @override
+  String get storeVisible => 'ظاهر للزبائن';
+
+  @override
+  String get storeHidden => 'مخفي عن الزبائن';
+
+  @override
+  String get storeOpen => 'مفتوح';
+
+  @override
+  String get storeClosed => 'مغلق';
+
+  @override
+  String get storeSuspended => 'موقوف';
+
+  @override
+  String get storeSave => 'حفظ';
+
+  @override
+  String get storeCancel => 'إلغاء';
+
+  @override
+  String get storeSaved => 'تم حفظ المتجر.';
+
+  @override
+  String get storeDeleted => 'تم حذف المتجر.';
+
+  @override
+  String get storeSaveFailed => 'تعذر حفظ المتجر.';
+
+  @override
+  String get storeRequiredFields =>
+      'أدخل اسمي المتجر واختر الحالة وخيار الظهور.';
+
+  @override
+  String get storeDeleteFailed => 'تعذر حذف المتجر.';
+
+  @override
+  String get storeCategoryTitle => 'تصنيفات المتاجر';
+
+  @override
+  String get storeCategoryCreate => 'إنشاء تصنيف';
+
+  @override
+  String get storeCategoryEdit => 'تعديل التصنيف';
+
+  @override
+  String get storeCategoryDelete => 'حذف التصنيف';
+
+  @override
+  String get storeCategoryDeleteFailed =>
+      'تعذر حذف التصنيف. قد يكون مرتبطاً بمتجر.';
+
+  @override
+  String get storeCategoryNameArabic => 'اسم التصنيف بالعربية';
+
+  @override
+  String get storeCategoryNameEnglish => 'اسم التصنيف بالإنكليزية';
+
+  @override
+  String get storeCategorySaved => 'تم حفظ التصنيف.';
+
+  @override
+  String get storeCategorySaveFailed => 'تعذر حفظ التصنيف.';
+
+  @override
+  String get storeCategoryRequiredFields => 'أدخل اسمي التصنيف قبل الحفظ.';
+
+  @override
+  String get storeCategoryDeleted => 'تم حذف التصنيف.';
+
+  @override
+  String get storeCategoryEmpty => 'لا توجد تصنيفات.';
+
+  @override
+  String get storeCategoryLoadFailed => 'تعذر تحميل تصنيفات المتاجر.';
+
+  @override
+  String get branchesTitle => 'الفروع';
+
+  @override
+  String get storeLogo => 'شعار المتجر';
+
+  @override
+  String get storeCover => 'صورة الغلاف';
+
+  @override
+  String get storeMediaMissing => 'لم تُرفع صورة.';
+
+  @override
+  String get storeMediaUpload => 'رفع صورة';
+
+  @override
+  String get storeMediaReplace => 'استبدال الصورة';
+
+  @override
+  String get storeMediaDelete => 'حذف الصورة';
+
+  @override
+  String get storeMediaLoadFailed => 'تعذر تحميل الصورة.';
+
+  @override
+  String get storeMediaUploadFailed => 'تعذر رفع الصورة.';
+
+  @override
+  String get storeMediaDeleteFailed => 'تعذر حذف الصورة.';
+
+  @override
+  String get storeMediaUploading => 'جارٍ رفع الصورة…';
+
+  @override
+  String get storeMediaInvalidFile =>
+      'اختر صورة PNG أو JPEG أو WebP ضمن حد الحجم المُعدّ.';
+
+  @override
+  String get storeMediaSaved => 'تم حفظ الصورة.';
+
+  @override
+  String get branchesStore => 'المتجر';
+
+  @override
+  String get branchesStoreRequired => 'اختر متجراً لإدارة فروعه.';
+
+  @override
+  String get branchesLoadFailed => 'تعذر تحميل الفروع.';
+
+  @override
+  String get branchesEmpty => 'لا توجد فروع لهذا المتجر.';
+
+  @override
+  String get branchesNoStores => 'لا توجد متاجر.';
+
+  @override
+  String get branchesCreate => 'إضافة فرع';
+
+  @override
+  String get branchesEdit => 'تعديل الفرع';
+
+  @override
+  String get branchesDelete => 'حذف الفرع';
+
+  @override
+  String get branchAddress => 'العنوان';
+
+  @override
+  String get branchLatitude => 'خط العرض';
+
+  @override
+  String get branchLongitude => 'خط الطول';
+
+  @override
+  String get branchPhone => 'الهاتف';
+
+  @override
+  String get branchOpeningHours => 'ساعات العمل';
+
+  @override
+  String get branchDeliveryZone => 'منطقة التوصيل';
+
+  @override
+  String get branchVisibility => 'الظهور';
+
+  @override
+  String get branchVisible => 'ظاهر للزبائن';
+
+  @override
+  String get branchHidden => 'مخفي عن الزبائن';
+
+  @override
+  String get branchSave => 'حفظ';
+
+  @override
+  String get branchCancel => 'إلغاء';
+
+  @override
+  String get branchSaved => 'تم حفظ الفرع.';
+
+  @override
+  String get branchDeleted => 'تم حذف الفرع.';
+
+  @override
+  String get branchSaveFailed => 'تعذر حفظ الفرع.';
+
+  @override
+  String get branchDeleteFailed => 'تعذر حذف الفرع.';
+
+  @override
+  String get branchRequiredFields =>
+      'أدخل العنوان والهاتف وساعات العمل ومنطقة التوصيل، واختر الظهور.';
+
+  @override
+  String get branchInvalidCoordinates =>
+      'أدخل قيمتي خط عرض وخط طول صحيحتين. الموقع مطلوب.';
+
+  @override
+  String get catalogTitle => 'كتالوج المنتجات';
+
+  @override
+  String get catalogCategories => 'الفئات';
+
+  @override
+  String get catalogProducts => 'المنتجات';
+
+  @override
+  String get catalogNameArabic => 'الاسم بالعربية';
+
+  @override
+  String get catalogNameEnglish => 'الاسم بالإنكليزية';
+
+  @override
+  String get catalogParentCategory => 'الفئة الرئيسية';
+
+  @override
+  String get catalogCreateCategory => 'إضافة فئة';
+
+  @override
+  String get catalogEditCategory => 'تعديل الفئة';
+
+  @override
+  String get catalogDeleteCategory => 'حذف الفئة';
+
+  @override
+  String get catalogCreateProduct => 'إضافة منتج';
+
+  @override
+  String get catalogEditProduct => 'تعديل المنتج';
+
+  @override
+  String get catalogDeleteProduct => 'حذف المنتج';
+
+  @override
+  String get catalogBarcode => 'الباركود';
+
+  @override
+  String get catalogInternalCode => 'الرمز الداخلي';
+
+  @override
+  String get catalogDescription => 'الوصف';
+
+  @override
+  String get catalogCategory => 'الفئة';
+
+  @override
+  String get catalogSubcategory => 'الفئة الفرعية';
+
+  @override
+  String get catalogWeightValue => 'الوزن';
+
+  @override
+  String get catalogWeightUnit => 'وحدة الوزن';
+
+  @override
+  String get catalogSizeValue => 'الحجم';
+
+  @override
+  String get catalogSizeUnit => 'وحدة الحجم';
+
+  @override
+  String get catalogLoadFailed => 'تعذر تحميل كتالوج المنتجات.';
+
+  @override
+  String get catalogSaveFailed => 'تعذر حفظ عنصر الكتالوج.';
+
+  @override
+  String get catalogDeleteFailed => 'تعذر حذف عنصر الكتالوج.';
+
+  @override
+  String get catalogEmpty => 'لا توجد عناصر في الكتالوج.';
+
+  @override
+  String get catalogRequired =>
+      'أدخل الاسمين والباركود والرمز الداخلي، ثم اختر فئة.';
+
+  @override
+  String get catalogRetry => 'أعد المحاولة.';
+
+  @override
+  String get catalogVariants => 'خيارات المنتج';
+
+  @override
+  String get catalogVariantSize => 'الحجم';
+
+  @override
+  String get catalogVariantColor => 'اللون';
+
+  @override
+  String get catalogVariantFlavor => 'النكهة';
+
+  @override
+  String get catalogCreateVariant => 'إضافة خيار';
+
+  @override
+  String get catalogEditVariant => 'تعديل الخيار';
+
+  @override
+  String get catalogDeleteVariant => 'حذف الخيار';
+
+  @override
+  String get catalogVariantLoadFailed => 'تعذر تحميل خيارات المنتج.';
+
+  @override
+  String get catalogVariantSaveFailed => 'تعذر حفظ هذا الخيار.';
+
+  @override
+  String get catalogVariantDeleteFailed => 'تعذر حذف هذا الخيار.';
+
+  @override
+  String get catalogVariantEmpty => 'لم تتم إضافة خيارات.';
+
+  @override
+  String get catalogVariantRequired =>
+      'أدخل اسم الخيار بالعربية والإنكليزية واختر نوعه.';
+
+  @override
+  String get catalogVariantConflict =>
+      'يوجد خيار بالاسمين نفسيهما لهذا المنتج.';
+
+  @override
+  String get productMediaTitle => 'صور المنتج';
+
+  @override
+  String get productMediaUpload => 'إضافة صورة';
+
+  @override
+  String get productMediaDelete => 'إزالة الصورة';
+
+  @override
+  String get productMediaSetPrimary => 'تعيين كصورة رئيسية';
+
+  @override
+  String get productMediaMoveUp => 'تقديم الصورة';
+
+  @override
+  String get productMediaMoveDown => 'تأخير الصورة';
+
+  @override
+  String get productMediaVisible => 'ظاهر في الكتالوج';
+
+  @override
+  String get productMediaHidden => 'مخفي من الكتالوج';
+
+  @override
+  String get productMediaVisibilityFailed => 'تعذر تحديث ظهور المنتج.';
+
+  @override
+  String get productMediaEmpty => 'لم تتم إضافة صور للمنتج.';
+
+  @override
+  String get productMediaLoadFailed => 'تعذر تحميل صور المنتج.';
+
+  @override
+  String get productMediaSaveFailed => 'تعذر حفظ هذه الصورة.';
+
+  @override
+  String get productMediaDeleteFailed => 'تعذرت إزالة هذه الصورة.';
+
+  @override
+  String get productMediaProcessing => 'جارٍ تجهيز الصورة…';
+
+  @override
+  String get productMediaPrimary => 'الصورة الرئيسية';
+
+  @override
+  String get branchItems => 'منتجات الفروع';
+
+  @override
+  String get branch => 'الفرع';
+
+  @override
+  String get availability => 'التوفر';
+
+  @override
+  String get available => 'متوفر';
+
+  @override
+  String get unavailable => 'غير متوفر';
+
+  @override
+  String get substituteProductId => 'معرّف المنتج البديل';
+
+  @override
+  String get originalPrice => 'السعر الأصلي';
+
+  @override
+  String get discountedPrice => 'السعر بعد الحسم';
+
+  @override
+  String get priceHistory => 'سجل الأسعار';
+
+  @override
+  String get saveBranchItem => 'حفظ منتج الفرع';
+
+  @override
+  String get branchItemSaved => 'تم حفظ منتج الفرع.';
+
+  @override
+  String get branchItemError => 'تعذر تحميل منتج الفرع أو حفظه.';
+
+  @override
+  String get invalidPrice => 'أدخل أسعاراً وخصومات موجبة وصحيحة.';
+
+  @override
+  String get noBranchItems => 'لا توجد فروع أو منتجات فروع متاحة.';
+
+  @override
+  String get usdCurrency => 'دولار أمريكي';
+
+  @override
+  String get lbpCurrency => 'ليرة لبنانية';
+
+  @override
+  String get bulkPriceTitle => 'تعديل أسعار الفروع جماعياً';
+
+  @override
+  String get bulkPriceSelectAll => 'تحديد جميع منتجات الفرع';
+
+  @override
+  String get bulkPriceSelectItems => 'اختر المنتجات المطلوب تعديلها';
+
+  @override
+  String get bulkPriceReference => 'مرجع التعديل';
+
+  @override
+  String get bulkPriceApply => 'تطبيق الأسعار';
+
+  @override
+  String get bulkPriceApplied => 'تم تحديث أسعار الفرع.';
+
+  @override
+  String get bulkPriceNoSelection => 'اختر منتجاً واحداً على الأقل من الفرع.';
+
+  @override
+  String get priceHistoryTitle => 'سجل الأسعار';
+
+  @override
+  String get priceHistoryEmpty => 'لم تُسجل تغييرات أسعار.';
+
+  @override
+  String get priceHistoryLoadFailed => 'تعذر تحميل سجل الأسعار.';
+
+  @override
+  String get priceHistoryRetry => 'إعادة محاولة تحميل سجل الأسعار';
+
+  @override
+  String get priceHistoryChangedByReference => 'عدّل بواسطة / المرجع';
+
+  @override
+  String get excelImportTitle => 'استيراد المنتجات وأسعار الفروع';
+
+  @override
+  String get excelImportChooseFile => 'اختيار ملف XLSX';
+
+  @override
+  String get excelImportPreview => 'معاينة وتحقق';
+
+  @override
+  String get excelImportCommit => 'استيراد الملف الصحيح';
+
+  @override
+  String get excelImportRetry => 'إعادة محاولة الرفع';
+
+  @override
+  String get excelImportPreviewFailed => 'تعذرت معاينة المصنف.';
+
+  @override
+  String get excelImportCommitFailed =>
+      'تعذر الاستيراد. صحح الصفوف المذكورة ثم أعد المحاولة.';
+
+  @override
+  String get excelImportNoFile => 'اختر مصنف XLSX أولاً.';
+
+  @override
+  String get excelImportInvalidRows =>
+      'صحح جميع الصفوف المذكورة قبل الاستيراد.';
+
+  @override
+  String get excelImportSuccess => 'تم استيراد المنتجات وأسعار الفروع.';
+
+  @override
+  String get excelImportRows => 'الصفوف';
+
+  @override
+  String get excelImportValidRows => 'الصفوف الصحيحة';
+
+  @override
+  String get excelImportRow => 'الصف';
+
+  @override
+  String get excelImportField => 'الحقل';
+
+  @override
+  String get excelImportError => 'الخطأ';
+
+  @override
+  String get excelImportFileTooLarge => 'يجب ألا يتجاوز حجم المصنف 5 ميبيبايت.';
+
+  @override
+  String get excelImportRequired => 'هذا الحقل مطلوب في المصنف.';
+
+  @override
+  String get excelImportNoPermission =>
+      'ليست لديك صلاحية استيراد بيانات الكتالوج.';
+
+  @override
+  String get customerCatalogTitle => 'المتاجر والكتالوج';
+
+  @override
+  String get customerSelectStore => 'اختر متجراً';
+
+  @override
+  String get customerSelectBranch => 'اختر فرعاً';
+
+  @override
+  String get customerStoresLoadFailed => 'تعذر تحميل المتاجر.';
+
+  @override
+  String get customerStoresEmpty => 'لا توجد متاجر متاحة.';
+
+  @override
+  String get customerBranchesLoadFailed => 'تعذر تحميل الفروع.';
+
+  @override
+  String get customerBranchesEmpty => 'لا توجد فروع ظاهرة.';
+
+  @override
+  String get customerProductsLoadFailed => 'تعذر تحميل كتالوج هذا الفرع.';
+
+  @override
+  String get customerProductsEmpty => 'لا توجد منتجات متاحة في هذا الفرع.';
+
+  @override
+  String get customerAvailable => 'متوفر';
+
+  @override
+  String get customerProductImage => 'صورة المنتج';
+
+  @override
+  String get customerNoImage => 'لا توجد صورة';
+
+  @override
+  String get customerUsdCurrency => 'دولار أمريكي';
+
+  @override
+  String get customerLbpCurrency => 'ليرة لبنانية';
+
+  @override
+  String get customerOriginalPrice => 'السعر الأصلي';
+
+  @override
+  String get customerDiscountedPrice => 'السعر بعد الخصم';
 }

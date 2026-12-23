@@ -14,6 +14,16 @@ import 'api_server_tls_config.dart';
 import 'admin_accounts/admin_account_routes.dart';
 import 'admin_accounts/employee_auth_routes.dart';
 import 'approvals/sensitive_approval_routes.dart';
+import 'stores/branch_routes.dart';
+import 'stores/store_media_routes.dart';
+import 'stores/store_routes.dart';
+import 'catalog/product_routes.dart';
+import 'catalog/variant_routes.dart';
+import 'catalog/product_media_routes.dart';
+import 'catalog/branch_item_routes.dart';
+import 'catalog/bulk_price_routes.dart';
+import 'catalog/catalog_excel_import_routes.dart';
+import 'catalog/catalog_read_routes.dart';
 import 'authentication/bearer_token_middleware.dart';
 
 Future<HttpServer> startApiServer({
@@ -23,6 +33,16 @@ Future<HttpServer> startApiServer({
   required AdminAccountManagementService adminAccountManagementService,
   SuspiciousEventsApi? suspiciousEventsApi,
   SensitiveApprovalService? sensitiveApprovalService,
+  StoreRoutes? storeRoutes,
+  BranchRoutes? branchRoutes,
+  StoreMediaRoutes? storeMediaRoutes,
+  ProductCatalogRoutes? productCatalogRoutes,
+  ProductVariantRoutes? productVariantRoutes,
+  ProductMediaRoutes? productMediaRoutes,
+  BranchItemRoutes? branchItemRoutes,
+  BulkPriceRoutes? bulkPriceRoutes,
+  CatalogExcelImportRoutes? catalogExcelImportRoutes,
+  CatalogReadRoutes? catalogReadRoutes,
   ApiServerTlsConfig? tlsConfig,
   bool allowInsecureHttpForTests = false,
   int port = 8080,
@@ -64,6 +84,16 @@ Future<HttpServer> startApiServer({
         sessionService,
         employeeRoutes,
         adminAccountRoutes,
+        storeRoutes,
+        branchRoutes,
+        storeMediaRoutes,
+        productCatalogRoutes,
+        productVariantRoutes,
+        productMediaRoutes,
+        branchItemRoutes,
+        bulkPriceRoutes,
+        catalogExcelImportRoutes,
+        catalogReadRoutes,
         suspiciousEventsApi,
         approvalRoutes,
         authentication,
@@ -79,6 +109,16 @@ Future<void> _handleRequest(
   SessionService sessionService,
   EmployeeAuthRoutes employeeRoutes,
   AdminAccountRoutes adminAccountRoutes,
+  StoreRoutes? storeRoutes,
+  BranchRoutes? branchRoutes,
+  StoreMediaRoutes? storeMediaRoutes,
+  ProductCatalogRoutes? productCatalogRoutes,
+  ProductVariantRoutes? productVariantRoutes,
+  ProductMediaRoutes? productMediaRoutes,
+  BranchItemRoutes? branchItemRoutes,
+  BulkPriceRoutes? bulkPriceRoutes,
+  CatalogExcelImportRoutes? catalogExcelImportRoutes,
+  CatalogReadRoutes? catalogReadRoutes,
   SuspiciousEventsApi? suspiciousEventsApi,
   SensitiveApprovalRoutes? approvalRoutes,
   BearerTokenMiddleware authentication,
@@ -122,9 +162,63 @@ Future<void> _handleRequest(
     }
 
     final path = request.uri.path;
+    final activeCatalogReadRoutes = catalogReadRoutes;
+    if (activeCatalogReadRoutes != null &&
+        activeCatalogReadRoutes.matches(request)) {
+      await activeCatalogReadRoutes.handle(request);
+      return;
+    }
+    final activeBranchRoutes = branchRoutes;
+    if (activeBranchRoutes != null &&
+        activeBranchRoutes.matchesPublic(request)) {
+      await activeBranchRoutes.handlePublic(request);
+      return;
+    }
+    final activeStoreMediaRoutes = storeMediaRoutes;
+    if (activeStoreMediaRoutes != null &&
+        activeStoreMediaRoutes.matchesPublic(request)) {
+      await activeStoreMediaRoutes.handlePublic(request);
+      return;
+    }
+    final activeProductMediaRoutes = productMediaRoutes;
+    if (activeProductMediaRoutes != null &&
+        activeProductMediaRoutes.matchesPublic(request)) {
+      await activeProductMediaRoutes.handlePublic(request);
+      return;
+    }
     final isAdminIdentityRoute =
         request.method == 'GET' && path == '/api/admin/auth/me';
     final isAdminManagementRoute = adminAccountRoutes.matches(request);
+    final activeStoreRoutes = storeRoutes;
+    final isStoreManagementRoute =
+        activeStoreRoutes != null && activeStoreRoutes.matches(request);
+    final isBranchManagementRoute =
+        activeBranchRoutes != null && activeBranchRoutes.matchesAdmin(request);
+    final isStoreMediaManagementRoute =
+        activeStoreMediaRoutes != null &&
+        activeStoreMediaRoutes.matchesAdmin(request);
+    final activeProductCatalogRoutes = productCatalogRoutes;
+    final isProductCatalogRoute =
+        activeProductCatalogRoutes != null &&
+        activeProductCatalogRoutes.matches(request);
+    final activeProductVariantRoutes = productVariantRoutes;
+    final isProductVariantRoute =
+        activeProductVariantRoutes != null &&
+        activeProductVariantRoutes.matches(request);
+    final isProductMediaRoute =
+        activeProductMediaRoutes != null &&
+        activeProductMediaRoutes.matchesAdmin(request);
+    final activeBranchItemRoutes = branchItemRoutes;
+    final isBranchItemRoute =
+        activeBranchItemRoutes != null &&
+        activeBranchItemRoutes.matches(request);
+    final activeBulkPriceRoutes = bulkPriceRoutes;
+    final isBulkPriceRoute =
+        activeBulkPriceRoutes != null && activeBulkPriceRoutes.matches(request);
+    final activeCatalogExcelImportRoutes = catalogExcelImportRoutes;
+    final isCatalogExcelImportRoute =
+        activeCatalogExcelImportRoutes != null &&
+        activeCatalogExcelImportRoutes.matches(request);
     final activeApprovalRoutes = approvalRoutes;
     final isSensitiveApprovalRoute =
         activeApprovalRoutes != null && activeApprovalRoutes.matches(request);
@@ -136,6 +230,15 @@ Future<void> _handleRequest(
     final isProtectedRoute =
         isAdminIdentityRoute ||
         isAdminManagementRoute ||
+        isStoreManagementRoute ||
+        isBranchManagementRoute ||
+        isStoreMediaManagementRoute ||
+        isProductCatalogRoute ||
+        isProductVariantRoute ||
+        isProductMediaRoute ||
+        isBranchItemRoute ||
+        isBulkPriceRoute ||
+        isCatalogExcelImportRoute ||
         isSuspiciousEventsRoute ||
         isSensitiveApprovalRoute ||
         (request.method == 'GET' &&
@@ -172,6 +275,24 @@ Future<void> _handleRequest(
     if (claims == null ||
         ((isAdminIdentityRoute || isAdminManagementRoute) &&
             claims.principalKind != SessionPrincipalKind.employee) ||
+        (isStoreManagementRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isBranchManagementRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isStoreMediaManagementRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isProductCatalogRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isProductVariantRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isProductMediaRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isBranchItemRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isBulkPriceRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isCatalogExcelImportRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
         (isCustomerIdentityRoute &&
             claims.principalKind != SessionPrincipalKind.customer)) {
       await _respond(request.response, HttpStatus.unauthorized, {
@@ -182,6 +303,75 @@ Future<void> _handleRequest(
 
     if (isAdminManagementRoute) {
       await adminAccountRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isStoreManagementRoute) {
+      await activeStoreRoutes.handle(request, actorAccountId: claims.accountId);
+      return;
+    }
+
+    if (isBranchManagementRoute) {
+      await activeBranchRoutes.handleAdmin(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isStoreMediaManagementRoute) {
+      await activeStoreMediaRoutes.handleAdmin(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isProductCatalogRoute) {
+      await activeProductCatalogRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isProductVariantRoute) {
+      await activeProductVariantRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isProductMediaRoute) {
+      await activeProductMediaRoutes.handleAdmin(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isBranchItemRoute) {
+      await activeBranchItemRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isBulkPriceRoute) {
+      await activeBulkPriceRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isCatalogExcelImportRoute) {
+      await activeCatalogExcelImportRoutes.handle(
         request,
         actorAccountId: claims.accountId,
       );

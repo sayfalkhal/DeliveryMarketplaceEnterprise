@@ -20,8 +20,32 @@ import 'package:delivery_marketplace_api/config/environment.dart';
 import 'package:delivery_marketplace_api/database/postgres.dart';
 import 'package:delivery_marketplace_api/http/api_server_tls_config.dart';
 import 'package:delivery_marketplace_api/http/server.dart';
+import 'package:delivery_marketplace_api/http/stores/branch_routes.dart';
+import 'package:delivery_marketplace_api/http/stores/store_media_routes.dart';
+import 'package:delivery_marketplace_api/http/stores/store_routes.dart';
+import 'package:delivery_marketplace_api/http/catalog/product_routes.dart';
+import 'package:delivery_marketplace_api/http/catalog/variant_routes.dart';
+import 'package:delivery_marketplace_api/http/catalog/product_media_routes.dart';
+import 'package:delivery_marketplace_api/http/catalog/catalog_read_routes.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_event_policy.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
+import 'package:delivery_marketplace_api/stores/store_repository.dart';
+import 'package:delivery_marketplace_api/stores/store_service.dart';
+import 'package:delivery_marketplace_api/catalog/products/product_catalog_repository.dart';
+import 'package:delivery_marketplace_api/catalog/products/product_catalog_service.dart';
+import 'package:delivery_marketplace_api/catalog/read/catalog_read_repository.dart';
+import 'package:delivery_marketplace_api/catalog/read/catalog_read_service.dart';
+import 'package:delivery_marketplace_api/catalog/variants/product_variant_repository.dart';
+import 'package:delivery_marketplace_api/catalog/variants/product_variant_service.dart';
+import 'package:delivery_marketplace_api/stores/branches/branch_repository.dart';
+import 'package:delivery_marketplace_api/stores/branches/branch_service.dart';
+import 'package:delivery_marketplace_api/media/store_media_config.dart';
+import 'package:delivery_marketplace_api/media/store_media_repository.dart';
+import 'package:delivery_marketplace_api/media/store_media_service.dart';
+import 'package:delivery_marketplace_api/catalog/product_media/product_media_config.dart';
+import 'package:delivery_marketplace_api/catalog/product_media/product_media_repository.dart';
+import 'package:delivery_marketplace_api/catalog/product_media/product_media_service.dart';
+import 'package:delivery_marketplace_api/storage/object_storage.dart';
 import 'package:postgres/postgres.dart';
 
 const _accountScreenKey = 'admin.accounts';
@@ -130,6 +154,52 @@ Future<void> main(List<String> args) async {
       reviewScreenKey: _auditScreenKey,
       eventResourceKey: resourceKeys.auditEvent,
     );
+    final stores = StoreService(
+      repository: StoreRepository(connection),
+      authorization: authorization,
+    );
+    final branches = BranchService(
+      repository: PostgresBranchRepository(connection),
+      authorization: authorization,
+    );
+    final productCatalog = ProductCatalogService(
+      ProductCatalogRepository(connection),
+      authorization,
+    );
+    final productVariants = ProductVariantService(
+      ProductVariantRepository(connection),
+      authorization,
+    );
+    final storeMediaConfig = StoreMediaConfig.fromEnvironment(environment);
+    final productMediaConfig = ProductMediaConfig.fromEnvironment(environment);
+    final mediaEndpoint = Uri.parse(
+      _requiredSetting(environment, 'S3_ENDPOINT'),
+    );
+    final objectStorage = ObjectStorageClient(
+      endpoint: mediaEndpoint,
+      accessKeyId: _requiredSetting(environment, 'S3_ACCESS_KEY_ID'),
+      secretAccessKey: _requiredSetting(
+        environment,
+        'S3_SECRET_ACCESS_KEY',
+        trim: false,
+      ),
+      region: _s3Region(environment),
+      usePathStyle: _s3UsePathStyle(environment),
+    );
+    final storeMedia = StoreMediaService(
+      repository: StoreMediaRepository(connection),
+      objectStorage: objectStorage,
+      bucket: _requiredSetting(environment, 'S3_BUCKET'),
+      config: storeMediaConfig,
+      authorization: authorization,
+    );
+    final productMedia = ProductMediaService(
+      repository: ProductMediaRepository(connection),
+      objectStorage: objectStorage,
+      bucket: _requiredSetting(environment, 'S3_BUCKET'),
+      config: productMediaConfig,
+      authorization: authorization,
+    );
 
     final server = await startApiServer(
       customerOtpService: customerOtp,
@@ -138,6 +208,15 @@ Future<void> main(List<String> args) async {
       adminAccountManagementService: adminAccounts,
       sensitiveApprovalService: approvals,
       suspiciousEventsApi: suspiciousEvents,
+      storeRoutes: StoreRoutes(stores),
+      branchRoutes: BranchRoutes(branches),
+      storeMediaRoutes: StoreMediaRoutes(storeMedia),
+      productCatalogRoutes: ProductCatalogRoutes(productCatalog),
+      catalogReadRoutes: CatalogReadRoutes(
+        CatalogReadService(CatalogReadRepository(connection)),
+      ),
+      productVariantRoutes: ProductVariantRoutes(productVariants),
+      productMediaRoutes: ProductMediaRoutes(productMedia),
       tlsConfig: tlsConfig,
       port: runtimeConfig.apiPort,
       address: InternetAddress.anyIPv4,
@@ -251,6 +330,24 @@ String _requiredSetting(
   return value;
 }
 
+bool _s3UsePathStyle(Map<String, String> environment) =>
+    switch (environment['S3_USE_PATH_STYLE']) {
+      null || 'true' => true,
+      'false' => false,
+      _ => throw const FormatException(
+        'S3_USE_PATH_STYLE must be true or false.',
+      ),
+    };
+
+String _s3Region(Map<String, String> environment) {
+  final rawRegion = environment['S3_REGION'];
+  if (rawRegion == null) return 'us-east-1';
+  final region = rawRegion.trim();
+  if (region.isEmpty)
+    throw const FormatException('S3_REGION must not be empty.');
+  return region;
+}
+
 Future<void> _verifySchemaReady(Connection connection) async {
   final rows = await connection.execute('''
     SELECT to_regclass('accounts'),
@@ -260,7 +357,12 @@ Future<void> _verifySchemaReady(Connection connection) async {
            to_regclass('account_sessions'),
            to_regclass('account_credentials'),
            to_regclass('audit_events'),
-           to_regclass('sensitive_approval_requests')
+           to_regclass('sensitive_approval_requests'),
+           to_regclass('stores'),
+           to_regclass('store_categories'),
+           to_regclass('store_category_links'),
+           to_regclass('store_branches'),
+           to_regclass('store_media')
   ''');
   if (rows.length != 1 || rows.single.any((value) => value == null)) {
     throw const FormatException(

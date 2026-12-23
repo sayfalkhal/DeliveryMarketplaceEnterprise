@@ -815,6 +815,1158 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Account {accountId} created.'**
   String adminAccountCreatedReference(Object accountId);
+
+  /// No description provided for @storesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Stores'**
+  String get storesTitle;
+
+  /// No description provided for @storesLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load stores.'**
+  String get storesLoadFailed;
+
+  /// No description provided for @storesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No stores found.'**
+  String get storesEmpty;
+
+  /// No description provided for @storeCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create store'**
+  String get storeCreate;
+
+  /// No description provided for @storeEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit store'**
+  String get storeEdit;
+
+  /// No description provided for @storeDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete store'**
+  String get storeDelete;
+
+  /// No description provided for @storeNameArabic.
+  ///
+  /// In en, this message translates to:
+  /// **'Arabic name'**
+  String get storeNameArabic;
+
+  /// No description provided for @storeNameEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'English name'**
+  String get storeNameEnglish;
+
+  /// No description provided for @storeCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Categories'**
+  String get storeCategories;
+
+  /// No description provided for @storeStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get storeStatus;
+
+  /// No description provided for @storeStatusUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Status unavailable'**
+  String get storeStatusUnavailable;
+
+  /// No description provided for @storeVisibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Visibility'**
+  String get storeVisibility;
+
+  /// No description provided for @storeVisible.
+  ///
+  /// In en, this message translates to:
+  /// **'Visible to customers'**
+  String get storeVisible;
+
+  /// No description provided for @storeHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden from customers'**
+  String get storeHidden;
+
+  /// No description provided for @storeOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get storeOpen;
+
+  /// No description provided for @storeClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed'**
+  String get storeClosed;
+
+  /// No description provided for @storeSuspended.
+  ///
+  /// In en, this message translates to:
+  /// **'Suspended'**
+  String get storeSuspended;
+
+  /// No description provided for @storeSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get storeSave;
+
+  /// No description provided for @storeCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get storeCancel;
+
+  /// No description provided for @storeSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Store saved.'**
+  String get storeSaved;
+
+  /// No description provided for @storeDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Store deleted.'**
+  String get storeDeleted;
+
+  /// No description provided for @storeSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this store.'**
+  String get storeSaveFailed;
+
+  /// No description provided for @storeRequiredFields.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter both store names and choose a status and visibility.'**
+  String get storeRequiredFields;
+
+  /// No description provided for @storeDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete this store.'**
+  String get storeDeleteFailed;
+
+  /// No description provided for @storeCategoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Store categories'**
+  String get storeCategoryTitle;
+
+  /// No description provided for @storeCategoryCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create category'**
+  String get storeCategoryCreate;
+
+  /// No description provided for @storeCategoryEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit category'**
+  String get storeCategoryEdit;
+
+  /// No description provided for @storeCategoryDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete category'**
+  String get storeCategoryDelete;
+
+  /// No description provided for @storeCategoryDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete this category. It may still be assigned to a store.'**
+  String get storeCategoryDeleteFailed;
+
+  /// No description provided for @storeCategoryNameArabic.
+  ///
+  /// In en, this message translates to:
+  /// **'Category Arabic name'**
+  String get storeCategoryNameArabic;
+
+  /// No description provided for @storeCategoryNameEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'Category English name'**
+  String get storeCategoryNameEnglish;
+
+  /// No description provided for @storeCategorySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Category saved.'**
+  String get storeCategorySaved;
+
+  /// No description provided for @storeCategorySaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this category.'**
+  String get storeCategorySaveFailed;
+
+  /// No description provided for @storeCategoryRequiredFields.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter both category names before saving.'**
+  String get storeCategoryRequiredFields;
+
+  /// No description provided for @storeCategoryDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Category deleted.'**
+  String get storeCategoryDeleted;
+
+  /// No description provided for @storeCategoryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No categories found.'**
+  String get storeCategoryEmpty;
+
+  /// No description provided for @storeCategoryLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load store categories.'**
+  String get storeCategoryLoadFailed;
+
+  /// No description provided for @branchesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Branches'**
+  String get branchesTitle;
+
+  /// No description provided for @storeLogo.
+  ///
+  /// In en, this message translates to:
+  /// **'Store logo'**
+  String get storeLogo;
+
+  /// No description provided for @storeCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover image'**
+  String get storeCover;
+
+  /// No description provided for @storeMediaMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'No image uploaded.'**
+  String get storeMediaMissing;
+
+  /// No description provided for @storeMediaUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload image'**
+  String get storeMediaUpload;
+
+  /// No description provided for @storeMediaReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace image'**
+  String get storeMediaReplace;
+
+  /// No description provided for @storeMediaDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete image'**
+  String get storeMediaDelete;
+
+  /// No description provided for @storeMediaLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load this image.'**
+  String get storeMediaLoadFailed;
+
+  /// No description provided for @storeMediaUploadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not upload this image.'**
+  String get storeMediaUploadFailed;
+
+  /// No description provided for @storeMediaDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete this image.'**
+  String get storeMediaDeleteFailed;
+
+  /// No description provided for @storeMediaUploading.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading image…'**
+  String get storeMediaUploading;
+
+  /// No description provided for @storeMediaInvalidFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a PNG, JPEG, or WebP image within the configured size limit.'**
+  String get storeMediaInvalidFile;
+
+  /// No description provided for @storeMediaSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Image saved.'**
+  String get storeMediaSaved;
+
+  /// No description provided for @branchesStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Store'**
+  String get branchesStore;
+
+  /// No description provided for @branchesStoreRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a store to manage its branches.'**
+  String get branchesStoreRequired;
+
+  /// No description provided for @branchesLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load branches.'**
+  String get branchesLoadFailed;
+
+  /// No description provided for @branchesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No branches found for this store.'**
+  String get branchesEmpty;
+
+  /// No description provided for @branchesNoStores.
+  ///
+  /// In en, this message translates to:
+  /// **'No stores found.'**
+  String get branchesNoStores;
+
+  /// No description provided for @branchesCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Add branch'**
+  String get branchesCreate;
+
+  /// No description provided for @branchesEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit branch'**
+  String get branchesEdit;
+
+  /// No description provided for @branchesDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete branch'**
+  String get branchesDelete;
+
+  /// No description provided for @branchAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Address'**
+  String get branchAddress;
+
+  /// No description provided for @branchLatitude.
+  ///
+  /// In en, this message translates to:
+  /// **'Latitude'**
+  String get branchLatitude;
+
+  /// No description provided for @branchLongitude.
+  ///
+  /// In en, this message translates to:
+  /// **'Longitude'**
+  String get branchLongitude;
+
+  /// No description provided for @branchPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get branchPhone;
+
+  /// No description provided for @branchOpeningHours.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening hours'**
+  String get branchOpeningHours;
+
+  /// No description provided for @branchDeliveryZone.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery zone'**
+  String get branchDeliveryZone;
+
+  /// No description provided for @branchVisibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Visibility'**
+  String get branchVisibility;
+
+  /// No description provided for @branchVisible.
+  ///
+  /// In en, this message translates to:
+  /// **'Visible to customers'**
+  String get branchVisible;
+
+  /// No description provided for @branchHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden from customers'**
+  String get branchHidden;
+
+  /// No description provided for @branchSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get branchSave;
+
+  /// No description provided for @branchCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get branchCancel;
+
+  /// No description provided for @branchSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch saved.'**
+  String get branchSaved;
+
+  /// No description provided for @branchDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch deleted.'**
+  String get branchDeleted;
+
+  /// No description provided for @branchSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this branch.'**
+  String get branchSaveFailed;
+
+  /// No description provided for @branchDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete this branch.'**
+  String get branchDeleteFailed;
+
+  /// No description provided for @branchRequiredFields.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the address, phone, hours and zone, and choose visibility.'**
+  String get branchRequiredFields;
+
+  /// No description provided for @branchInvalidCoordinates.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter valid latitude and longitude values. The location is required.'**
+  String get branchInvalidCoordinates;
+
+  /// No description provided for @catalogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Product catalog'**
+  String get catalogTitle;
+
+  /// No description provided for @catalogCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Categories'**
+  String get catalogCategories;
+
+  /// No description provided for @catalogProducts.
+  ///
+  /// In en, this message translates to:
+  /// **'Products'**
+  String get catalogProducts;
+
+  /// No description provided for @catalogNameArabic.
+  ///
+  /// In en, this message translates to:
+  /// **'Name in Arabic'**
+  String get catalogNameArabic;
+
+  /// No description provided for @catalogNameEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'Name in English'**
+  String get catalogNameEnglish;
+
+  /// No description provided for @catalogParentCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Parent category'**
+  String get catalogParentCategory;
+
+  /// No description provided for @catalogCreateCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Add category'**
+  String get catalogCreateCategory;
+
+  /// No description provided for @catalogEditCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit category'**
+  String get catalogEditCategory;
+
+  /// No description provided for @catalogDeleteCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete category'**
+  String get catalogDeleteCategory;
+
+  /// No description provided for @catalogCreateProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Add product'**
+  String get catalogCreateProduct;
+
+  /// No description provided for @catalogEditProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit product'**
+  String get catalogEditProduct;
+
+  /// No description provided for @catalogDeleteProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete product'**
+  String get catalogDeleteProduct;
+
+  /// No description provided for @catalogBarcode.
+  ///
+  /// In en, this message translates to:
+  /// **'Barcode'**
+  String get catalogBarcode;
+
+  /// No description provided for @catalogInternalCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Internal code'**
+  String get catalogInternalCode;
+
+  /// No description provided for @catalogDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get catalogDescription;
+
+  /// No description provided for @catalogCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Category'**
+  String get catalogCategory;
+
+  /// No description provided for @catalogSubcategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Subcategory'**
+  String get catalogSubcategory;
+
+  /// No description provided for @catalogWeightValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Weight'**
+  String get catalogWeightValue;
+
+  /// No description provided for @catalogWeightUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'Weight unit'**
+  String get catalogWeightUnit;
+
+  /// No description provided for @catalogSizeValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get catalogSizeValue;
+
+  /// No description provided for @catalogSizeUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'Size unit'**
+  String get catalogSizeUnit;
+
+  /// No description provided for @catalogLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the product catalog.'**
+  String get catalogLoadFailed;
+
+  /// No description provided for @catalogSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this catalog item.'**
+  String get catalogSaveFailed;
+
+  /// No description provided for @catalogDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete this catalog item.'**
+  String get catalogDeleteFailed;
+
+  /// No description provided for @catalogEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No catalog items found.'**
+  String get catalogEmpty;
+
+  /// No description provided for @catalogRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter both names, barcode and internal code, then choose a category.'**
+  String get catalogRequired;
+
+  /// No description provided for @catalogRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again.'**
+  String get catalogRetry;
+
+  /// No description provided for @catalogVariants.
+  ///
+  /// In en, this message translates to:
+  /// **'Product options'**
+  String get catalogVariants;
+
+  /// No description provided for @catalogVariantSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get catalogVariantSize;
+
+  /// No description provided for @catalogVariantColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Color'**
+  String get catalogVariantColor;
+
+  /// No description provided for @catalogVariantFlavor.
+  ///
+  /// In en, this message translates to:
+  /// **'Flavor'**
+  String get catalogVariantFlavor;
+
+  /// No description provided for @catalogCreateVariant.
+  ///
+  /// In en, this message translates to:
+  /// **'Add option'**
+  String get catalogCreateVariant;
+
+  /// No description provided for @catalogEditVariant.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit option'**
+  String get catalogEditVariant;
+
+  /// No description provided for @catalogDeleteVariant.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete option'**
+  String get catalogDeleteVariant;
+
+  /// No description provided for @catalogVariantLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load product options.'**
+  String get catalogVariantLoadFailed;
+
+  /// No description provided for @catalogVariantSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this option.'**
+  String get catalogVariantSaveFailed;
+
+  /// No description provided for @catalogVariantDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete this option.'**
+  String get catalogVariantDeleteFailed;
+
+  /// No description provided for @catalogVariantEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No options have been added.'**
+  String get catalogVariantEmpty;
+
+  /// No description provided for @catalogVariantRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter both Arabic and English option names and choose a type.'**
+  String get catalogVariantRequired;
+
+  /// No description provided for @catalogVariantConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'An option with these names already exists for this product.'**
+  String get catalogVariantConflict;
+
+  /// No description provided for @productMediaTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Product images'**
+  String get productMediaTitle;
+
+  /// No description provided for @productMediaUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Add image'**
+  String get productMediaUpload;
+
+  /// No description provided for @productMediaDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove image'**
+  String get productMediaDelete;
+
+  /// No description provided for @productMediaSetPrimary.
+  ///
+  /// In en, this message translates to:
+  /// **'Set as main image'**
+  String get productMediaSetPrimary;
+
+  /// No description provided for @productMediaMoveUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move image earlier'**
+  String get productMediaMoveUp;
+
+  /// No description provided for @productMediaMoveDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Move image later'**
+  String get productMediaMoveDown;
+
+  /// No description provided for @productMediaVisible.
+  ///
+  /// In en, this message translates to:
+  /// **'Visible in catalog'**
+  String get productMediaVisible;
+
+  /// No description provided for @productMediaHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden from catalog'**
+  String get productMediaHidden;
+
+  /// No description provided for @productMediaVisibilityFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update product visibility.'**
+  String get productMediaVisibilityFailed;
+
+  /// No description provided for @productMediaEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No product images have been added.'**
+  String get productMediaEmpty;
+
+  /// No description provided for @productMediaLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load product images.'**
+  String get productMediaLoadFailed;
+
+  /// No description provided for @productMediaSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this image.'**
+  String get productMediaSaveFailed;
+
+  /// No description provided for @productMediaDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not remove this image.'**
+  String get productMediaDeleteFailed;
+
+  /// No description provided for @productMediaProcessing.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing image…'**
+  String get productMediaProcessing;
+
+  /// No description provided for @productMediaPrimary.
+  ///
+  /// In en, this message translates to:
+  /// **'Main image'**
+  String get productMediaPrimary;
+
+  /// No description provided for @branchItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch products'**
+  String get branchItems;
+
+  /// No description provided for @branch.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch'**
+  String get branch;
+
+  /// No description provided for @availability.
+  ///
+  /// In en, this message translates to:
+  /// **'Availability'**
+  String get availability;
+
+  /// No description provided for @available.
+  ///
+  /// In en, this message translates to:
+  /// **'Available'**
+  String get available;
+
+  /// No description provided for @unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get unavailable;
+
+  /// No description provided for @substituteProductId.
+  ///
+  /// In en, this message translates to:
+  /// **'Substitute product ID'**
+  String get substituteProductId;
+
+  /// No description provided for @originalPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Original price'**
+  String get originalPrice;
+
+  /// No description provided for @discountedPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Discounted price'**
+  String get discountedPrice;
+
+  /// No description provided for @priceHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Price history'**
+  String get priceHistory;
+
+  /// No description provided for @saveBranchItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Save branch product'**
+  String get saveBranchItem;
+
+  /// No description provided for @branchItemSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch product saved.'**
+  String get branchItemSaved;
+
+  /// No description provided for @branchItemError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save or load branch product.'**
+  String get branchItemError;
+
+  /// No description provided for @invalidPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter valid positive prices and discounts.'**
+  String get invalidPrice;
+
+  /// No description provided for @noBranchItems.
+  ///
+  /// In en, this message translates to:
+  /// **'No branch products or branches are available.'**
+  String get noBranchItems;
+
+  /// No description provided for @usdCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'USD'**
+  String get usdCurrency;
+
+  /// No description provided for @lbpCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'LBP'**
+  String get lbpCurrency;
+
+  /// No description provided for @bulkPriceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Bulk branch price update'**
+  String get bulkPriceTitle;
+
+  /// No description provided for @bulkPriceSelectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all branch products'**
+  String get bulkPriceSelectAll;
+
+  /// No description provided for @bulkPriceSelectItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Select products to update'**
+  String get bulkPriceSelectItems;
+
+  /// No description provided for @bulkPriceReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Change reference'**
+  String get bulkPriceReference;
+
+  /// No description provided for @bulkPriceApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply prices'**
+  String get bulkPriceApply;
+
+  /// No description provided for @bulkPriceApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch prices updated.'**
+  String get bulkPriceApplied;
+
+  /// No description provided for @bulkPriceNoSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Select at least one branch product.'**
+  String get bulkPriceNoSelection;
+
+  /// No description provided for @priceHistoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Price history'**
+  String get priceHistoryTitle;
+
+  /// No description provided for @priceHistoryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No price changes have been recorded.'**
+  String get priceHistoryEmpty;
+
+  /// No description provided for @priceHistoryLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load price history.'**
+  String get priceHistoryLoadFailed;
+
+  /// No description provided for @priceHistoryRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry loading price history'**
+  String get priceHistoryRetry;
+
+  /// No description provided for @priceHistoryChangedByReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed by / reference'**
+  String get priceHistoryChangedByReference;
+
+  /// No description provided for @excelImportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import products and branch prices'**
+  String get excelImportTitle;
+
+  /// No description provided for @excelImportChooseFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose XLSX file'**
+  String get excelImportChooseFile;
+
+  /// No description provided for @excelImportPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview and validate'**
+  String get excelImportPreview;
+
+  /// No description provided for @excelImportCommit.
+  ///
+  /// In en, this message translates to:
+  /// **'Import valid file'**
+  String get excelImportCommit;
+
+  /// No description provided for @excelImportRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry upload'**
+  String get excelImportRetry;
+
+  /// No description provided for @excelImportPreviewFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not preview this workbook.'**
+  String get excelImportPreviewFailed;
+
+  /// No description provided for @excelImportCommitFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Import failed. Correct the reported rows and retry.'**
+  String get excelImportCommitFailed;
+
+  /// No description provided for @excelImportNoFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an XLSX workbook first.'**
+  String get excelImportNoFile;
+
+  /// No description provided for @excelImportInvalidRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Fix all reported rows before importing.'**
+  String get excelImportInvalidRows;
+
+  /// No description provided for @excelImportSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Products and branch prices imported.'**
+  String get excelImportSuccess;
+
+  /// No description provided for @excelImportRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Rows'**
+  String get excelImportRows;
+
+  /// No description provided for @excelImportValidRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Valid rows'**
+  String get excelImportValidRows;
+
+  /// No description provided for @excelImportRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Row'**
+  String get excelImportRow;
+
+  /// No description provided for @excelImportField.
+  ///
+  /// In en, this message translates to:
+  /// **'Field'**
+  String get excelImportField;
+
+  /// No description provided for @excelImportError.
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get excelImportError;
+
+  /// No description provided for @excelImportFileTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The workbook must be 5 MiB or smaller.'**
+  String get excelImportFileTooLarge;
+
+  /// No description provided for @excelImportRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'This workbook field is required.'**
+  String get excelImportRequired;
+
+  /// No description provided for @excelImportNoPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'You do not have permission to import catalog data.'**
+  String get excelImportNoPermission;
+
+  /// No description provided for @customerCatalogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Stores and catalog'**
+  String get customerCatalogTitle;
+
+  /// No description provided for @customerSelectStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a store'**
+  String get customerSelectStore;
+
+  /// No description provided for @customerSelectBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a branch'**
+  String get customerSelectBranch;
+
+  /// No description provided for @customerStoresLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load stores.'**
+  String get customerStoresLoadFailed;
+
+  /// No description provided for @customerStoresEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No stores are available.'**
+  String get customerStoresEmpty;
+
+  /// No description provided for @customerBranchesLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load branches.'**
+  String get customerBranchesLoadFailed;
+
+  /// No description provided for @customerBranchesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No visible branches are available.'**
+  String get customerBranchesEmpty;
+
+  /// No description provided for @customerProductsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load this branch catalog.'**
+  String get customerProductsLoadFailed;
+
+  /// No description provided for @customerProductsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No available products in this branch.'**
+  String get customerProductsEmpty;
+
+  /// No description provided for @customerAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Available'**
+  String get customerAvailable;
+
+  /// No description provided for @customerProductImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Product image'**
+  String get customerProductImage;
+
+  /// No description provided for @customerNoImage.
+  ///
+  /// In en, this message translates to:
+  /// **'No image'**
+  String get customerNoImage;
+
+  /// No description provided for @customerUsdCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'USD'**
+  String get customerUsdCurrency;
+
+  /// No description provided for @customerLbpCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'LBP'**
+  String get customerLbpCurrency;
+
+  /// No description provided for @customerOriginalPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Original price'**
+  String get customerOriginalPrice;
+
+  /// No description provided for @customerDiscountedPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Price after discount'**
+  String get customerDiscountedPrice;
 }
 
 class _AppLocalizationsDelegate

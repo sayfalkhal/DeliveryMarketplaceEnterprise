@@ -99,6 +99,14 @@ void main() {
           '0009_sensitive_approval_requests.sql',
           '0010_approval_permission_action.sql',
           '0011_credential_versions.sql',
+          '0012_stores.sql',
+          '0013_store_branches.sql',
+          '0014_store_media.sql',
+          '0015_catalog_products.sql',
+          '0016_catalog_product_variants.sql',
+          '0017_catalog_product_media.sql',
+          '0018_branch_items.sql',
+          '0019_bulk_price_history_context.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -110,6 +118,13 @@ void main() {
           'account_sessions',
           'accounts',
           'audit_events',
+          'branch_item_price_history',
+          'branch_item_prices',
+          'branch_items',
+          'catalog_categories',
+          'catalog_product_media',
+          'catalog_product_variants',
+          'catalog_products',
           'customer_otp_challenges',
           'permissions',
           'role_permission_grants',
@@ -117,6 +132,11 @@ void main() {
           'schema_migrations',
           'sensitive_approval_requests',
           'staff_login_attempts',
+          'store_branches',
+          'store_categories',
+          'store_category_links',
+          'store_media',
+          'stores',
         ]);
 
         await applyMigrations(
@@ -137,6 +157,14 @@ void main() {
           '0009_sensitive_approval_requests.sql',
           '0010_approval_permission_action.sql',
           '0011_credential_versions.sql',
+          '0012_stores.sql',
+          '0013_store_branches.sql',
+          '0014_store_media.sql',
+          '0015_catalog_products.sql',
+          '0016_catalog_product_variants.sql',
+          '0017_catalog_product_media.sql',
+          '0018_branch_items.sql',
+          '0019_bulk_price_history_context.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -144,6 +172,13 @@ void main() {
           'account_sessions',
           'accounts',
           'audit_events',
+          'branch_item_price_history',
+          'branch_item_prices',
+          'branch_items',
+          'catalog_categories',
+          'catalog_product_media',
+          'catalog_product_variants',
+          'catalog_products',
           'customer_otp_challenges',
           'permissions',
           'role_permission_grants',
@@ -151,6 +186,11 @@ void main() {
           'schema_migrations',
           'sensitive_approval_requests',
           'staff_login_attempts',
+          'store_branches',
+          'store_categories',
+          'store_category_links',
+          'store_media',
+          'stores',
         ]);
       } finally {
         try {

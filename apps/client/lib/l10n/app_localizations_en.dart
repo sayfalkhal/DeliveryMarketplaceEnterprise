@@ -389,4 +389,595 @@ class AppLocalizationsEn extends AppLocalizations {
   String adminAccountCreatedReference(Object accountId) {
     return 'Account $accountId created.';
   }
+
+  @override
+  String get storesTitle => 'Stores';
+
+  @override
+  String get storesLoadFailed => 'Could not load stores.';
+
+  @override
+  String get storesEmpty => 'No stores found.';
+
+  @override
+  String get storeCreate => 'Create store';
+
+  @override
+  String get storeEdit => 'Edit store';
+
+  @override
+  String get storeDelete => 'Delete store';
+
+  @override
+  String get storeNameArabic => 'Arabic name';
+
+  @override
+  String get storeNameEnglish => 'English name';
+
+  @override
+  String get storeCategories => 'Categories';
+
+  @override
+  String get storeStatus => 'Status';
+
+  @override
+  String get storeStatusUnavailable => 'Status unavailable';
+
+  @override
+  String get storeVisibility => 'Visibility';
+
+  @override
+  String get storeVisible => 'Visible to customers';
+
+  @override
+  String get storeHidden => 'Hidden from customers';
+
+  @override
+  String get storeOpen => 'Open';
+
+  @override
+  String get storeClosed => 'Closed';
+
+  @override
+  String get storeSuspended => 'Suspended';
+
+  @override
+  String get storeSave => 'Save';
+
+  @override
+  String get storeCancel => 'Cancel';
+
+  @override
+  String get storeSaved => 'Store saved.';
+
+  @override
+  String get storeDeleted => 'Store deleted.';
+
+  @override
+  String get storeSaveFailed => 'Could not save this store.';
+
+  @override
+  String get storeRequiredFields =>
+      'Enter both store names and choose a status and visibility.';
+
+  @override
+  String get storeDeleteFailed => 'Could not delete this store.';
+
+  @override
+  String get storeCategoryTitle => 'Store categories';
+
+  @override
+  String get storeCategoryCreate => 'Create category';
+
+  @override
+  String get storeCategoryEdit => 'Edit category';
+
+  @override
+  String get storeCategoryDelete => 'Delete category';
+
+  @override
+  String get storeCategoryDeleteFailed =>
+      'Could not delete this category. It may still be assigned to a store.';
+
+  @override
+  String get storeCategoryNameArabic => 'Category Arabic name';
+
+  @override
+  String get storeCategoryNameEnglish => 'Category English name';
+
+  @override
+  String get storeCategorySaved => 'Category saved.';
+
+  @override
+  String get storeCategorySaveFailed => 'Could not save this category.';
+
+  @override
+  String get storeCategoryRequiredFields =>
+      'Enter both category names before saving.';
+
+  @override
+  String get storeCategoryDeleted => 'Category deleted.';
+
+  @override
+  String get storeCategoryEmpty => 'No categories found.';
+
+  @override
+  String get storeCategoryLoadFailed => 'Could not load store categories.';
+
+  @override
+  String get branchesTitle => 'Branches';
+
+  @override
+  String get storeLogo => 'Store logo';
+
+  @override
+  String get storeCover => 'Cover image';
+
+  @override
+  String get storeMediaMissing => 'No image uploaded.';
+
+  @override
+  String get storeMediaUpload => 'Upload image';
+
+  @override
+  String get storeMediaReplace => 'Replace image';
+
+  @override
+  String get storeMediaDelete => 'Delete image';
+
+  @override
+  String get storeMediaLoadFailed => 'Could not load this image.';
+
+  @override
+  String get storeMediaUploadFailed => 'Could not upload this image.';
+
+  @override
+  String get storeMediaDeleteFailed => 'Could not delete this image.';
+
+  @override
+  String get storeMediaUploading => 'Uploading image…';
+
+  @override
+  String get storeMediaInvalidFile =>
+      'Choose a PNG, JPEG, or WebP image within the configured size limit.';
+
+  @override
+  String get storeMediaSaved => 'Image saved.';
+
+  @override
+  String get branchesStore => 'Store';
+
+  @override
+  String get branchesStoreRequired => 'Choose a store to manage its branches.';
+
+  @override
+  String get branchesLoadFailed => 'Could not load branches.';
+
+  @override
+  String get branchesEmpty => 'No branches found for this store.';
+
+  @override
+  String get branchesNoStores => 'No stores found.';
+
+  @override
+  String get branchesCreate => 'Add branch';
+
+  @override
+  String get branchesEdit => 'Edit branch';
+
+  @override
+  String get branchesDelete => 'Delete branch';
+
+  @override
+  String get branchAddress => 'Address';
+
+  @override
+  String get branchLatitude => 'Latitude';
+
+  @override
+  String get branchLongitude => 'Longitude';
+
+  @override
+  String get branchPhone => 'Phone';
+
+  @override
+  String get branchOpeningHours => 'Opening hours';
+
+  @override
+  String get branchDeliveryZone => 'Delivery zone';
+
+  @override
+  String get branchVisibility => 'Visibility';
+
+  @override
+  String get branchVisible => 'Visible to customers';
+
+  @override
+  String get branchHidden => 'Hidden from customers';
+
+  @override
+  String get branchSave => 'Save';
+
+  @override
+  String get branchCancel => 'Cancel';
+
+  @override
+  String get branchSaved => 'Branch saved.';
+
+  @override
+  String get branchDeleted => 'Branch deleted.';
+
+  @override
+  String get branchSaveFailed => 'Could not save this branch.';
+
+  @override
+  String get branchDeleteFailed => 'Could not delete this branch.';
+
+  @override
+  String get branchRequiredFields =>
+      'Enter the address, phone, hours and zone, and choose visibility.';
+
+  @override
+  String get branchInvalidCoordinates =>
+      'Enter valid latitude and longitude values. The location is required.';
+
+  @override
+  String get catalogTitle => 'Product catalog';
+
+  @override
+  String get catalogCategories => 'Categories';
+
+  @override
+  String get catalogProducts => 'Products';
+
+  @override
+  String get catalogNameArabic => 'Name in Arabic';
+
+  @override
+  String get catalogNameEnglish => 'Name in English';
+
+  @override
+  String get catalogParentCategory => 'Parent category';
+
+  @override
+  String get catalogCreateCategory => 'Add category';
+
+  @override
+  String get catalogEditCategory => 'Edit category';
+
+  @override
+  String get catalogDeleteCategory => 'Delete category';
+
+  @override
+  String get catalogCreateProduct => 'Add product';
+
+  @override
+  String get catalogEditProduct => 'Edit product';
+
+  @override
+  String get catalogDeleteProduct => 'Delete product';
+
+  @override
+  String get catalogBarcode => 'Barcode';
+
+  @override
+  String get catalogInternalCode => 'Internal code';
+
+  @override
+  String get catalogDescription => 'Description';
+
+  @override
+  String get catalogCategory => 'Category';
+
+  @override
+  String get catalogSubcategory => 'Subcategory';
+
+  @override
+  String get catalogWeightValue => 'Weight';
+
+  @override
+  String get catalogWeightUnit => 'Weight unit';
+
+  @override
+  String get catalogSizeValue => 'Size';
+
+  @override
+  String get catalogSizeUnit => 'Size unit';
+
+  @override
+  String get catalogLoadFailed => 'Could not load the product catalog.';
+
+  @override
+  String get catalogSaveFailed => 'Could not save this catalog item.';
+
+  @override
+  String get catalogDeleteFailed => 'Could not delete this catalog item.';
+
+  @override
+  String get catalogEmpty => 'No catalog items found.';
+
+  @override
+  String get catalogRequired =>
+      'Enter both names, barcode and internal code, then choose a category.';
+
+  @override
+  String get catalogRetry => 'Try again.';
+
+  @override
+  String get catalogVariants => 'Product options';
+
+  @override
+  String get catalogVariantSize => 'Size';
+
+  @override
+  String get catalogVariantColor => 'Color';
+
+  @override
+  String get catalogVariantFlavor => 'Flavor';
+
+  @override
+  String get catalogCreateVariant => 'Add option';
+
+  @override
+  String get catalogEditVariant => 'Edit option';
+
+  @override
+  String get catalogDeleteVariant => 'Delete option';
+
+  @override
+  String get catalogVariantLoadFailed => 'Could not load product options.';
+
+  @override
+  String get catalogVariantSaveFailed => 'Could not save this option.';
+
+  @override
+  String get catalogVariantDeleteFailed => 'Could not delete this option.';
+
+  @override
+  String get catalogVariantEmpty => 'No options have been added.';
+
+  @override
+  String get catalogVariantRequired =>
+      'Enter both Arabic and English option names and choose a type.';
+
+  @override
+  String get catalogVariantConflict =>
+      'An option with these names already exists for this product.';
+
+  @override
+  String get productMediaTitle => 'Product images';
+
+  @override
+  String get productMediaUpload => 'Add image';
+
+  @override
+  String get productMediaDelete => 'Remove image';
+
+  @override
+  String get productMediaSetPrimary => 'Set as main image';
+
+  @override
+  String get productMediaMoveUp => 'Move image earlier';
+
+  @override
+  String get productMediaMoveDown => 'Move image later';
+
+  @override
+  String get productMediaVisible => 'Visible in catalog';
+
+  @override
+  String get productMediaHidden => 'Hidden from catalog';
+
+  @override
+  String get productMediaVisibilityFailed =>
+      'Could not update product visibility.';
+
+  @override
+  String get productMediaEmpty => 'No product images have been added.';
+
+  @override
+  String get productMediaLoadFailed => 'Could not load product images.';
+
+  @override
+  String get productMediaSaveFailed => 'Could not save this image.';
+
+  @override
+  String get productMediaDeleteFailed => 'Could not remove this image.';
+
+  @override
+  String get productMediaProcessing => 'Processing image…';
+
+  @override
+  String get productMediaPrimary => 'Main image';
+
+  @override
+  String get branchItems => 'Branch products';
+
+  @override
+  String get branch => 'Branch';
+
+  @override
+  String get availability => 'Availability';
+
+  @override
+  String get available => 'Available';
+
+  @override
+  String get unavailable => 'Unavailable';
+
+  @override
+  String get substituteProductId => 'Substitute product ID';
+
+  @override
+  String get originalPrice => 'Original price';
+
+  @override
+  String get discountedPrice => 'Discounted price';
+
+  @override
+  String get priceHistory => 'Price history';
+
+  @override
+  String get saveBranchItem => 'Save branch product';
+
+  @override
+  String get branchItemSaved => 'Branch product saved.';
+
+  @override
+  String get branchItemError => 'Could not save or load branch product.';
+
+  @override
+  String get invalidPrice => 'Enter valid positive prices and discounts.';
+
+  @override
+  String get noBranchItems => 'No branch products or branches are available.';
+
+  @override
+  String get usdCurrency => 'USD';
+
+  @override
+  String get lbpCurrency => 'LBP';
+
+  @override
+  String get bulkPriceTitle => 'Bulk branch price update';
+
+  @override
+  String get bulkPriceSelectAll => 'Select all branch products';
+
+  @override
+  String get bulkPriceSelectItems => 'Select products to update';
+
+  @override
+  String get bulkPriceReference => 'Change reference';
+
+  @override
+  String get bulkPriceApply => 'Apply prices';
+
+  @override
+  String get bulkPriceApplied => 'Branch prices updated.';
+
+  @override
+  String get bulkPriceNoSelection => 'Select at least one branch product.';
+
+  @override
+  String get priceHistoryTitle => 'Price history';
+
+  @override
+  String get priceHistoryEmpty => 'No price changes have been recorded.';
+
+  @override
+  String get priceHistoryLoadFailed => 'Could not load price history.';
+
+  @override
+  String get priceHistoryRetry => 'Retry loading price history';
+
+  @override
+  String get priceHistoryChangedByReference => 'Changed by / reference';
+
+  @override
+  String get excelImportTitle => 'Import products and branch prices';
+
+  @override
+  String get excelImportChooseFile => 'Choose XLSX file';
+
+  @override
+  String get excelImportPreview => 'Preview and validate';
+
+  @override
+  String get excelImportCommit => 'Import valid file';
+
+  @override
+  String get excelImportRetry => 'Retry upload';
+
+  @override
+  String get excelImportPreviewFailed => 'Could not preview this workbook.';
+
+  @override
+  String get excelImportCommitFailed =>
+      'Import failed. Correct the reported rows and retry.';
+
+  @override
+  String get excelImportNoFile => 'Choose an XLSX workbook first.';
+
+  @override
+  String get excelImportInvalidRows =>
+      'Fix all reported rows before importing.';
+
+  @override
+  String get excelImportSuccess => 'Products and branch prices imported.';
+
+  @override
+  String get excelImportRows => 'Rows';
+
+  @override
+  String get excelImportValidRows => 'Valid rows';
+
+  @override
+  String get excelImportRow => 'Row';
+
+  @override
+  String get excelImportField => 'Field';
+
+  @override
+  String get excelImportError => 'Error';
+
+  @override
+  String get excelImportFileTooLarge =>
+      'The workbook must be 5 MiB or smaller.';
+
+  @override
+  String get excelImportRequired => 'This workbook field is required.';
+
+  @override
+  String get excelImportNoPermission =>
+      'You do not have permission to import catalog data.';
+
+  @override
+  String get customerCatalogTitle => 'Stores and catalog';
+
+  @override
+  String get customerSelectStore => 'Choose a store';
+
+  @override
+  String get customerSelectBranch => 'Choose a branch';
+
+  @override
+  String get customerStoresLoadFailed => 'Could not load stores.';
+
+  @override
+  String get customerStoresEmpty => 'No stores are available.';
+
+  @override
+  String get customerBranchesLoadFailed => 'Could not load branches.';
+
+  @override
+  String get customerBranchesEmpty => 'No visible branches are available.';
+
+  @override
+  String get customerProductsLoadFailed =>
+      'Could not load this branch catalog.';
+
+  @override
+  String get customerProductsEmpty => 'No available products in this branch.';
+
+  @override
+  String get customerAvailable => 'Available';
+
+  @override
+  String get customerProductImage => 'Product image';
+
+  @override
+  String get customerNoImage => 'No image';
+
+  @override
+  String get customerUsdCurrency => 'USD';
+
+  @override
+  String get customerLbpCurrency => 'LBP';
+
+  @override
+  String get customerOriginalPrice => 'Original price';
+
+  @override
+  String get customerDiscountedPrice => 'Price after discount';
 }

@@ -23,6 +23,14 @@ export S3_SECRET_ACCESS_KEY=placeholder-t020-secret-key
 export S3_BUCKET=delivery-t020-test
 export S3_REGION=us-east-1
 export S3_USE_PATH_STYLE=true
+export STORE_MEDIA_MAX_BYTES=5242880
+export STORE_MEDIA_ALLOWED_MIME_TYPES=image/jpeg,image/png,image/webp
+export PRODUCT_MEDIA_MAX_INPUT_BYTES=5242880
+export PRODUCT_MEDIA_ALLOWED_MIME_TYPES=image/jpeg,image/png,image/webp
+export PRODUCT_MEDIA_MAX_DIMENSION=1600
+export PRODUCT_MEDIA_JPEG_QUALITY=82
+export PRODUCT_MEDIA_WEBP_QUALITY=82
+export PRODUCT_MEDIA_PNG_COMPRESSION_LEVEL=6
 export NO_PROXY=localhost,127.0.0.1
 
 run_stage() {
@@ -71,10 +79,26 @@ run_stage 'Flutter integration smoke test' \
   bash -c 'cd -- "$1" && flutter pub get --enforce-lockfile && flutter test test/foundation_smoke_runner_test.dart --reporter expanded --dart-define=INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=false' \
   _ "$repo_root/apps/client"
 
+run_stage 'Customer catalog Flutter integration test' \
+  bash -c 'cd -- "$1" && flutter test test/customer_catalog_integration_runner_test.dart --reporter expanded --dart-define=INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=false' \
+  _ "$repo_root/apps/client"
+
 run_stage 'Dart API analysis' \
   bash -c 'cd -- "$1" && dart pub get --enforce-lockfile && dart analyze' \
   _ "$repo_root/services/api"
 
 run_stage 'Dart API integration smoke test' \
   bash -c 'cd -- "$1" && dart test test/integration/foundation_smoke_test.dart --reporter expanded' \
+  _ "$repo_root/services/api"
+
+run_stage 'Product catalog PostgreSQL and HTTP integration test' \
+  bash -c 'cd -- "$1" && dart test test/catalog/ --reporter expanded' \
+  _ "$repo_root/services/api"
+
+run_stage 'Customer catalog PostgreSQL and HTTP integration test' \
+  bash -c 'cd -- "$1" && dart test test/integration/catalog/catalog_read_flow_test.dart --reporter expanded' \
+  _ "$repo_root/services/api"
+
+run_stage 'Store media S3 upload and authorization integration test' \
+  bash -c 'cd -- "$1" && dart test test/media/store_media_http_test.dart --reporter expanded' \
   _ "$repo_root/services/api"
