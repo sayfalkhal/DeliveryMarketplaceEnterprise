@@ -537,6 +537,26 @@ final class PromotionEvaluator {
         );
       }
       final bonusQuantity = repeats * BigInt.from(getQuantity);
+      var remainingBuyUnits = repeats * BigInt.from(buyQuantity);
+      final qualifyingBuyLines = <PromotionEvaluationLineInput>[];
+      for (final line in group.value) {
+        if (remainingBuyUnits == BigInt.zero) break;
+        final taken = BigInt.from(line.quantity) < remainingBuyUnits
+            ? BigInt.from(line.quantity)
+            : remainingBuyUnits;
+        qualifyingBuyLines.add(
+          PromotionEvaluationLineInput(
+            lineKey: line.lineKey,
+            productId: line.productId,
+            storeId: line.storeId,
+            branchId: line.branchId,
+            quantity: taken.toInt(),
+            unitPriceMinor: line.unitPriceMinor,
+            currency: line.currency,
+          ),
+        );
+        remainingBuyUnits -= taken;
+      }
       final fxIds = <int>{};
       final perUnitBenefit = switch (version.benefitKind!) {
         PromotionBenefitKind.free => price.unitPriceMinor,
@@ -562,7 +582,7 @@ final class PromotionEvaluator {
           version: version,
           discount: totalDiscount,
           currency: price.currency,
-          lines: group.value,
+          lines: qualifyingBuyLines,
           isDeliveryDiscount: false,
           fxVersionIds: fxIds.toList()..sort(),
           bonusItems: [
