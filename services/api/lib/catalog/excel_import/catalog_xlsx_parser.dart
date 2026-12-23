@@ -9,6 +9,10 @@ class CatalogXlsxParser {
   static const maxBytes = 5 * 1024 * 1024;
   static const maxWorksheetRows = 1002;
   static const maxWorksheetColumns = 32;
+  static final BigInt _maxSignedBigint = BigInt.parse('9223372036854775807');
+  // Excel stores numeric cells as IEEE-754 doubles. Beyond this minor-unit
+  // range, adjacent integer amounts cannot be represented exactly.
+  static final BigInt _maxExactDoubleInteger = BigInt.parse('9007199254740991');
 
   static const _requiredHeaders = {
     'barcode',
@@ -206,12 +210,26 @@ class CatalogXlsxParser {
           return null;
         }
         final cellValue = cell.value;
-        final source = switch (cellValue) {
-          TextCellValue() => cellValue.value.toString().trim(),
-          IntCellValue() => cellValue.value.toString(),
-          DoubleCellValue() => cellValue.value.toString(),
-          _ => null,
-        };
+        final String? source;
+        if (cellValue is TextCellValue) {
+          source = cellValue.value.toString().trim();
+        } else if (cellValue is IntCellValue) {
+          source = cellValue.value.toString();
+        } else if (cellValue is DoubleCellValue) {
+          final scaled = cellValue.value * (usd ? 100 : 1);
+          if (!cellValue.value.isFinite ||
+              !scaled.isFinite ||
+              scaled != scaled.roundToDouble() ||
+              scaled.abs() > _maxExactDoubleInteger.toDouble()) {
+            rowErrors.add(
+              _error(rowNumber, name, 'numeric_precision_ambiguous'),
+            );
+            return null;
+          }
+          source = cellValue.value.toString();
+        } else {
+          source = null;
+        }
         if (source == null) {
           rowErrors.add(_error(rowNumber, name, 'invalid_amount'));
           return null;
@@ -224,16 +242,25 @@ class CatalogXlsxParser {
           return null;
         }
         final pieces = source.split('.');
-        final major = int.tryParse(pieces.first);
-        final fractional = usd && pieces.length == 2
-            ? int.tryParse(pieces[1].padRight(2, '0'))
-            : 0;
+        final BigInt? major = BigInt.tryParse(pieces.first);
+        final BigInt? fractional = usd && pieces.length == 2
+            ? BigInt.tryParse(pieces[1].padRight(2, '0'))
+            : BigInt.zero;
         if (major == null || fractional == null) {
           rowErrors.add(_error(rowNumber, name, 'invalid_amount'));
           return null;
         }
-        final minor = usd ? major * 100 + fractional : major;
-        if ((required && minor <= 0) || (!required && minor < 0)) {
+        final minor = usd ? major * BigInt.from(100) + fractional : major;
+        if (cellValue is IntCellValue && minor > _maxExactDoubleInteger) {
+          rowErrors.add(_error(rowNumber, name, 'numeric_precision_ambiguous'));
+          return null;
+        }
+        if (minor > _maxSignedBigint) {
+          rowErrors.add(_error(rowNumber, name, 'amount_out_of_range'));
+          return null;
+        }
+        if ((required && minor <= BigInt.zero) ||
+            (!required && minor < BigInt.zero)) {
           rowErrors.add(
             _error(
               rowNumber,
@@ -243,7 +270,7 @@ class CatalogXlsxParser {
           );
           return null;
         }
-        return minor;
+        return minor.toInt();
       }
 
       final barcode = text('barcode', required: true);

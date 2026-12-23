@@ -8,6 +8,7 @@ import 'package:delivery_marketplace_api/authorization/authorization_service.dar
 import 'package:delivery_marketplace_api/catalog/excel_import/catalog_excel_import_service.dart';
 import 'package:delivery_marketplace_api/catalog/excel_import/catalog_excel_import_repository.dart';
 import 'package:delivery_marketplace_api/catalog/excel_import/catalog_xlsx_parser.dart';
+import 'package:delivery_marketplace_api/catalog/excel_import/catalog_import.dart';
 import 'package:delivery_marketplace_api/database/migrations/runner.dart';
 import 'package:delivery_marketplace_api/database/postgres.dart';
 import 'package:delivery_marketplace_api/http/catalog/catalog_excel_import_routes.dart';
@@ -16,6 +17,106 @@ import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test(
+    'money parser uses exact BIGINT bounds and rejects ambiguous XLSX numbers',
+    () {
+      final parser = CatalogXlsxParser();
+      CatalogImportPreview parseMoney(
+        CellValue usd,
+        CellValue lbp, {
+        CellValue? usdDiscount,
+      }) {
+        final workbook = Excel.createExcel();
+        workbook.rename('Sheet1', 'Catalog');
+        final sheet = workbook['Catalog'];
+        sheet.appendRow([
+          for (final header in [
+            'barcode',
+            'name_ar',
+            'name_en',
+            'category_id',
+            'branch_id',
+            'usd_original',
+            'lbp_original',
+            'usd_discounted',
+          ])
+            TextCellValue(header),
+        ]);
+        sheet.appendRow([
+          TextCellValue('T039-MONEY'),
+          TextCellValue('اختبار'),
+          TextCellValue('Money test'),
+          IntCellValue(1),
+          IntCellValue(1),
+          usd,
+          lbp,
+          usdDiscount,
+        ]);
+        return parser.parse(Uint8List.fromList(workbook.save()!));
+      }
+
+      final maximum = parseMoney(
+        TextCellValue('92233720368547758.07'),
+        TextCellValue('9223372036854775807'),
+      );
+      expect(maximum.validRows, 1);
+      expect(maximum.rows.single.prices.map((price) => price.originalMinor), [
+        9223372036854775807,
+        9223372036854775807,
+      ]);
+
+      final exactDiscountBoundary = parseMoney(
+        TextCellValue('1.00'),
+        TextCellValue('1'),
+        usdDiscount: TextCellValue('1.00'),
+      );
+      expect(exactDiscountBoundary.validRows, 1);
+      final exceededDiscountBoundary = parseMoney(
+        TextCellValue('1.00'),
+        TextCellValue('1'),
+        usdDiscount: TextCellValue('1.01'),
+      );
+      expect(exceededDiscountBoundary.validRows, 0);
+      expect(
+        exceededDiscountBoundary.errors.any(
+          (error) => error.code == 'discount_exceeds_original',
+        ),
+        isTrue,
+      );
+
+      for (final value in [
+        '92233720368547758.08',
+        '184467440737095517',
+        '1.234',
+      ]) {
+        final parsed = parseMoney(TextCellValue(value), TextCellValue('1'));
+        expect(parsed.validRows, 0, reason: 'USD $value must be rejected');
+        expect(parsed.errors, isNotEmpty);
+      }
+      final lbpOverflow = parseMoney(
+        TextCellValue('1.00'),
+        TextCellValue('9223372036854775808'),
+      );
+      expect(lbpOverflow.validRows, 0);
+
+      final ambiguousNumeric = parseMoney(
+        DoubleCellValue(90071992547410.0),
+        IntCellValue(1),
+      );
+      expect(ambiguousNumeric.validRows, 0);
+      expect(
+        ambiguousNumeric.errors.any(
+          (error) => error.code == 'numeric_precision_ambiguous',
+        ),
+        isTrue,
+      );
+
+      final fractional = parseMoney(DoubleCellValue(1.25), IntCellValue(1));
+      expect(fractional.validRows, 1);
+      expect(fractional.rows.single.prices.first.originalMinor, 125);
+    },
+  );
+
   test('XLSX parser rejects multiple sheets and enforces 1,000-row / 32-column caps', () {
     final parser = CatalogXlsxParser();
     final multipleSheets = Excel.createExcel();
@@ -311,6 +412,64 @@ void main() {
       );
       expect(deniedPreview.statusCode, HttpStatus.forbidden);
       expect(deniedCommit.statusCode, HttpStatus.forbidden);
+
+      final beforeOverflow = await _counts(connection);
+      final overflowWorkbook = _workbook([
+        _row(
+          'T039-OVERFLOW',
+          categoryId,
+          branchOne,
+          '184467440737095517',
+          '10000',
+        ),
+      ]);
+      final overflowPreview = await _send(
+        client,
+        base,
+        '/preview',
+        importer,
+        overflowWorkbook,
+      );
+      expect(overflowPreview.statusCode, HttpStatus.ok);
+      expect(overflowPreview.body['validRows'], 0);
+      final overflowCommit = await _send(
+        client,
+        base,
+        '/commit',
+        importer,
+        overflowWorkbook,
+      );
+      expect(overflowCommit.statusCode, HttpStatus.badRequest);
+      expect(overflowCommit.body['error'], 'invalid_rows');
+      expect(await _counts(connection), beforeOverflow);
+
+      final maxBoundaryWorkbook = _workbook([
+        _row(
+          'T039-MAX-MINOR',
+          categoryId,
+          branchOne,
+          '92233720368547758.07',
+          '9223372036854775807',
+        ),
+      ]);
+      final maxBoundaryCommit = await _send(
+        client,
+        base,
+        '/commit',
+        admin.accountId,
+        maxBoundaryWorkbook,
+      );
+      expect(maxBoundaryCommit.statusCode, HttpStatus.created);
+      final maxBoundaryRows = await connection.execute(
+        Sql.named('''SELECT currency,original_minor FROM branch_item_prices
+          WHERE product_id=(SELECT product_id FROM catalog_products WHERE barcode='T039-MAX-MINOR')
+          ORDER BY currency'''),
+      );
+      expect(maxBoundaryRows, hasLength(2));
+      expect(maxBoundaryRows.map((row) => '${row[0]}:${row[1]}'), [
+        'LBP:9223372036854775807',
+        'USD:9223372036854775807',
+      ]);
 
       final committed = await _send(
         client,
