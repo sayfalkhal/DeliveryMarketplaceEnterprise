@@ -931,4 +931,53 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get excelImportNoPermission =>
       'You do not have permission to import catalog data.';
+
+  @override
+  String get customerCatalogTitle => 'Stores and catalog';
+
+  @override
+  String get customerSelectStore => 'Choose a store';
+
+  @override
+  String get customerSelectBranch => 'Choose a branch';
+
+  @override
+  String get customerStoresLoadFailed => 'Could not load stores.';
+
+  @override
+  String get customerStoresEmpty => 'No stores are available.';
+
+  @override
+  String get customerBranchesLoadFailed => 'Could not load branches.';
+
+  @override
+  String get customerBranchesEmpty => 'No visible branches are available.';
+
+  @override
+  String get customerProductsLoadFailed =>
+      'Could not load this branch catalog.';
+
+  @override
+  String get customerProductsEmpty => 'No available products in this branch.';
+
+  @override
+  String get customerAvailable => 'Available';
+
+  @override
+  String get customerProductImage => 'Product image';
+
+  @override
+  String get customerNoImage => 'No image';
+
+  @override
+  String get customerUsdCurrency => 'USD';
+
+  @override
+  String get customerLbpCurrency => 'LBP';
+
+  @override
+  String get customerOriginalPrice => 'Original price';
+
+  @override
+  String get customerDiscountedPrice => 'Price after discount';
 }

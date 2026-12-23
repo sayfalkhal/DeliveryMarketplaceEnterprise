@@ -300,5 +300,21 @@
   "excelImportError": "Error",
   "excelImportFileTooLarge": "The workbook must be 5 MiB or smaller.",
   "excelImportRequired": "This workbook field is required.",
-  "excelImportNoPermission": "You do not have permission to import catalog data."
+  "excelImportNoPermission": "You do not have permission to import catalog data.",
+  "customerCatalogTitle": "Stores and catalog",
+  "customerSelectStore": "Choose a store",
+  "customerSelectBranch": "Choose a branch",
+  "customerStoresLoadFailed": "Could not load stores.",
+  "customerStoresEmpty": "No stores are available.",
+  "customerBranchesLoadFailed": "Could not load branches.",
+  "customerBranchesEmpty": "No visible branches are available.",
+  "customerProductsLoadFailed": "Could not load this branch catalog.",
+  "customerProductsEmpty": "No available products in this branch.",
+  "customerAvailable": "Available",
+  "customerProductImage": "Product image",
+  "customerNoImage": "No image",
+  "customerUsdCurrency": "USD",
+  "customerLbpCurrency": "LBP",
+  "customerOriginalPrice": "Original price",
+  "customerDiscountedPrice": "Price after discount"
 }

@@ -23,6 +23,7 @@ import 'catalog/product_media_routes.dart';
 import 'catalog/branch_item_routes.dart';
 import 'catalog/bulk_price_routes.dart';
 import 'catalog/catalog_excel_import_routes.dart';
+import 'catalog/catalog_read_routes.dart';
 import 'authentication/bearer_token_middleware.dart';
 
 Future<HttpServer> startApiServer({
@@ -41,6 +42,7 @@ Future<HttpServer> startApiServer({
   BranchItemRoutes? branchItemRoutes,
   BulkPriceRoutes? bulkPriceRoutes,
   CatalogExcelImportRoutes? catalogExcelImportRoutes,
+  CatalogReadRoutes? catalogReadRoutes,
   ApiServerTlsConfig? tlsConfig,
   bool allowInsecureHttpForTests = false,
   int port = 8080,
@@ -91,6 +93,7 @@ Future<HttpServer> startApiServer({
         branchItemRoutes,
         bulkPriceRoutes,
         catalogExcelImportRoutes,
+        catalogReadRoutes,
         suspiciousEventsApi,
         approvalRoutes,
         authentication,
@@ -115,6 +118,7 @@ Future<void> _handleRequest(
   BranchItemRoutes? branchItemRoutes,
   BulkPriceRoutes? bulkPriceRoutes,
   CatalogExcelImportRoutes? catalogExcelImportRoutes,
+  CatalogReadRoutes? catalogReadRoutes,
   SuspiciousEventsApi? suspiciousEventsApi,
   SensitiveApprovalRoutes? approvalRoutes,
   BearerTokenMiddleware authentication,
@@ -158,6 +162,12 @@ Future<void> _handleRequest(
     }
 
     final path = request.uri.path;
+    final activeCatalogReadRoutes = catalogReadRoutes;
+    if (activeCatalogReadRoutes != null &&
+        activeCatalogReadRoutes.matches(request)) {
+      await activeCatalogReadRoutes.handle(request);
+      return;
+    }
     final activeBranchRoutes = branchRoutes;
     if (activeBranchRoutes != null &&
         activeBranchRoutes.matchesPublic(request)) {
