@@ -245,6 +245,7 @@ void main() {
         ),
       );
       await _waitFor(tester, find.byKey(const Key('employee-admin-shell')));
+      await _waitFor(tester, find.byKey(const Key('admin-nav-promotions')));
       await tester.tap(find.byKey(const Key('admin-nav-promotions')));
       await _waitFor(
         tester,
