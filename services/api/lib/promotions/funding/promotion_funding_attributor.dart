@@ -19,6 +19,8 @@ enum PromotionFundingError {
   missingDeliveryFee,
   currencyMismatch,
   invalidCommissionQuote,
+  invalidSupplementalSource,
+  insufficientCoverage,
   negativeAmount,
   amountOutOfRange,
   missingFxVersion,
@@ -47,12 +49,80 @@ final class PromotionMerchantCommissionResolution {
     required this.storeId,
     required this.branchId,
     required this.quote,
+    this.fundingFxVersion,
   });
 
   final PromotionCommissionStatus status;
   final int storeId;
   final int? branchId;
   final MerchantAgreementQuote? quote;
+  final FxRateVersion? fundingFxVersion;
+}
+
+/// A trusted, previously approved source that may cover commission shortfall.
+/// The attributor verifies that the approval is explicit, current, scoped, and
+/// exactly convertible; a free-form reference by itself is not approval.
+final class PromotionFundingSupplement {
+  const PromotionFundingSupplement({
+    required this.source,
+    required this.storeId,
+    required this.branchId,
+    required this.approvedCoverageMinor,
+    required this.currency,
+    required this.isApproved,
+    required this.approvedAtUtc,
+    required this.approvalReference,
+    this.fxVersion,
+  });
+
+  final PromotionFundingSource source;
+  final int? storeId;
+  final int? branchId;
+  final BigInt approvedCoverageMinor;
+  final FxCurrency currency;
+  final bool isApproved;
+  final DateTime approvedAtUtc;
+  final String approvalReference;
+  final FxRateVersion? fxVersion;
+}
+
+final class PromotionFundingAllocation {
+  const PromotionFundingAllocation({
+    required this.source,
+    required this.storeId,
+    required this.branchId,
+    required this.amountMinor,
+    required this.currency,
+    required this.sourceAmountMinor,
+    required this.sourceCurrency,
+    required this.sourceReference,
+    required this.agreementVersionId,
+    required this.fxRateVersionId,
+  });
+
+  final PromotionFundingSource source;
+  final int? storeId;
+  final int? branchId;
+  final BigInt amountMinor;
+  final FxCurrency currency;
+  final BigInt sourceAmountMinor;
+  final FxCurrency sourceCurrency;
+  final String sourceReference;
+  final int? agreementVersionId;
+  final int? fxRateVersionId;
+
+  Map<String, Object?> toJson() => {
+    'source': source.name,
+    'storeId': storeId,
+    'branchId': branchId,
+    'amountMinor': amountMinor.toString(),
+    'currency': currency.name,
+    'sourceAmountMinor': sourceAmountMinor.toString(),
+    'sourceCurrency': sourceCurrency.name,
+    'sourceReference': sourceReference,
+    'agreementVersionId': agreementVersionId,
+    'fxRateVersionId': fxRateVersionId,
+  };
 }
 
 final class PromotionMerchantStoreBranchScope {
@@ -124,6 +194,7 @@ final class PromotionFundingAttribution {
     required this.deliveryFeeFxRateVersionId,
     required this.commissionRequested,
     required this.commissionReferences,
+    required this.allocations,
   });
 
   final int promotionDefinitionId;
@@ -142,6 +213,7 @@ final class PromotionFundingAttribution {
   final int? deliveryFeeFxRateVersionId;
   final bool commissionRequested;
   final List<PromotionMerchantCommissionAttribution> commissionReferences;
+  final List<PromotionFundingAllocation> allocations;
 
   Map<String, Object?> toJson() => {
     'promotionDefinitionId': promotionDefinitionId,
@@ -174,6 +246,7 @@ final class PromotionFundingAttribution {
     'commissionReferences': commissionReferences
         .map((commission) => commission.toJson())
         .toList(growable: false),
+    'allocations': allocations.map((value) => value.toJson()).toList(),
   };
 }
 
@@ -197,6 +270,7 @@ final class PromotionFundingAttributor {
     required List<PromotionMerchantStoreBranchScope> commissionScopes,
     required List<PromotionMerchantCommissionResolution> commissionResolutions,
     required DeliveryFeeQuote? deliveryFeeQuote,
+    List<PromotionFundingSupplement> supplementalSources = const [],
   }) {
     final basisKeySet = applied.basisLineKeys.toSet();
     final basisLineKeySet = applied.basisLines
@@ -225,7 +299,8 @@ final class PromotionFundingAttributor {
       throw const PromotionFundingException(PromotionFundingError.invalidInput);
     }
     _validateAmount(applied.customerDiscountMinor);
-    if (applied.fundingSource == PromotionFundingSource.store) {
+    if (applied.fundingSource == PromotionFundingSource.store ||
+        applied.fundingSource == PromotionFundingSource.merchantCommission) {
       if (applied.fundingStoreId == null || applied.fundingStoreId! <= 0) {
         throw const PromotionFundingException(
           PromotionFundingError.invalidInput,
@@ -270,6 +345,22 @@ final class PromotionFundingAttributor {
       resolutions: commissionResolutions,
       atUtc: atUtc,
     );
+    final allocations = _allocateFunding(
+      applied: applied,
+      atUtc: atUtc,
+      requested: commissionRequested,
+      resolutions: commissionResolutions,
+      supplements: supplementalSources,
+    );
+    final fundedMinor = allocations.fold<BigInt>(
+      BigInt.zero,
+      (sum, allocation) => sum + allocation.amountMinor,
+    );
+    if (fundedMinor != applied.customerDiscountMinor) {
+      throw const PromotionFundingException(
+        PromotionFundingError.insufficientCoverage,
+      );
+    }
     return PromotionFundingAttribution(
       promotionDefinitionId: applied.promotionDefinitionId,
       promotionVersionId: applied.promotionVersionId,
@@ -277,7 +368,7 @@ final class PromotionFundingAttributor {
       fundingStoreId: applied.fundingStoreId,
       customerDiscountMinor: applied.customerDiscountMinor,
       customerCurrency: applied.currency,
-      fundedMinor: applied.customerDiscountMinor,
+      fundedMinor: fundedMinor,
       fundingCurrency: applied.currency,
       basisLineKeys: List.unmodifiable(applied.basisLineKeys),
       basisLines: List.unmodifiable(applied.basisLines),
@@ -287,6 +378,7 @@ final class PromotionFundingAttributor {
       deliveryFeeFxRateVersionId: deliveryFeeFxRateVersionId,
       commissionRequested: commissionRequested,
       commissionReferences: commissions,
+      allocations: List.unmodifiable(allocations),
     );
   }
 
@@ -373,6 +465,191 @@ final class PromotionFundingAttributor {
       for (final scope in sortedScopes)
         _resolveCommission(resolution: byScope[scope]!, atUtc: atUtc),
     ]);
+  }
+
+  static List<PromotionFundingAllocation> _allocateFunding({
+    required PromotionAppliedResult applied,
+    required DateTime atUtc,
+    required bool requested,
+    required List<PromotionMerchantCommissionResolution> resolutions,
+    required List<PromotionFundingSupplement> supplements,
+  }) {
+    final discountMinor = applied.customerDiscountMinor;
+    if (discountMinor == BigInt.zero) {
+      if (supplements.isNotEmpty) {
+        throw const PromotionFundingException(
+          PromotionFundingError.invalidSupplementalSource,
+        );
+      }
+      return const [];
+    }
+    if (applied.fundingSource != PromotionFundingSource.merchantCommission) {
+      if (supplements.isNotEmpty) {
+        throw const PromotionFundingException(
+          PromotionFundingError.invalidSupplementalSource,
+        );
+      }
+      return [
+        PromotionFundingAllocation(
+          source: applied.fundingSource,
+          storeId: applied.fundingSource == PromotionFundingSource.store
+              ? applied.fundingStoreId
+              : null,
+          branchId: null,
+          amountMinor: discountMinor,
+          currency: applied.currency,
+          sourceAmountMinor: discountMinor,
+          sourceCurrency: applied.currency,
+          sourceReference: applied.fundingSource == PromotionFundingSource.store
+              ? 'promotion-store:${applied.fundingStoreId}'
+              : 'promotion-platform:${applied.promotionVersionId}',
+          agreementVersionId: null,
+          fxRateVersionId: null,
+        ),
+      ];
+    }
+    final fundingStoreId = applied.fundingStoreId;
+    if (!requested || fundingStoreId == null) {
+      throw const PromotionFundingException(
+        PromotionFundingError.unknownCommission,
+      );
+    }
+    final selectedResolutions = resolutions
+        .where((resolution) => resolution.storeId == fundingStoreId)
+        .toList(growable: false);
+    if (selectedResolutions.isEmpty) {
+      throw const PromotionFundingException(
+        PromotionFundingError.unknownCommission,
+      );
+    }
+    final selectedQuoted = selectedResolutions
+        .where(
+          (resolution) => resolution.status == PromotionCommissionStatus.quoted,
+        )
+        .toList(growable: false);
+    if (selectedResolutions.any(
+      (resolution) => resolution.status == PromotionCommissionStatus.unknown,
+    )) {
+      throw const PromotionFundingException(
+        PromotionFundingError.unknownCommission,
+      );
+    }
+
+    var remaining = discountMinor;
+    final allocations = <PromotionFundingAllocation>[];
+    for (final resolution in selectedQuoted) {
+      final quote = resolution.quote!;
+      final converted = PromotionFundingConversion.convert(
+        amountMinor: quote.resultMinor,
+        sourceCurrency: quote.agreementCurrency,
+        targetCurrency: applied.currency,
+        atUtc: atUtc,
+        fxVersion: resolution.fundingFxVersion,
+      );
+      _validateAmount(converted.amountMinor);
+      if (converted.amountMinor == BigInt.zero) continue;
+      final amount = converted.amountMinor < remaining
+          ? converted.amountMinor
+          : remaining;
+      allocations.add(
+        PromotionFundingAllocation(
+          source: PromotionFundingSource.merchantCommission,
+          storeId: resolution.storeId,
+          branchId: resolution.branchId,
+          amountMinor: amount,
+          currency: applied.currency,
+          sourceAmountMinor: quote.resultMinor,
+          sourceCurrency: quote.agreementCurrency,
+          sourceReference: 'merchant-agreement:${quote.agreementVersionId}',
+          agreementVersionId: quote.agreementVersionId,
+          fxRateVersionId: converted.fxRateVersionId,
+        ),
+      );
+      remaining -= amount;
+      if (remaining == BigInt.zero) break;
+    }
+
+    final seenReferences = <String>{};
+    for (final supplement in supplements) {
+      if (!supplement.isApproved ||
+          !supplement.approvedAtUtc.isUtc ||
+          supplement.approvedAtUtc.isAfter(atUtc) ||
+          supplement.approvalReference.trim().isEmpty ||
+          !seenReferences.add(supplement.approvalReference.trim()) ||
+          supplement.source == PromotionFundingSource.merchantCommission ||
+          supplement.approvedCoverageMinor <= BigInt.zero) {
+        throw const PromotionFundingException(
+          PromotionFundingError.invalidSupplementalSource,
+        );
+      }
+      if (supplement.source == PromotionFundingSource.platform) {
+        if (supplement.storeId != null || supplement.branchId != null) {
+          throw const PromotionFundingException(
+            PromotionFundingError.invalidSupplementalSource,
+          );
+        }
+      } else if (supplement.source == PromotionFundingSource.store) {
+        final storeId = supplement.storeId;
+        if (storeId == null ||
+            storeId <= 0 ||
+            (supplement.branchId != null && supplement.branchId! <= 0) ||
+            !applied.basisLines.any(
+              (line) =>
+                  line.storeId == storeId &&
+                  (supplement.branchId == null ||
+                      line.branchId == supplement.branchId),
+            )) {
+          throw const PromotionFundingException(
+            PromotionFundingError.invalidSupplementalSource,
+          );
+        }
+      } else {
+        throw const PromotionFundingException(
+          PromotionFundingError.invalidSupplementalSource,
+        );
+      }
+      final converted = PromotionFundingConversion.convert(
+        amountMinor: supplement.approvedCoverageMinor,
+        sourceCurrency: supplement.currency,
+        targetCurrency: applied.currency,
+        atUtc: atUtc,
+        fxVersion: supplement.fxVersion,
+      );
+      if (converted.amountMinor <= BigInt.zero) {
+        throw const PromotionFundingException(
+          PromotionFundingError.invalidSupplementalSource,
+        );
+      }
+      if (remaining == BigInt.zero) {
+        throw const PromotionFundingException(
+          PromotionFundingError.invalidSupplementalSource,
+        );
+      }
+      final amount = converted.amountMinor < remaining
+          ? converted.amountMinor
+          : remaining;
+      allocations.add(
+        PromotionFundingAllocation(
+          source: supplement.source,
+          storeId: supplement.storeId,
+          branchId: supplement.branchId,
+          amountMinor: amount,
+          currency: applied.currency,
+          sourceAmountMinor: supplement.approvedCoverageMinor,
+          sourceCurrency: supplement.currency,
+          sourceReference: supplement.approvalReference.trim(),
+          agreementVersionId: null,
+          fxRateVersionId: converted.fxRateVersionId,
+        ),
+      );
+      remaining -= amount;
+    }
+    if (remaining != BigInt.zero) {
+      throw const PromotionFundingException(
+        PromotionFundingError.insufficientCoverage,
+      );
+    }
+    return List.unmodifiable(allocations);
   }
 
   static PromotionMerchantCommissionAttribution _resolveCommission({
