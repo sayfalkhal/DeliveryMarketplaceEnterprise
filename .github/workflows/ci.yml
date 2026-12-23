@@ -101,7 +101,7 @@ jobs:
             --env S3_USE_PATH_STYLE \
             --entrypoint sh \
             dart:3.14.3 \
-            -euc 'dart pub get --enforce-lockfile && dart analyze && dart test --concurrency=1 test/database_migration_test.dart test/catalog/ test/accounts/ test/approvals/ test/audit/ test/privacy/ test/stores/ test/authorization/authorization_service_test.dart test/auth/otp/customer_otp_service_test.dart test/auth/sessions/session_http_test.dart test/auth/staff/ --reporter expanded'
+            -euc 'dart pub get --enforce-lockfile && dart analyze && dart test --concurrency=1 test/database_migration_test.dart test/catalog/ test/accounts/ test/approvals/ test/audit/ test/privacy/ test/stores/ test/pricing/ test/authorization/authorization_service_test.dart test/auth/otp/customer_otp_service_test.dart test/auth/sessions/session_http_test.dart test/auth/staff/ --reporter expanded'
 
   redis-connectivity-tests:
     name: Redis connectivity integration
