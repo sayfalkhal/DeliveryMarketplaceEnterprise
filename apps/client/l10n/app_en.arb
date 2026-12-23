@@ -239,5 +239,20 @@
   "catalogVariantDeleteFailed": "Could not delete this option.",
   "catalogVariantEmpty": "No options have been added.",
   "catalogVariantRequired": "Enter both Arabic and English option names and choose a type.",
-  "catalogVariantConflict": "An option with these names already exists for this product."
+  "catalogVariantConflict": "An option with these names already exists for this product.",
+  "productMediaTitle": "Product images",
+  "productMediaUpload": "Add image",
+  "productMediaDelete": "Remove image",
+  "productMediaSetPrimary": "Set as main image",
+  "productMediaMoveUp": "Move image earlier",
+  "productMediaMoveDown": "Move image later",
+  "productMediaVisible": "Visible in catalog",
+  "productMediaHidden": "Hidden from catalog",
+  "productMediaVisibilityFailed": "Could not update product visibility.",
+  "productMediaEmpty": "No product images have been added.",
+  "productMediaLoadFailed": "Could not load product images.",
+  "productMediaSaveFailed": "Could not save this image.",
+  "productMediaDeleteFailed": "Could not remove this image.",
+  "productMediaProcessing": "Processing image…",
+  "productMediaPrimary": "Main image"
 }

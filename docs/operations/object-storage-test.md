@@ -43,6 +43,15 @@ dart test test/object_storage_smoke_test.dart --reporter expanded
 export STORE_MEDIA_MAX_BYTES=5242880
 export STORE_MEDIA_ALLOWED_MIME_TYPES=image/jpeg,image/png,image/webp
 dart test test/media/store_media_http_test.dart --reporter expanded
+
+# T036 product media compression and visibility integration
+export PRODUCT_MEDIA_MAX_INPUT_BYTES=5242880
+export PRODUCT_MEDIA_ALLOWED_MIME_TYPES=image/jpeg,image/png,image/webp
+export PRODUCT_MEDIA_MAX_DIMENSION=1600
+export PRODUCT_MEDIA_JPEG_QUALITY=82
+export PRODUCT_MEDIA_WEBP_QUALITY=82
+export PRODUCT_MEDIA_PNG_COMPRESSION_LEVEL=6
+dart test test/catalog/product_media/ --reporter expanded
 ```
 
 يتحقق الاختبار من رفع وقراءة وحذف الشعار والغلاف عبر S3Mock، ورفض نوع غير مسموح وحمولة أكبر من الحد، ومنع الرفع والقراءة الإدارية دون الصلاحية. لا يطبع مفاتيح S3 أو مفاتيح الكائنات.
@@ -65,6 +74,6 @@ docker compose -p t017-object-storage -f infra/object-storage/compose.yaml down
 | `S3_REGION` | لا | `us-east-1` |
 | `S3_USE_PATH_STYLE` | لا | `true` |
 
-يتطلب تشغيل API لإدارة الصور أيضاً `STORE_MEDIA_MAX_BYTES` كعدد بايتات موجب و`STORE_MEDIA_ALLOWED_MIME_TYPES` كقائمة مفصولة بفواصل من `image/jpeg`, `image/png`, و`image/webp`. لا يختار التطبيق حداً افتراضياً؛ يجب ضبطه صراحةً في البيئة. قيم `5242880` وملفات الصور الثلاثة أعلاه خاصة ببيئة الاختبار المعزولة فقط.
+يتطلب تشغيل API لإدارة صور المتاجر `STORE_MEDIA_MAX_BYTES` و`STORE_MEDIA_ALLOWED_MIME_TYPES`. ويتطلب T036 أيضاً `PRODUCT_MEDIA_MAX_INPUT_BYTES`, `PRODUCT_MEDIA_ALLOWED_MIME_TYPES`, `PRODUCT_MEDIA_MAX_DIMENSION`, `PRODUCT_MEDIA_JPEG_QUALITY`, `PRODUCT_MEDIA_WEBP_QUALITY`, و`PRODUCT_MEDIA_PNG_COMPRESSION_LEVEL`. يجب ضبطها صراحةً؛ لا توجد إعدادات افتراضية. القيم أعلاه لبيئة اختبار معزولة فقط.
 
 لا تمرر بيانات عملاء أو بيانات اعتماد حقيقية. لا يطبع الاختبار قيم المتغيرات عند فشل الإعداد أو الاتصال.

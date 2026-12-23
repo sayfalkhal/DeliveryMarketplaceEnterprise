@@ -50,6 +50,12 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      s3mock:
+        image: adobe/s3mock:3.12.0
+        env:
+          initialBuckets: delivery-t020-test
+        ports:
+          - 9090:9090
     env:
       PGHOST: 127.0.0.1
       PGPORT: "5432"
@@ -57,9 +63,25 @@ jobs:
       PGUSER: delivery_t015_test
       PGPASSWORD: "${{ github.run_id }}"
       PGSSLMODE: disable
+      S3_ENDPOINT: http://127.0.0.1:9090
+      S3_ACCESS_KEY_ID: placeholder-t020-access-key
+      S3_SECRET_ACCESS_KEY: placeholder-t020-secret-key
+      S3_BUCKET: delivery-t020-test
+      S3_REGION: us-east-1
+      S3_USE_PATH_STYLE: "true"
     steps:
       - name: Check out repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Wait for S3Mock
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --silent --output /dev/null --max-time 1 "$S3_ENDPOINT"; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "S3Mock did not become ready" >&2
+          exit 1
       - name: Run PostgreSQL migration integration test
         run: |
           docker run --rm --network host \
@@ -71,6 +93,12 @@ jobs:
             --env PGUSER \
             --env PGPASSWORD \
             --env PGSSLMODE \
+            --env S3_ENDPOINT \
+            --env S3_ACCESS_KEY_ID \
+            --env S3_SECRET_ACCESS_KEY \
+            --env S3_BUCKET \
+            --env S3_REGION \
+            --env S3_USE_PATH_STYLE \
             --entrypoint sh \
             dart:3.14.3 \
             -euc 'dart pub get --enforce-lockfile && dart analyze && dart test --concurrency=1 test/database_migration_test.dart test/catalog/ test/accounts/ test/approvals/ test/audit/ test/privacy/ test/stores/ test/authorization/authorization_service_test.dart test/auth/otp/customer_otp_service_test.dart test/auth/sessions/session_http_test.dart test/auth/staff/ --reporter expanded'

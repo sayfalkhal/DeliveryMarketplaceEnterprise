@@ -1505,6 +1505,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'An option with these names already exists for this product.'**
   String get catalogVariantConflict;
+
+  /// No description provided for @productMediaTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Product images'**
+  String get productMediaTitle;
+
+  /// No description provided for @productMediaUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Add image'**
+  String get productMediaUpload;
+
+  /// No description provided for @productMediaDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove image'**
+  String get productMediaDelete;
+
+  /// No description provided for @productMediaSetPrimary.
+  ///
+  /// In en, this message translates to:
+  /// **'Set as main image'**
+  String get productMediaSetPrimary;
+
+  /// No description provided for @productMediaMoveUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move image earlier'**
+  String get productMediaMoveUp;
+
+  /// No description provided for @productMediaMoveDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Move image later'**
+  String get productMediaMoveDown;
+
+  /// No description provided for @productMediaVisible.
+  ///
+  /// In en, this message translates to:
+  /// **'Visible in catalog'**
+  String get productMediaVisible;
+
+  /// No description provided for @productMediaHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden from catalog'**
+  String get productMediaHidden;
+
+  /// No description provided for @productMediaVisibilityFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update product visibility.'**
+  String get productMediaVisibilityFailed;
+
+  /// No description provided for @productMediaEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No product images have been added.'**
+  String get productMediaEmpty;
+
+  /// No description provided for @productMediaLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load product images.'**
+  String get productMediaLoadFailed;
+
+  /// No description provided for @productMediaSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this image.'**
+  String get productMediaSaveFailed;
+
+  /// No description provided for @productMediaDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not remove this image.'**
+  String get productMediaDeleteFailed;
+
+  /// No description provided for @productMediaProcessing.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing image…'**
+  String get productMediaProcessing;
+
+  /// No description provided for @productMediaPrimary.
+  ///
+  /// In en, this message translates to:
+  /// **'Main image'**
+  String get productMediaPrimary;
 }
 
 class _AppLocalizationsDelegate

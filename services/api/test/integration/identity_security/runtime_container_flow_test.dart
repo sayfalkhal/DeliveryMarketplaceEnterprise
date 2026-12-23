@@ -454,6 +454,18 @@ void main() {
         'STORE_MEDIA_MAX_BYTES=5242880',
         '--env',
         'STORE_MEDIA_ALLOWED_MIME_TYPES=image/jpeg,image/png,image/webp',
+        '--env',
+        'PRODUCT_MEDIA_MAX_INPUT_BYTES=5242880',
+        '--env',
+        'PRODUCT_MEDIA_ALLOWED_MIME_TYPES=image/jpeg,image/png,image/webp',
+        '--env',
+        'PRODUCT_MEDIA_MAX_DIMENSION=1600',
+        '--env',
+        'PRODUCT_MEDIA_JPEG_QUALITY=82',
+        '--env',
+        'PRODUCT_MEDIA_WEBP_QUALITY=82',
+        '--env',
+        'PRODUCT_MEDIA_PNG_COMPRESSION_LEVEL=6',
         image,
       ], runInShell: false);
       unawaited(container.stdout.drain<void>());

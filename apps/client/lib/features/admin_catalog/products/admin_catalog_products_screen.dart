@@ -1,5 +1,6 @@
 import 'package:delivery_marketplace_client/core/network/api_client.dart';
 import 'package:delivery_marketplace_client/features/admin_catalog/products/admin_catalog_products_service.dart';
+import 'package:delivery_marketplace_client/features/admin_catalog/product_media/product_media_panel.dart';
 import 'package:delivery_marketplace_client/features/admin_catalog/variants/admin_catalog_variants_panel.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -584,6 +585,15 @@ final class _ProductsPaneState extends State<_ProductsPane> {
                   canAdd: widget.canAdd,
                   canEdit: widget.canEdit,
                   canDelete: widget.canDelete,
+                ),
+                ProductMediaPanel(
+                  key: Key('admin-catalog-product-media-${product.productId}'),
+                  apiClient: widget.apiClient,
+                  productId: product.productId,
+                  isVisible: product.isVisible,
+                  canView: widget.canView,
+                  canEdit: widget.canEdit,
+                  onVisibilityChanged: (_) => _load(),
                 ),
               ],
             ),

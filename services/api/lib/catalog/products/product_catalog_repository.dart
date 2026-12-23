@@ -131,7 +131,7 @@ class ProductCatalogRepository {
     final rows = await _connection.execute('''
       SELECT product_id, name_ar, name_en, barcode, internal_code,
              description, category_id, subcategory_id, weight_value,
-             weight_unit, size_value, size_unit
+             weight_unit, size_value, size_unit, is_visible
       FROM catalog_products ORDER BY name_en, product_id
     ''');
     return [for (final row in rows) _productFromRow(row)];
@@ -142,7 +142,7 @@ class ProductCatalogRepository {
       Sql.named('''
         SELECT product_id, name_ar, name_en, barcode, internal_code,
                description, category_id, subcategory_id, weight_value,
-               weight_unit, size_value, size_unit
+               weight_unit, size_value, size_unit, is_visible
         FROM catalog_products WHERE product_id=@productId
       '''),
       parameters: {'productId': productId},
@@ -173,7 +173,7 @@ class ProductCatalogRepository {
           @nameAr, @nameEn, @barcode, @internalCode, @description,
           @categoryId, @subcategoryId, @weightValue, @weightUnit,
           @sizeValue, @sizeUnit
-        ) RETURNING product_id
+        ) RETURNING product_id, is_visible
       '''),
       parameters: {
         'nameAr': nameAr,
@@ -202,6 +202,7 @@ class ProductCatalogRepository {
       weightUnit: weightUnit,
       sizeValue: sizeValue,
       sizeUnit: sizeUnit,
+      isVisible: rows.single[1] as bool,
     );
   }
 
@@ -228,7 +229,7 @@ class ProductCatalogRepository {
             weight_value=@weightValue, weight_unit=@weightUnit,
             size_value=@sizeValue, size_unit=@sizeUnit, updated_at=now()
         WHERE product_id=@productId
-        RETURNING product_id
+        RETURNING product_id, is_visible
       '''),
       parameters: {
         'productId': productId,
@@ -259,6 +260,7 @@ class ProductCatalogRepository {
       weightUnit: weightUnit,
       sizeValue: sizeValue,
       sizeUnit: sizeUnit,
+      isVisible: rows.single[1] as bool,
     );
   }
 
@@ -271,6 +273,27 @@ class ProductCatalogRepository {
       parameters: {'productId': productId},
     );
     return rows.isNotEmpty;
+  }
+
+  Future<bool> setProductVisibility(int productId, bool isVisible) async {
+    final rows = await _connection.execute(
+      Sql.named('''
+        UPDATE catalog_products SET is_visible=@isVisible, updated_at=now()
+        WHERE product_id=@productId RETURNING product_id
+      '''),
+      parameters: {'productId': productId, 'isVisible': isVisible},
+    );
+    return rows.isNotEmpty;
+  }
+
+  Future<bool> productIsVisible(int productId) async {
+    final rows = await _connection.execute(
+      Sql.named('''
+        SELECT is_visible FROM catalog_products WHERE product_id=@productId
+      '''),
+      parameters: {'productId': productId},
+    );
+    return rows.isNotEmpty && rows.single[0] as bool;
   }
 
   ProductCategoryRecord _categoryFromRow(ResultRow row) =>
@@ -294,6 +317,7 @@ class ProductCatalogRepository {
     weightUnit: row[9] as String?,
     sizeValue: _numeric(row[10]),
     sizeUnit: row[11] as String?,
+    isVisible: row[12] as bool,
   );
 
   double? _numeric(Object? value) {

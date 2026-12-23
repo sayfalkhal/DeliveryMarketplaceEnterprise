@@ -16,7 +16,10 @@ final class ProductCatalogRoutes {
         (RegExp(r'^/api/admin/catalog/categories/[0-9]+$').hasMatch(path) &&
             {'PUT', 'DELETE'}.contains(request.method)) ||
         (RegExp(r'^/api/admin/catalog/products/[0-9]+$').hasMatch(path) &&
-            {'GET', 'PUT', 'DELETE'}.contains(request.method));
+            {'GET', 'PUT', 'DELETE'}.contains(request.method)) ||
+        (RegExp(r'^/api/admin/catalog/products/[0-9]+/visibility$')
+                .hasMatch(path) &&
+            request.method == 'PATCH');
   }
 
   Future<void> handle(
@@ -60,6 +63,26 @@ final class ProductCatalogRoutes {
         final product = await _createProduct(actorAccountId, body);
         return await _respond(request.response, HttpStatus.created, {
           'product': _productJson(product),
+        });
+      }
+      final visibilityProductId = _pathId(
+        path,
+        r'^/api/admin/catalog/products/([0-9]+)/visibility$',
+      );
+      if (visibilityProductId != null) {
+        final body = await _readJson(request);
+        if (body == null || body['isVisible'] is! bool) {
+          return await _invalid(request.response);
+        }
+        final updated = await _service.setProductVisibility(
+          actorAccountId,
+          productId: visibilityProductId,
+          isVisible: body['isVisible'] as bool,
+        );
+        if (!updated) return await _notFound(request.response);
+        return await _respond(request.response, HttpStatus.ok, {
+          'productId': visibilityProductId,
+          'isVisible': body['isVisible'],
         });
       }
       final categoryId = _pathId(
@@ -196,6 +219,7 @@ final class ProductCatalogRoutes {
     'weightUnit': p.weightUnit,
     'sizeValue': p.sizeValue,
     'sizeUnit': p.sizeUnit,
+    'isVisible': p.isVisible,
   };
   Future<Map<String, Object?>?> _readJson(HttpRequest r) async {
     try {

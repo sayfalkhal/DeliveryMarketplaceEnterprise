@@ -25,6 +25,7 @@ import 'package:delivery_marketplace_api/http/stores/store_media_routes.dart';
 import 'package:delivery_marketplace_api/http/stores/store_routes.dart';
 import 'package:delivery_marketplace_api/http/catalog/product_routes.dart';
 import 'package:delivery_marketplace_api/http/catalog/variant_routes.dart';
+import 'package:delivery_marketplace_api/http/catalog/product_media_routes.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_event_policy.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
 import 'package:delivery_marketplace_api/stores/store_repository.dart';
@@ -38,6 +39,9 @@ import 'package:delivery_marketplace_api/stores/branches/branch_service.dart';
 import 'package:delivery_marketplace_api/media/store_media_config.dart';
 import 'package:delivery_marketplace_api/media/store_media_repository.dart';
 import 'package:delivery_marketplace_api/media/store_media_service.dart';
+import 'package:delivery_marketplace_api/catalog/product_media/product_media_config.dart';
+import 'package:delivery_marketplace_api/catalog/product_media/product_media_repository.dart';
+import 'package:delivery_marketplace_api/catalog/product_media/product_media_service.dart';
 import 'package:delivery_marketplace_api/storage/object_storage.dart';
 import 'package:postgres/postgres.dart';
 
@@ -164,24 +168,33 @@ Future<void> main(List<String> args) async {
       authorization,
     );
     final storeMediaConfig = StoreMediaConfig.fromEnvironment(environment);
+    final productMediaConfig = ProductMediaConfig.fromEnvironment(environment);
     final mediaEndpoint = Uri.parse(
       _requiredSetting(environment, 'S3_ENDPOINT'),
     );
+    final objectStorage = ObjectStorageClient(
+      endpoint: mediaEndpoint,
+      accessKeyId: _requiredSetting(environment, 'S3_ACCESS_KEY_ID'),
+      secretAccessKey: _requiredSetting(
+        environment,
+        'S3_SECRET_ACCESS_KEY',
+        trim: false,
+      ),
+      region: _s3Region(environment),
+      usePathStyle: _s3UsePathStyle(environment),
+    );
     final storeMedia = StoreMediaService(
       repository: StoreMediaRepository(connection),
-      objectStorage: ObjectStorageClient(
-        endpoint: mediaEndpoint,
-        accessKeyId: _requiredSetting(environment, 'S3_ACCESS_KEY_ID'),
-        secretAccessKey: _requiredSetting(
-          environment,
-          'S3_SECRET_ACCESS_KEY',
-          trim: false,
-        ),
-        region: _s3Region(environment),
-        usePathStyle: _s3UsePathStyle(environment),
-      ),
+      objectStorage: objectStorage,
       bucket: _requiredSetting(environment, 'S3_BUCKET'),
       config: storeMediaConfig,
+      authorization: authorization,
+    );
+    final productMedia = ProductMediaService(
+      repository: ProductMediaRepository(connection),
+      objectStorage: objectStorage,
+      bucket: _requiredSetting(environment, 'S3_BUCKET'),
+      config: productMediaConfig,
       authorization: authorization,
     );
 
@@ -197,6 +210,7 @@ Future<void> main(List<String> args) async {
       storeMediaRoutes: StoreMediaRoutes(storeMedia),
       productCatalogRoutes: ProductCatalogRoutes(productCatalog),
       productVariantRoutes: ProductVariantRoutes(productVariants),
+      productMediaRoutes: ProductMediaRoutes(productMedia),
       tlsConfig: tlsConfig,
       port: runtimeConfig.apiPort,
       address: InternetAddress.anyIPv4,

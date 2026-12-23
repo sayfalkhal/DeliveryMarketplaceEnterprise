@@ -743,4 +743,50 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get catalogVariantConflict =>
       'An option with these names already exists for this product.';
+
+  @override
+  String get productMediaTitle => 'Product images';
+
+  @override
+  String get productMediaUpload => 'Add image';
+
+  @override
+  String get productMediaDelete => 'Remove image';
+
+  @override
+  String get productMediaSetPrimary => 'Set as main image';
+
+  @override
+  String get productMediaMoveUp => 'Move image earlier';
+
+  @override
+  String get productMediaMoveDown => 'Move image later';
+
+  @override
+  String get productMediaVisible => 'Visible in catalog';
+
+  @override
+  String get productMediaHidden => 'Hidden from catalog';
+
+  @override
+  String get productMediaVisibilityFailed =>
+      'Could not update product visibility.';
+
+  @override
+  String get productMediaEmpty => 'No product images have been added.';
+
+  @override
+  String get productMediaLoadFailed => 'Could not load product images.';
+
+  @override
+  String get productMediaSaveFailed => 'Could not save this image.';
+
+  @override
+  String get productMediaDeleteFailed => 'Could not remove this image.';
+
+  @override
+  String get productMediaProcessing => 'Processing image…';
+
+  @override
+  String get productMediaPrimary => 'Main image';
 }

@@ -104,6 +104,7 @@ void main() {
           '0014_store_media.sql',
           '0015_catalog_products.sql',
           '0016_catalog_product_variants.sql',
+          '0017_catalog_product_media.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -116,6 +117,7 @@ void main() {
           'accounts',
           'audit_events',
           'catalog_categories',
+          'catalog_product_media',
           'catalog_product_variants',
           'catalog_products',
           'customer_otp_challenges',
@@ -155,6 +157,7 @@ void main() {
           '0014_store_media.sql',
           '0015_catalog_products.sql',
           '0016_catalog_product_variants.sql',
+          '0017_catalog_product_media.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -163,6 +166,7 @@ void main() {
           'accounts',
           'audit_events',
           'catalog_categories',
+          'catalog_product_media',
           'catalog_product_variants',
           'catalog_products',
           'customer_otp_challenges',
