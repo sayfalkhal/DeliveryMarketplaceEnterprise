@@ -109,6 +109,7 @@ void main() {
           '0019_bulk_price_history_context.sql',
           '0020_fx_rate_versions.sql',
           '0021_delivery_fee_versions.sql',
+          '0022_merchant_agreement_versions.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -131,6 +132,8 @@ void main() {
           'delivery_fee_rules',
           'delivery_fee_versions',
           'fx_rate_versions',
+          'merchant_agreement_versions',
+          'merchant_subscription_versions',
           'permissions',
           'role_permission_grants',
           'roles',
@@ -172,6 +175,7 @@ void main() {
           '0019_bulk_price_history_context.sql',
           '0020_fx_rate_versions.sql',
           '0021_delivery_fee_versions.sql',
+          '0022_merchant_agreement_versions.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -190,6 +194,8 @@ void main() {
           'delivery_fee_rules',
           'delivery_fee_versions',
           'fx_rate_versions',
+          'merchant_agreement_versions',
+          'merchant_subscription_versions',
           'permissions',
           'role_permission_grants',
           'roles',
