@@ -12,6 +12,7 @@ import 'package:delivery_marketplace_client/features/promotions_admin/promotion_
 import 'package:delivery_marketplace_client/features/promotions_admin/promotion_definitions_screen.dart';
 import 'package:delivery_marketplace_client/features/promotions_admin/promotion_definitions_service.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
