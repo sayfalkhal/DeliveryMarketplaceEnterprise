@@ -14,7 +14,10 @@ ALTER TABLE promotion_definition_versions
     CHECK (
       (funding_source = 'platform' AND funding_store_id IS NULL) OR
       (funding_source IN ('store', 'merchantCommission') AND funding_store_id IS NOT NULL)
-    );
+    ),
+  ADD CONSTRAINT promotion_merchant_commission_delivery_only_check
+    CHECK (funding_source <> 'merchantCommission' OR
+           kind IN ('freeDelivery', 'discountedDelivery'));
 
 DO $$
 DECLARE constraint_name TEXT;

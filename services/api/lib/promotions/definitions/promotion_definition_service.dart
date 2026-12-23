@@ -387,6 +387,13 @@ final class PromotionDefinitionService {
   }
 
   static void _validateTerms(PromotionDefinitionTerms terms) {
+    if (terms.fundingSource == PromotionFundingSource.merchantCommission &&
+        terms.kind != PromotionKind.freeDelivery &&
+        terms.kind != PromotionKind.discountedDelivery) {
+      throw const PromotionDefinitionValidationException(
+        'Merchant commission can fund delivery promotions only.',
+      );
+    }
     if (terms.name.trim().isEmpty ||
         terms.scopeRefId <= 0 ||
         (terms.firstOrderEligibilityKey != null &&
