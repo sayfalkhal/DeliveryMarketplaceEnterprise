@@ -1,6 +1,6 @@
 # Excel catalog import
 
-The administrator catalog importer accepts an `.xlsx` workbook with one worksheet and one row per product and branch. Workbooks may contain at most 32 columns and 10,000 data rows. Import is create-only: existing products are not updated by this workflow.
+The administrator catalog importer accepts an `.xlsx` workbook with one worksheet and one row per product and branch. Workbooks may contain at most 32 columns and 1,000 data rows, excluding the header row. Import is create-only: existing products are not updated by this workflow.
 
 ## Columns
 
