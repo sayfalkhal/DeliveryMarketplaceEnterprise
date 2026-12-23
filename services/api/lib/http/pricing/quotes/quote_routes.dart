@@ -10,6 +10,7 @@ final class QuoteRoutes {
   QuoteRoutes(this._service);
 
   static const _basePath = '/api/customer/quotes';
+  static const _regionsPath = '/api/customer/quotes/regions';
   static const _quotePattern = r'^/api/customer/quotes/([0-9]+)$';
   static const _validatePattern = r'^/api/customer/quotes/([0-9]+)/validate$';
   static const _repricePattern = r'^/api/customer/quotes/([0-9]+)/reprice$';
@@ -20,7 +21,8 @@ final class QuoteRoutes {
   bool matches(HttpRequest request) {
     final path = request.uri.path;
     final method = request.method;
-    return (path == _basePath && method == 'POST') ||
+    return (path == _regionsPath && method == 'GET') ||
+        (path == _basePath && method == 'POST') ||
         (RegExp(_quotePattern).hasMatch(path) && method == 'GET') ||
         (RegExp(_validatePattern).hasMatch(path) && method == 'POST') ||
         (RegExp(_repricePattern).hasMatch(path) && method == 'POST');
@@ -38,6 +40,15 @@ final class QuoteRoutes {
 
     try {
       final path = request.uri.path;
+      if (path == _regionsPath && request.method == 'GET') {
+        if (request.uri.queryParametersAll.isNotEmpty) {
+          return await _invalid(request.response);
+        }
+        final regions = await _service.listAvailableRegions();
+        return await _respond(request.response, HttpStatus.ok, {
+          'regions': regions,
+        });
+      }
       if (path == _basePath && request.method == 'POST') {
         if (request.uri.queryParametersAll.isNotEmpty) {
           return await _invalid(request.response);
@@ -142,6 +153,7 @@ final class QuoteRoutes {
   static QuoteRequest? _quoteRequestFromBody(Map<String, dynamic> body) {
     const requiredKeys = {
       'lines',
+      'deliveryRegionKey',
       'reportCurrency',
       'optionalCustomerFeeAccepted',
     };
@@ -153,6 +165,7 @@ final class QuoteRoutes {
       return null;
     }
     final rawLines = body['lines'];
+    final deliveryRegionKey = body['deliveryRegionKey'];
     final reportCurrency = _enumValue(
       FxCurrency.values,
       body['reportCurrency'],
@@ -162,6 +175,8 @@ final class QuoteRoutes {
     final loyaltyRedemptionRequested = body['loyaltyRedemptionRequested'];
     if (rawLines is! List ||
         rawLines.isEmpty ||
+        deliveryRegionKey is! String ||
+        deliveryRegionKey.trim().isEmpty ||
         reportCurrency == null ||
         optionalCustomerFeeAccepted is! bool ||
         (body.containsKey('couponCode') &&
@@ -207,6 +222,7 @@ final class QuoteRoutes {
     }
     return QuoteRequest(
       lines: List.unmodifiable(lines),
+      deliveryRegionKey: deliveryRegionKey,
       reportCurrency: reportCurrency,
       optionalCustomerFeeAccepted: optionalCustomerFeeAccepted,
       couponCode: couponCode as String?,
