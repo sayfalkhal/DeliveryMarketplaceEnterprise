@@ -54,6 +54,7 @@ void main() {
               quantity: 2,
             ),
           ],
+          deliveryRegionKey: 'fixture-region',
           reportCurrency: FxCurrency.USD,
           optionalCustomerFeeAccepted: false,
         );
@@ -76,6 +77,7 @@ void main() {
           deliveryFeeMinor: BigInt.zero,
           discountMinor: BigInt.from(100),
           totalMinor: BigInt.from(900),
+          loyaltyPointsBalance: BigInt.from(73),
           publicVersionRefs: const {'branchPriceVersionId': 401},
         );
         final quoteRepository = QuoteRepository(connection);

@@ -4,8 +4,11 @@ import 'package:delivery_marketplace_api/accounts/account_repository.dart';
 import 'package:delivery_marketplace_api/database/migrations/runner.dart';
 import 'package:delivery_marketplace_api/database/postgres.dart';
 import 'package:delivery_marketplace_api/pricing/money/fx_money_policy.dart';
+import 'package:delivery_marketplace_api/pricing/quotes/postgres_quote_context_provider.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/postgres_quote_source_provider.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_models.dart';
+import 'package:delivery_marketplace_api/pricing/quotes/quote_repository.dart';
+import 'package:delivery_marketplace_api/pricing/quotes/quote_service.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
@@ -32,6 +35,21 @@ void main() {
       final reviewer = await accounts.createAccount(
         roleKey: 'supervisor',
         status: 't048-source-staff-active',
+      );
+      final customer = await accounts.createAccount(
+        roleKey: 'customer',
+        status: 't048-source-customer-active',
+      );
+      final customerWithoutBalance = await accounts.createAccount(
+        roleKey: 'customer',
+        status: 't048-source-customer-active',
+      );
+      await connection.execute(
+        Sql.named('''
+          INSERT INTO loyalty_customer_balances (customer_account_id, points_balance)
+          VALUES (@customerId, 7300)
+        '''),
+        parameters: {'customerId': customer.accountId},
       );
       final storeRows = await connection.execute(
         Sql.named('''
@@ -140,6 +158,17 @@ void main() {
         '''),
         parameters: {'versionId': feeVersionId},
       );
+      await connection.execute(
+        Sql.named('''
+          INSERT INTO delivery_fee_rules
+            (delivery_fee_version_id, rule_order, component, enabled, kind,
+             amount_minor_numerator, amount_minor_denominator, currency,
+             rounding_mode, unit_key)
+          VALUES (@versionId, 2, 'distance', TRUE, 'perUnit', '10', '1', 'LBP',
+                  'halfUp', 'km')
+        '''),
+        parameters: {'versionId': feeVersionId},
+      );
       final feeApprovalId = await _insertPendingFeeApproval(
         connection,
         actorId: actor.accountId,
@@ -172,27 +201,71 @@ void main() {
       );
 
       final atUtc = now.add(const Duration(minutes: 1));
-      final bundle = await PostgresQuoteSourceProvider(connection).load(
-        request: QuoteRequest(
-          lines: [
-            QuoteLineRequest(
-              storeId: storeId,
-              branchId: branchId,
-              productId: productId,
-              quantity: 2,
-            ),
-          ],
-          reportCurrency: FxCurrency.LBP,
-          optionalCustomerFeeAccepted: false,
-        ),
-        context: QuoteTrustedContext(
-          atUtc: atUtc,
-          regionKey: 'fixture-region',
-          feeQuantities: const {},
-          customerSegmentKeys: const {},
-          firstOrderEvidenceByKey: const {},
-        ),
+      final contextProvider = PostgresQuoteContextProvider(
+        connection,
+        utcNow: () => atUtc,
       );
+      expect(await contextProvider.listAvailableRegions(), ['fixture-region']);
+      final request = QuoteRequest(
+        lines: [
+          QuoteLineRequest(
+            storeId: storeId,
+            branchId: branchId,
+            productId: productId,
+            quantity: 2,
+          ),
+        ],
+        deliveryRegionKey: 'fixture-region',
+        reportCurrency: FxCurrency.LBP,
+        optionalCustomerFeeAccepted: false,
+      );
+      final context = await contextProvider.resolve(
+        customerAccountId: customer.accountId,
+        request: request,
+      );
+      expect(context.regionKey, 'fixture-region');
+      expect(context.feeQuantities.containsKey('km'), isFalse);
+      await expectLater(
+        contextProvider.resolve(
+          customerAccountId: customer.accountId,
+          request: QuoteRequest(
+            lines: request.lines,
+            deliveryRegionKey: 'fixture-unknown-region',
+            reportCurrency: FxCurrency.LBP,
+            optionalCustomerFeeAccepted: false,
+          ),
+        ),
+        throwsA(isA<QuoteContextUnavailableException>()),
+      );
+      expect(
+        await PostgresQuotePointsBalanceProvider(connection)
+            .balanceForCustomer(customer.accountId),
+        BigInt.from(7300),
+      );
+      final pointsProvider = PostgresQuotePointsBalanceProvider(connection);
+      expect(
+        await pointsProvider.balanceForCustomer(
+          customerWithoutBalance.accountId,
+        ),
+        BigInt.zero,
+      );
+      final ledgerCount = await connection.execute(
+        Sql.named('''
+          SELECT count(*)::int FROM loyalty_ledger_entries
+          WHERE customer_account_id IN (@customerId, @customerWithoutBalanceId)
+        '''),
+        parameters: {
+          'customerId': customer.accountId,
+          'customerWithoutBalanceId': customerWithoutBalance.accountId,
+        },
+      );
+      expect(
+        ledgerCount.single[0],
+        0,
+        reason: 'reading quote points does not create loyalty usage',
+      );
+      final bundle = await PostgresQuoteSourceProvider(connection)
+          .load(request: request, context: context);
       expect(bundle.pricedLines, hasLength(1));
       expect(bundle.pricedLines.single.storeId, storeId);
       expect(bundle.pricedLines.single.branchId, branchId);
@@ -223,6 +296,25 @@ void main() {
       expect(
         bundle.sourceVersions.containsKey('merchantAgreementVersionIds'),
         isTrue,
+      );
+      final quoteService = QuoteService(
+        repository: QuoteRepository(connection),
+        contextProvider: contextProvider,
+        sourceProvider: PostgresQuoteSourceProvider(connection),
+        pointsBalanceProvider: PostgresQuotePointsBalanceProvider(connection),
+      );
+      await expectLater(
+        quoteService.createQuote(
+          customerAccountId: customer.accountId,
+          request: request,
+        ),
+        throwsA(
+          isA<QuotePricingException>().having(
+            (error) => error.code,
+            'code',
+            QuoteError.missingDeliveryQuantity,
+          ),
+        ),
       );
     } finally {
       if (schemaCreated)

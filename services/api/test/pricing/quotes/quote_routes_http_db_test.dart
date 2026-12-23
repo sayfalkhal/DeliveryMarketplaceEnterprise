@@ -173,6 +173,7 @@ void main() {
         repository: QuoteRepository(connection),
         contextProvider: _HttpContextProvider(),
         sourceProvider: sourceProvider,
+        pointsBalanceProvider: _HttpPointsBalanceProvider(),
       );
       server = await startApiServer(
         customerOtpService: otp,
@@ -190,6 +191,7 @@ void main() {
         'lines': [
           {'storeId': 101, 'branchId': 201, 'productId': 301, 'quantity': 2},
         ],
+        'deliveryRegionKey': 'fixture-region',
         'reportCurrency': 'LBP',
         'optionalCustomerFeeAccepted': false,
       };
@@ -211,15 +213,57 @@ void main() {
       expect(noAuth.statusCode, HttpStatus.unauthorized);
       expect(employeeRequest.statusCode, HttpStatus.unauthorized);
 
+      final regionList = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/quotes/regions',
+        token: customerSession.token,
+      );
+      expect(regionList.statusCode, HttpStatus.ok);
+      expect(regionList.jsonBody['regions'], ['fixture-region']);
+      final employeeRegions = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/quotes/regions',
+        token: employeeSession.token,
+      );
+      expect(employeeRegions.statusCode, HttpStatus.unauthorized);
+
+      final missingRegion = await _send(
+        client,
+        server.port,
+        'POST',
+        '/api/customer/quotes',
+        token: customerSession.token,
+        body: {...body}..remove('deliveryRegionKey'),
+      );
+      expect(missingRegion.statusCode, HttpStatus.badRequest);
+      expect(await _snapshotCount(connection), 0);
+      expect(sourceProvider.loadCount, 0);
+
       final tampered = await _send(
         client,
         server.port,
         'POST',
         '/api/customer/quotes',
         token: customerSession.token,
-        body: {...body, 'totalMinor': 1},
+        body: {...body, 'totalMinor': 1, 'distanceKm': 12},
       );
       expect(tampered.statusCode, HttpStatus.badRequest);
+      expect(await _snapshotCount(connection), 0);
+      expect(sourceProvider.loadCount, 0);
+
+      final unknownRegion = await _send(
+        client,
+        server.port,
+        'POST',
+        '/api/customer/quotes',
+        token: customerSession.token,
+        body: {...body, 'deliveryRegionKey': 'fixture-unknown-region'},
+      );
+      expect(unknownRegion.statusCode, HttpStatus.unprocessableEntity);
       expect(await _snapshotCount(connection), 0);
       expect(sourceProvider.loadCount, 0);
 
@@ -234,6 +278,10 @@ void main() {
       expect(created.statusCode, HttpStatus.created);
       final quote = created.jsonBody['quote'] as Map<String, dynamic>;
       final quoteId = quote['quoteId'] as int;
+      final quoteView = quote['quote'] as Map<String, dynamic>;
+      expect(quoteView['loyaltyPointsBalance'], '73');
+      expect(quoteView, isNot(contains('loyaltyRedemption')));
+      expect(quoteView, isNot(contains('redemptionValue')));
       final publicResponse = jsonEncode(created.jsonBody);
       expect(publicResponse, isNot(contains('privateFundingFixture')));
       expect(publicResponse, isNot(contains('merchantAgreement')));
@@ -307,16 +355,32 @@ void main() {
 
 final class _HttpContextProvider implements QuoteContextProvider {
   @override
+  Future<List<String>> listAvailableRegions() async => const ['fixture-region'];
+
+  @override
   Future<QuoteTrustedContext> resolve({
     required int customerAccountId,
     required QuoteRequest request,
-  }) async => QuoteTrustedContext(
-    atUtc: DateTime.utc(2026, 6, 1),
-    regionKey: 'fixture-region',
-    feeQuantities: const {},
-    customerSegmentKeys: const {},
-    firstOrderEvidenceByKey: const {},
-  );
+  }) async {
+    if (!await listAvailableRegions().then(
+      (regions) => regions.contains(request.deliveryRegionKey),
+    )) {
+      throw const QuoteContextUnavailableException();
+    }
+    return QuoteTrustedContext(
+      atUtc: DateTime.utc(2026, 6, 1),
+      regionKey: request.deliveryRegionKey,
+      feeQuantities: const {},
+      customerSegmentKeys: const {},
+      firstOrderEvidenceByKey: const {},
+    );
+  }
+}
+
+final class _HttpPointsBalanceProvider implements QuotePointsBalanceProvider {
+  @override
+  Future<BigInt> balanceForCustomer(int customerAccountId) async =>
+      BigInt.from(73);
 }
 
 final class _HttpSourceProvider implements QuoteSourceProvider {

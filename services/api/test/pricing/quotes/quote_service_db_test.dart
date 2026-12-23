@@ -41,6 +41,7 @@ void main() {
         repository: repository,
         contextProvider: context,
         sourceProvider: sources,
+        pointsBalanceProvider: _TestPointsBalanceProvider(),
       );
       final request = _request();
 
@@ -53,6 +54,11 @@ void main() {
       expect(quote.publicSnapshot.discountMinor, BigInt.zero);
       expect(quote.publicSnapshot.totalMinor, BigInt.from(30));
       expect(quote.publicSnapshot.currency, FxCurrency.LBP);
+      expect(quote.publicSnapshot.loyaltyPointsBalance, BigInt.from(73));
+      expect(
+        quote.publicSnapshot.toJson(),
+        containsPair('loyaltyPointsBalance', '73'),
+      );
       expect(
         quote.publicSnapshot.publicVersionRefs['branchPriceVersionId'],
         11,
@@ -237,6 +243,7 @@ QuoteRequest _request({
     QuoteLineRequest(storeId: 101, branchId: 201, productId: 301, quantity: 2),
   ],
   reportCurrency: FxCurrency.LBP,
+  deliveryRegionKey: 'fixture-region',
   optionalCustomerFeeAccepted: false,
   couponCode: couponCode,
   loyaltyRedemptionRequested: loyaltyRedemptionRequested,
@@ -328,6 +335,9 @@ final class _TestContextProvider implements QuoteContextProvider {
   String regionKey = 'fixture-region';
 
   @override
+  Future<List<String>> listAvailableRegions() async => const ['fixture-region'];
+
+  @override
   Future<QuoteTrustedContext> resolve({
     required int customerAccountId,
     required QuoteRequest request,
@@ -338,6 +348,12 @@ final class _TestContextProvider implements QuoteContextProvider {
     customerSegmentKeys: const {},
     firstOrderEvidenceByKey: const {},
   );
+}
+
+final class _TestPointsBalanceProvider implements QuotePointsBalanceProvider {
+  @override
+  Future<BigInt> balanceForCustomer(int customerAccountId) async =>
+      BigInt.from(73);
 }
 
 final class _TestSourceProvider implements QuoteSourceProvider {
