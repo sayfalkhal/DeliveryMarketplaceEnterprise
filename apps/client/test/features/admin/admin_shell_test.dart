@@ -392,7 +392,10 @@ void main() {
               .onPressed,
           isNotNull,
         );
-        expect(calls, ['GET /api/admin/approvals']);
+        expect(calls, [
+          'GET /api/admin/approvals',
+          'GET /api/admin/approvals/mine',
+        ]);
       } finally {
         api.close(force: true);
         http.close(force: true);

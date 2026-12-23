@@ -44,6 +44,7 @@ void main() {
 
       await tester.pumpWidget(
         DeliveryMarketplaceApp(
+          key: const ValueKey('manager-session'),
           environmentConfig: environment,
           locale: const Locale('ar'),
           tokenStore: store,
@@ -208,6 +209,7 @@ void main() {
       store.value = reviewerSession;
       await tester.pumpWidget(
         DeliveryMarketplaceApp(
+          key: const ValueKey('reviewer-session'),
           environmentConfig: environment,
           locale: const Locale('en'),
           tokenStore: store,
@@ -234,6 +236,7 @@ void main() {
       store.value = managerSession;
       await tester.pumpWidget(
         DeliveryMarketplaceApp(
+          key: const ValueKey('manager-return-session'),
           environmentConfig: environment,
           locale: const Locale('en'),
           tokenStore: store,
@@ -276,11 +279,16 @@ void main() {
       store.value = customerSession;
       await tester.pumpWidget(
         DeliveryMarketplaceApp(
+          key: const ValueKey('customer-session'),
           environmentConfig: environment,
           locale: const Locale('ar'),
           tokenStore: store,
           httpClient: httpClient,
         ),
+      );
+      await _waitFor(
+        tester,
+        find.byKey(const Key('active-customer-catalog-screen')),
       );
       await _waitFor(tester, find.byKey(const Key('customer-catalog-loyalty')));
       await tester.tap(find.byKey(const Key('customer-catalog-loyalty')));
