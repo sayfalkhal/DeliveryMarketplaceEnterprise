@@ -4,6 +4,9 @@ import 'dart:io';
 import 'package:delivery_marketplace_api/accounts/account_repository.dart';
 import 'package:delivery_marketplace_api/database/migrations/runner.dart';
 import 'package:delivery_marketplace_api/database/postgres.dart';
+import 'package:delivery_marketplace_api/pricing/money/fx_money_policy.dart';
+import 'package:delivery_marketplace_api/pricing/quotes/quote_models.dart';
+import 'package:delivery_marketplace_api/pricing/quotes/quote_repository.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
@@ -28,27 +31,6 @@ void main() {
           roleKey: 'customer',
           status: 't048-test-customer-active',
         );
-        final requestSnapshot = <String, Object?>{
-          'lines': [
-            {'storeId': 101, 'branchId': 201, 'productId': 301, 'quantity': 2},
-          ],
-          'reportCurrency': 'USD',
-        };
-        final publicSnapshot = <String, Object?>{
-          'items': [
-            {
-              'storeId': 101,
-              'branchId': 201,
-              'productId': 301,
-              'quantity': 2,
-              'currency': 'USD',
-              'originalMinor': '1000',
-              'customerPayableMinor': '900',
-            },
-          ],
-          'totalsByCurrency': {'USD': '900'},
-          'sourceVersions': {'branchPriceVersionId': 401},
-        };
         final privateSnapshot = <String, Object?>{
           'merchantFunding': [
             {
@@ -63,46 +45,71 @@ void main() {
           'deliveryFeeVersionId': 601,
           'fxRateVersionId': 701,
         };
-        final insert = await connection.execute(
-          Sql.named('''
-          INSERT INTO quote_snapshots (
-            customer_account_id, request_snapshot, public_snapshot,
-            private_snapshot, source_versions
-          ) VALUES (
-            @customerAccountId, @requestSnapshot::jsonb, @publicSnapshot::jsonb,
-            @privateSnapshot::jsonb, @sourceVersions::jsonb
-          ) RETURNING quote_id
-        '''),
-          parameters: {
-            'customerAccountId': customer.accountId,
-            'requestSnapshot': jsonEncode(requestSnapshot),
-            'publicSnapshot': jsonEncode(publicSnapshot),
-            'privateSnapshot': jsonEncode(privateSnapshot),
-            'sourceVersions': jsonEncode(sourceVersions),
-          },
+        final requestSnapshot = QuoteRequest(
+          lines: const [
+            QuoteLineRequest(
+              storeId: 101,
+              branchId: 201,
+              productId: 301,
+              quantity: 2,
+            ),
+          ],
+          reportCurrency: FxCurrency.USD,
+          optionalCustomerFeeAccepted: false,
         );
-        final quoteId = insert.single[0] as int;
-        final storedRows = await connection.execute(
-          Sql.named('''
-          SELECT customer_account_id, request_snapshot, public_snapshot,
-                 private_snapshot, source_versions
-          FROM quote_snapshots WHERE quote_id=@quoteId
-        '''),
-          parameters: {'quoteId': quoteId},
+        final publicSnapshot = QuotePublicSnapshot(
+          currency: FxCurrency.USD,
+          itemLines: const [
+            {
+              'storeId': 101,
+              'branchId': 201,
+              'productId': 301,
+              'quantity': 2,
+              'currency': 'USD',
+              'originalMinor': '1000',
+              'customerPayableMinor': '900',
+            },
+          ],
+          deliveryFeeLines: const [],
+          promotions: const [],
+          itemSubtotalMinor: BigInt.from(1000),
+          deliveryFeeMinor: BigInt.zero,
+          discountMinor: BigInt.from(100),
+          totalMinor: BigInt.from(900),
+          publicVersionRefs: const {'branchPriceVersionId': 401},
         );
-        expect(storedRows, hasLength(1));
-        final stored = storedRows.single;
-        expect(stored[0], customer.accountId);
-        final storedRequest = _jsonObject(stored[1]);
-        final storedPublic = _jsonObject(stored[2]);
-        final storedPrivate = _jsonObject(stored[3]);
-        final storedVersions = _jsonObject(stored[4]);
-        expect(storedRequest, requestSnapshot);
-        expect(storedPublic, publicSnapshot);
-        expect(storedPrivate, privateSnapshot);
-        expect(storedVersions, sourceVersions);
-        expect(jsonEncode(storedPublic), isNot(contains('merchantFunding')));
-        expect(jsonEncode(storedPublic), isNot(contains('agreementVersionId')));
+        final quoteRepository = QuoteRepository(connection);
+        final quote = await quoteRepository.createSnapshot(
+          customerAccountId: customer.accountId,
+          repriceOfQuoteId: null,
+          request: requestSnapshot,
+          publicSnapshot: publicSnapshot,
+          privateSnapshot: privateSnapshot,
+          sourceVersions: sourceVersions,
+        );
+        final quoteId = quote.quoteId;
+        final owned = await quoteRepository.findOwned(
+          customerAccountId: customer.accountId,
+          quoteId: quoteId,
+        );
+        expect(owned?.quoteId, quoteId);
+        expect(
+          await quoteRepository.findOwned(
+            customerAccountId: customer.accountId + 1,
+            quoteId: quoteId,
+          ),
+          isNull,
+        );
+        final stored = owned!;
+        expect(stored.customerAccountId, customer.accountId);
+        expect(stored.request.toJson(), requestSnapshot.toJson());
+        expect(stored.publicSnapshot.toJson(), publicSnapshot.toJson());
+        expect(stored.privateSnapshot, privateSnapshot);
+        expect(stored.sourceVersions, sourceVersions);
+        final clientJson = jsonEncode(stored.toJson());
+        expect(clientJson, isNot(contains('merchantFunding')));
+        expect(clientJson, isNot(contains('agreementVersionId')));
+        expect(clientJson, isNot(contains('privateSnapshot')));
 
         await _expectDatabaseReject(
           connection.execute(
@@ -132,7 +139,10 @@ void main() {
           parameters: {'quoteId': quoteId},
         );
         expect(afterRejectedMutations, hasLength(1));
-        expect(_jsonObject(afterRejectedMutations.single[0]), publicSnapshot);
+        expect(
+          _jsonObject(afterRejectedMutations.single[0]),
+          publicSnapshot.toJson(),
+        );
       } finally {
         if (schemaCreated) {
           await connection.execute('DROP SCHEMA "$schema" CASCADE');
