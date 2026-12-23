@@ -65,13 +65,8 @@ final class QuoteRoutes {
           customerAccountId: claims.accountId,
           quoteId: quoteId,
         );
-        final validation = await _service.validateQuote(
-          customerAccountId: claims.accountId,
-          quoteId: quoteId,
-        );
         return await _respond(request.response, HttpStatus.ok, {
           'quote': quote.toJson(),
-          'validation': validation.toJson(),
         });
       }
 
