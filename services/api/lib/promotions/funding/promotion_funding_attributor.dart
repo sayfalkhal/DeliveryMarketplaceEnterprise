@@ -72,6 +72,7 @@ final class PromotionMerchantCommissionAttribution {
     required this.status,
     required this.merchantCommissionMinor,
     required this.merchantCommissionCurrency,
+    required this.agreementScope,
     required this.agreementVersionId,
     required this.agreementFxRateVersionId,
     required this.appliedCommissionFxRateVersionId,
@@ -82,6 +83,7 @@ final class PromotionMerchantCommissionAttribution {
   final PromotionCommissionStatus status;
   final BigInt? merchantCommissionMinor;
   final FxCurrency? merchantCommissionCurrency;
+  final MerchantAgreementScope? agreementScope;
   final int? agreementVersionId;
   final int? agreementFxRateVersionId;
   final int? appliedCommissionFxRateVersionId;
@@ -92,6 +94,7 @@ final class PromotionMerchantCommissionAttribution {
     'status': status.name,
     'merchantCommissionMinor': merchantCommissionMinor?.toString(),
     'merchantCommissionCurrency': merchantCommissionCurrency?.name,
+    'agreementScope': agreementScope?.name,
     'agreementVersionId': agreementVersionId,
     'agreementFxRateVersionId': agreementFxRateVersionId,
     'appliedCommissionFxRateVersionId': appliedCommissionFxRateVersionId,
@@ -417,6 +420,7 @@ final class PromotionFundingAttributor {
         status: PromotionCommissionStatus.quoted,
         merchantCommissionMinor: quote.resultMinor,
         merchantCommissionCurrency: quote.agreementCurrency,
+        agreementScope: quote.scope,
         agreementVersionId: quote.agreementVersionId,
         agreementFxRateVersionId: quote.fxRateVersionId,
         appliedCommissionFxRateVersionId: quote.appliedFxRateVersionId,
@@ -434,6 +438,7 @@ final class PromotionFundingAttributor {
         status: PromotionCommissionStatus.unknown,
         merchantCommissionMinor: null,
         merchantCommissionCurrency: null,
+        agreementScope: null,
         agreementVersionId: null,
         agreementFxRateVersionId: null,
         appliedCommissionFxRateVersionId: null,
@@ -446,6 +451,7 @@ final class PromotionFundingAttributor {
         status: PromotionCommissionStatus.noApplicableAgreement,
         merchantCommissionMinor: null,
         merchantCommissionCurrency: null,
+        agreementScope: null,
         agreementVersionId: null,
         agreementFxRateVersionId: null,
         appliedCommissionFxRateVersionId: null,
