@@ -219,7 +219,7 @@ Map<String, Object?> _item() => {
 final class _TokenStore implements SessionTokenStore {
   @override
   Future<StoredSessionToken?> read() async => StoredSessionToken(
-    token: 'test-token',
+    token: 'fixture-test-only-token',
     sessionId: 1,
     expiresAt: DateTime.now().add(const Duration(hours: 1)),
     principalKind: SessionPrincipalKind.employee,
