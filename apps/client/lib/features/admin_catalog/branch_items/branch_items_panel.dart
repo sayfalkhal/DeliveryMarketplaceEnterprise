@@ -16,14 +16,18 @@ final class BranchItemsPanel extends StatefulWidget {
     required this.productId,
     required this.branches,
     required this.canView,
+    required this.canAdd,
     required this.canEdit,
+    required this.canDelete,
   });
 
   final ApiClient apiClient;
   final int productId;
   final List<BranchItemBranchOption> branches;
   final bool canView;
+  final bool canAdd;
   final bool canEdit;
+  final bool canDelete;
 
   @override
   State<BranchItemsPanel> createState() => _BranchItemsPanelState();
@@ -81,7 +85,12 @@ final class _BranchItemsPanelState extends State<BranchItemsPanel> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    if (!widget.canView && !widget.canEdit) return const SizedBox.shrink();
+    if (!widget.canView &&
+        !widget.canAdd &&
+        !widget.canEdit &&
+        !widget.canDelete) {
+      return const SizedBox.shrink();
+    }
     return Card(
       key: Key('admin-branch-item-${widget.productId}'),
       child: Padding(
@@ -109,6 +118,17 @@ final class _BranchItemsPanelState extends State<BranchItemsPanel> {
                 ],
                 onChanged: _saving ? null : _selectBranch,
               ),
+              if (!widget.canView && widget.canDelete)
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: IconButton(
+                    key: Key('admin-branch-item-delete-${widget.productId}'),
+                    tooltip: MaterialLocalizations.of(context)
+                        .deleteButtonTooltip,
+                    onPressed: _saving ? null : _delete,
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                ),
               if (_loading)
                 const Padding(
                   padding: EdgeInsets.all(12),
@@ -125,8 +145,11 @@ final class _BranchItemsPanelState extends State<BranchItemsPanel> {
                     ),
                   ],
                 )
-              else if (widget.canEdit)
+              else if ((_item == null && widget.canAdd) ||
+                  (_item != null && widget.canEdit))
                 _form(l10n)
+              else if (_error == 'notfound')
+                Text(l10n.noBranchItems)
               else if (_item == null)
                 Text(l10n.noBranchItems)
               else
@@ -209,7 +232,7 @@ final class _BranchItemsPanelState extends State<BranchItemsPanel> {
               onPressed: _saving ? null : _save,
               child: Text(l10n.saveBranchItem),
             ),
-            if (_item != null)
+            if (_item != null && widget.canDelete)
               TextButton(
                 key: Key('admin-branch-item-delete-${widget.productId}'),
                 onPressed: _saving ? null : _delete,
@@ -282,6 +305,16 @@ final class _BranchItemsPanelState extends State<BranchItemsPanel> {
           ),
         if (item.substituteProductId != null)
           Text('${l10n.substituteProductId}: ${item.substituteProductId}'),
+        if (widget.canDelete)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: IconButton(
+              key: Key('admin-branch-item-delete-${widget.productId}'),
+              tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
+              onPressed: _saving ? null : _delete,
+              icon: const Icon(Icons.delete_outline),
+            ),
+          ),
       ],
     );
   }
@@ -445,6 +478,13 @@ final class _BranchItemsPanelState extends State<BranchItemsPanel> {
         _message = AppLocalizations.of(context)!.noBranchItems;
       });
       _fill(null);
+    } on ApiClientException catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = error.statusCode == 404 ? 'notfound' : 'save';
+        });
+      }
     } catch (_) {
       if (mounted)
         setState(() {
