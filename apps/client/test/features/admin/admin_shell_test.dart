@@ -64,6 +64,126 @@ void main() {
     }
   });
 
+  testWidgets(
+    'promotion, coupon, and loyalty routes require exact view grants',
+    (tester) async {
+      Future<void> check({
+        required String screenKey,
+        required String navKey,
+        required String routeKey,
+        required String endpoint,
+        required String actionKey,
+        required bool visible,
+      }) async {
+        final calls = <String>[];
+        final http = FakeApiHttpClient((method, uri, headers, body) {
+          calls.add('${method.toUpperCase()} ${uri.path}');
+          if (uri.path == endpoint) {
+            final rowsKey = screenKey == 'admin.promotions.definitions'
+                ? 'versions'
+                : screenKey == 'admin.pricing.fx'
+                ? 'versions'
+                : screenKey == 'admin.promotions.coupons'
+                ? 'coupons'
+                : 'programs';
+            return (statusCode: HttpStatus.ok, body: {rowsKey: []});
+          }
+          return (
+            statusCode: HttpStatus.forbidden,
+            body: {'error': 'forbidden'},
+          );
+        });
+        final store = _MemoryTokenStore();
+        final api = ApiClient(
+          baseUri: Uri.parse('http://fixture.test/'),
+          tokenStore: store,
+          httpClient: http,
+        );
+        try {
+          await tester.pumpWidget(
+            _app(
+              AdminShell(
+                key: ValueKey('$screenKey-$actionKey-$visible'),
+                apiClient: api,
+                tokenStore: store,
+                initialGrants: {
+                  const AuthorizationGrant(
+                    screenKey: 'admin.audit.suspicious_events',
+                    actionKey: 'view',
+                  ),
+                  AuthorizationGrant(
+                    screenKey: screenKey,
+                    actionKey: actionKey,
+                  ),
+                },
+                onSignedOut: (_) {},
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(Key(navKey)),
+            visible ? findsOneWidget : findsNothing,
+          );
+          expect(calls, isEmpty);
+          if (visible) {
+            await tester.tap(find.byKey(Key(navKey)));
+            await tester.pumpAndSettle();
+            expect(find.byKey(Key(routeKey)), findsOneWidget);
+            expect(calls, ['GET $endpoint']);
+          }
+        } finally {
+          api.close(force: true);
+          http.close(force: true);
+        }
+      }
+
+      for (final entry in [
+        (
+          key: 'admin.pricing.fx',
+          nav: 'admin-nav-pricing',
+          route: 'admin-pricing-route',
+          endpoint: '/api/admin/pricing/fx/versions',
+        ),
+        (
+          key: 'admin.promotions.definitions',
+          nav: 'admin-nav-promotions',
+          route: 'admin-promotion-definitions-route',
+          endpoint: '/api/admin/promotions/definitions/versions',
+        ),
+        (
+          key: 'admin.promotions.coupons',
+          nav: 'admin-nav-coupons',
+          route: 'admin-promotion-coupons-route',
+          endpoint: '/api/admin/promotions/coupons',
+        ),
+        (
+          key: 'admin.loyalty.programs',
+          nav: 'admin-nav-loyalty',
+          route: 'admin-loyalty-programs-route',
+          endpoint: '/api/admin/loyalty/programs',
+        ),
+      ]) {
+        await check(
+          screenKey: entry.key,
+          navKey: entry.nav,
+          routeKey: entry.route,
+          endpoint: entry.endpoint,
+          actionKey: 'add',
+          visible: false,
+        );
+        await check(
+          screenKey: entry.key,
+          navKey: entry.nav,
+          routeKey: entry.route,
+          endpoint: entry.endpoint,
+          actionKey: 'view',
+          visible: true,
+        );
+      }
+    },
+  );
+
   testWidgets('stores navigation requires a store or category view grant', (
     tester,
   ) async {
