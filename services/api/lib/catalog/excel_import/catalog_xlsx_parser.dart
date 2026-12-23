@@ -233,8 +233,14 @@ class CatalogXlsxParser {
           return null;
         }
         final minor = usd ? major * 100 + fractional : major;
-        if (minor <= 0) {
-          rowErrors.add(_error(rowNumber, name, 'positive_amount_required'));
+        if ((required && minor <= 0) || (!required && minor < 0)) {
+          rowErrors.add(
+            _error(
+              rowNumber,
+              name,
+              required ? 'positive_amount_required' : 'invalid_amount',
+            ),
+          );
           return null;
         }
         return minor;
