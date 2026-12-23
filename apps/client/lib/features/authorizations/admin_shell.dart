@@ -163,8 +163,14 @@ final class _AdminShellState extends State<AdminShell> {
   bool get _canOpenLoyalty =>
       _hasAction(widget.loyaltyProgramsScreenKey, const {'view'});
 
+  bool get _canReviewApprovals =>
+      _grants.any((grant) => grant.allows(widget.approvalsScreenKey, 'view')) ||
+      _grants.any(
+        (grant) => grant.allows(widget.approvalsScreenKey, 'approve'),
+      );
+
   bool get _canOpenApprovalCenter =>
-      _allows(_AdminDestination.approvals) ||
+      _canReviewApprovals ||
       _grants.any((grant) => grant.allows(widget.accountsScreenKey, 'edit'));
 
   bool _canNavigate(_AdminDestination destination) =>
@@ -204,7 +210,10 @@ final class _AdminShellState extends State<AdminShell> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     final hasAdminPermission = _grants.any(
       (grant) =>
-          grant.screenKey.startsWith('admin.') && grant.actionKey == 'view',
+          grant.screenKey.startsWith('admin.') &&
+          (grant.actionKey == 'view' ||
+              (grant.screenKey == widget.approvalsScreenKey &&
+                  grant.actionKey == 'approve')),
     );
     if (!hasAdminPermission) {
       return SessionScreen(
@@ -347,7 +356,7 @@ final class _AdminShellState extends State<AdminShell> {
         ? ApprovalsScreen(
             key: const ValueKey('admin-approvals-route'),
             apiClient: widget.apiClient,
-            canViewPending: _allows(_AdminDestination.approvals),
+            canViewPending: _canReviewApprovals,
             canReview: _grants.any(
               (grant) => grant.allows(widget.approvalsScreenKey, 'approve'),
             ),
