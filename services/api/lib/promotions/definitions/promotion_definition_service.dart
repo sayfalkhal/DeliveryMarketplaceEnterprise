@@ -156,7 +156,8 @@ final class PromotionDefinitionService {
     } on ServerException catch (error) {
       if (error.code == '23503' ||
           error.code == '23505' ||
-          error.code == '23514') {
+          error.code == '23514' ||
+          error.code == '23P01') {
         throw const PromotionDefinitionConflictException();
       }
       rethrow;
@@ -246,7 +247,8 @@ final class PromotionDefinitionService {
     } on ServerException catch (error) {
       if (error.code == '23503' ||
           error.code == '23505' ||
-          error.code == '23514') {
+          error.code == '23514' ||
+          error.code == '23P01') {
         throw const PromotionDefinitionConflictException();
       }
       rethrow;
