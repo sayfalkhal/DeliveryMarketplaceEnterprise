@@ -414,27 +414,27 @@ void main() {
         );
 
         final claimsByToken = <String, SessionClaims>{
-          'customer-a': _claims(
+          'fixture-customer-a': _claims(
             customerA.accountId,
             SessionPrincipalKind.customer,
           ),
-          'customer-b': _claims(
+          'fixture-customer-b': _claims(
             customerB.accountId,
             SessionPrincipalKind.customer,
           ),
-          'employee-viewer': _claims(
+          'fixture-employee-viewer': _claims(
             viewer.accountId,
             SessionPrincipalKind.employee,
           ),
-          'employee-admin': _claims(
+          'fixture-employee-admin': _claims(
             admin.accountId,
             SessionPrincipalKind.employee,
           ),
-          'employee-unprivileged': _claims(
+          'fixture-employee-unprivileged': _claims(
             unprivileged.accountId,
             SessionPrincipalKind.employee,
           ),
-          'bad-customer': _claims(-1, SessionPrincipalKind.customer),
+          'fixture-bad-customer': _claims(-1, SessionPrincipalKind.customer),
         };
         final routes = LoyaltyRoutes(service);
         server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -453,7 +453,7 @@ void main() {
           server.port,
           'GET',
           '/api/loyalty/me',
-          token: 'customer-a',
+          token: 'fixture-customer-a',
         );
         expect(ownBalance.$1, HttpStatus.ok);
         final ownBalanceBody =
@@ -471,7 +471,7 @@ void main() {
           server.port,
           'GET',
           '/api/loyalty/me/entries?limit=2',
-          token: 'customer-a',
+          token: 'fixture-customer-a',
         );
         expect(ownEntries.$1, HttpStatus.ok);
         expect(ownEntries.$2, contains('fixture-max-top-up'));
@@ -481,7 +481,7 @@ void main() {
           server.port,
           'GET',
           '/api/loyalty/me',
-          token: 'customer-b',
+          token: 'fixture-customer-b',
         );
         expect(otherCustomer.$1, HttpStatus.ok);
         expect(otherCustomer.$2, contains('"points":"0"'));
@@ -490,7 +490,7 @@ void main() {
           server.port,
           'GET',
           '/api/loyalty/me/entries',
-          token: 'customer-b',
+          token: 'fixture-customer-b',
         );
         expect(otherCustomerEntries.$1, HttpStatus.ok);
         expect(
@@ -504,7 +504,7 @@ void main() {
           server.port,
           'GET',
           '/api/loyalty/me',
-          token: 'employee-admin',
+          token: 'fixture-employee-admin',
         );
         expect(nonCustomerRead.$1, HttpStatus.unauthorized);
         final badCustomerRead = await _request(
@@ -512,7 +512,7 @@ void main() {
           server.port,
           'GET',
           '/api/loyalty/me',
-          token: 'bad-customer',
+          token: 'fixture-bad-customer',
         );
         expect(badCustomerRead.$1, HttpStatus.unauthorized);
         final accountOverride = await _request(
@@ -520,7 +520,7 @@ void main() {
           server.port,
           'GET',
           '/api/loyalty/me?accountId=${customerB.accountId}',
-          token: 'customer-a',
+          token: 'fixture-customer-a',
         );
         expect(accountOverride.$1, HttpStatus.badRequest);
         final deniedPrograms = await _request(
@@ -528,7 +528,7 @@ void main() {
           server.port,
           'GET',
           '/api/admin/loyalty/programs',
-          token: 'employee-unprivileged',
+          token: 'fixture-employee-unprivileged',
         );
         expect(deniedPrograms.$1, HttpStatus.forbidden);
         final deniedEnable = await _request(
@@ -536,7 +536,7 @@ void main() {
           server.port,
           'PATCH',
           '/api/admin/loyalty/programs/${program.programVersionId}',
-          token: 'employee-viewer',
+          token: 'fixture-employee-viewer',
           body: const {'enabled': true},
         );
         expect(deniedEnable.$1, HttpStatus.forbidden);
@@ -552,7 +552,7 @@ void main() {
           server.port,
           'GET',
           '/api/admin/loyalty/programs',
-          token: 'employee-viewer',
+          token: 'fixture-employee-viewer',
         );
         expect(visiblePrograms.$1, HttpStatus.ok);
         final customerAdmin = await _request(
@@ -560,7 +560,7 @@ void main() {
           server.port,
           'GET',
           '/api/admin/loyalty/programs',
-          token: 'customer-a',
+          token: 'fixture-customer-a',
         );
         expect(customerAdmin.$1, HttpStatus.unauthorized);
         final disabledProgram = await _request(
@@ -568,7 +568,7 @@ void main() {
           server.port,
           'PATCH',
           '/api/admin/loyalty/programs/${program.programVersionId}',
-          token: 'employee-admin',
+          token: 'fixture-employee-admin',
           body: const {'enabled': false},
         );
         expect(disabledProgram.$1, HttpStatus.ok);
@@ -600,7 +600,7 @@ void main() {
             server.port,
             'POST',
             path,
-            token: 'customer-a',
+            token: 'fixture-customer-a',
             body: const {'pointsDelta': 1000000},
           );
           expect(noCustomerWrite.$1, HttpStatus.notFound);
