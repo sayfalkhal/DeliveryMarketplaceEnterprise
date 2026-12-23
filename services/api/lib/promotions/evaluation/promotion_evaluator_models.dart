@@ -13,6 +13,9 @@ enum PromotionEvaluationSkipReason {
   minimumNotMet,
   firstOrderIneligible,
   firstOrderUnknown,
+  customerSegmentMismatch,
+  buyXGetYNotMet,
+  usageCapReached,
 }
 
 enum PromotionEvaluationError {
@@ -70,10 +73,14 @@ final class PromotionEvaluationInput {
     required this.deliveryFeeQuote,
     required List<FxRateVersion> fxVersions,
     required this.reportCurrency,
+    Map<int, int> remainingUsageCapByPromotionVersionId = const {},
   }) : lines = List.unmodifiable(lines),
        customerSegmentKeys = Set.unmodifiable(customerSegmentKeys),
        firstOrderEvidenceByKey = Map.unmodifiable(firstOrderEvidenceByKey),
-       fxVersions = List.unmodifiable(fxVersions);
+       fxVersions = List.unmodifiable(fxVersions),
+       remainingUsageCapByPromotionVersionId = Map.unmodifiable(
+         remainingUsageCapByPromotionVersionId,
+       );
 
   final DateTime atUtc;
   final List<PromotionEvaluationLineInput> lines;
@@ -83,6 +90,7 @@ final class PromotionEvaluationInput {
   final DeliveryFeeQuote? deliveryFeeQuote;
   final List<FxRateVersion> fxVersions;
   final FxCurrency? reportCurrency;
+  final Map<int, int> remainingUsageCapByPromotionVersionId;
 }
 
 final class PromotionEvaluationSkip {

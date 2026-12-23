@@ -46,11 +46,10 @@ final class PromotionEvaluator {
       switch (version.kind) {
         case PromotionKind.discount:
           if (version.valueKind == PromotionValueKind.fixed) {
-            throw const PromotionEvaluationException(
-              PromotionEvaluationError.unsupportedFixedDiscountMultiplicity,
-            );
+            applied.addAll(_fixedLines(version, scopedLines, input));
+          } else {
+            applied.addAll(_percentageLines(version, scopedLines));
           }
-          applied.addAll(_percentageLines(version, scopedLines));
         case PromotionKind.discountedDelivery:
           final deliveryQuote = input.deliveryFeeQuote;
           if (deliveryQuote == null) {
@@ -72,9 +71,31 @@ final class PromotionEvaluator {
           }
           applied.add(_freeDeliveryLine(version, deliveryQuote, scopedLines));
         case PromotionKind.buyXGetY:
-          throw const PromotionEvaluationException(
-            PromotionEvaluationError.unsupportedBuyXGetYSemantics,
-          );
+          final cap =
+              input.remainingUsageCapByPromotionVersionId[version
+                  .promotionVersionId];
+          if (cap == 0) {
+            skipped.add(
+              PromotionEvaluationSkip(
+                promotionDefinitionId: version.promotionDefinitionId,
+                promotionVersionId: version.promotionVersionId,
+                reason: PromotionEvaluationSkipReason.usageCapReached,
+              ),
+            );
+            continue;
+          }
+          final result = _buyXGetYLines(version, input, scopedLines, cap);
+          if (result == null) {
+            skipped.add(
+              PromotionEvaluationSkip(
+                promotionDefinitionId: version.promotionDefinitionId,
+                promotionVersionId: version.promotionVersionId,
+                reason: PromotionEvaluationSkipReason.buyXGetYNotMet,
+              ),
+            );
+            continue;
+          }
+          applied.addAll(result);
       }
       if (eligibility.fxVersionIds.isNotEmpty) {
         for (var index = firstAppliedIndex; index < applied.length; index++) {
@@ -234,9 +255,20 @@ final class PromotionEvaluator {
       }
     }
     if (version.customerSegmentKeys.isNotEmpty) {
-      throw const PromotionEvaluationException(
-        PromotionEvaluationError.unsupportedCustomerSegmentPolicy,
-      );
+      final matchedSegments = version.customerSegmentKeys
+          .where(input.customerSegmentKeys.contains)
+          .length;
+      final segmentsMatch = switch (version.customerSegmentMatchMode) {
+        PromotionSegmentMatchMode.any => matchedSegments > 0,
+        PromotionSegmentMatchMode.all =>
+          matchedSegments == version.customerSegmentKeys.length,
+      };
+      if (!segmentsMatch) {
+        return (
+          reason: PromotionEvaluationSkipReason.customerSegmentMismatch,
+          fxVersionIds: List.unmodifiable(minimumFxIds.toSet()),
+        );
+      }
     }
     final firstOrderKey = version.firstOrderEligibilityKey;
     if (firstOrderKey != null) {
@@ -376,6 +408,183 @@ final class PromotionEvaluator {
       );
     }
     return applied;
+  }
+
+  static List<PromotionAppliedResult> _fixedLines(
+    PromotionDefinitionVersion version,
+    List<PromotionEvaluationLineInput> lines,
+    PromotionEvaluationInput input,
+  ) {
+    final grouped = <FxCurrency, List<PromotionEvaluationLineInput>>{};
+    for (final line in lines) {
+      grouped.putIfAbsent(line.currency, () => []).add(line);
+    }
+    if (version.fixedDiscountMultiplicity ==
+        PromotionFixedDiscountMultiplicity.perCart) {
+      if (grouped.length != 1) {
+        throw const PromotionEvaluationException(
+          PromotionEvaluationError.currencyMismatch,
+        );
+      }
+      final entry = grouped.entries.single;
+      final converted = version.valueCurrency == entry.key
+          ? (minor: version.valueNumerator!, versionId: 0)
+          : _convertMinor(
+              sourceMinor: version.valueNumerator!,
+              sourceCurrency: version.valueCurrency!,
+              targetCurrency: entry.key,
+              atUtc: input.atUtc,
+              fxVersions: input.fxVersions,
+            );
+      final basis = _sumLineTotals(entry.value);
+      final discount = converted.minor > basis ? basis : converted.minor;
+      return [
+        _applied(
+          version: version,
+          discount: discount,
+          currency: entry.key,
+          lines: entry.value,
+          isDeliveryDiscount: false,
+          fxVersionIds: converted.versionId == 0
+              ? const []
+              : [converted.versionId],
+        ),
+      ];
+    }
+
+    final applied = <PromotionAppliedResult>[];
+    for (final entry in grouped.entries) {
+      var discount = BigInt.zero;
+      final fxIds = <int>{};
+      for (final line in entry.value) {
+        final converted = version.valueCurrency == line.currency
+            ? (minor: version.valueNumerator!, versionId: 0)
+            : _convertMinor(
+                sourceMinor: version.valueNumerator!,
+                sourceCurrency: version.valueCurrency!,
+                targetCurrency: line.currency,
+                atUtc: input.atUtc,
+                fxVersions: input.fxVersions,
+              );
+        if (converted.versionId != 0) fxIds.add(converted.versionId);
+        final unitDiscount = converted.minor > line.unitPriceMinor
+            ? line.unitPriceMinor
+            : converted.minor;
+        discount += unitDiscount * BigInt.from(line.quantity);
+        _checkOutput(discount);
+      }
+      applied.add(
+        _applied(
+          version: version,
+          discount: discount,
+          currency: entry.key,
+          lines: entry.value,
+          isDeliveryDiscount: false,
+          fxVersionIds: fxIds.toList()..sort(),
+        ),
+      );
+    }
+    return applied;
+  }
+
+  static List<PromotionAppliedResult>? _buyXGetYLines(
+    PromotionDefinitionVersion version,
+    PromotionEvaluationInput input,
+    List<PromotionEvaluationLineInput> scopedLines,
+    int? remainingUsageCap,
+  ) {
+    final buyQuantity = version.buyQuantity!;
+    final getQuantity = version.getQuantity!;
+    final buyUnits = scopedLines
+        .where((line) => line.productId == version.buyProductId)
+        .fold(BigInt.zero, (total, line) => total + BigInt.from(line.quantity));
+    var repeatCount = buyUnits ~/ BigInt.from(buyQuantity);
+    if (remainingUsageCap != null &&
+        repeatCount > BigInt.from(remainingUsageCap)) {
+      repeatCount = BigInt.from(remainingUsageCap);
+    }
+    if (repeatCount <= BigInt.zero) return null;
+
+    final maxGetUnits = repeatCount * BigInt.from(getQuantity);
+    var remainingGetUnits = maxGetUnits;
+    final getLines = scopedLines.where(
+      (line) => line.productId == version.getProductId,
+    );
+    final discounts = <FxCurrency, BigInt>{};
+    final appliedLines = <FxCurrency, List<PromotionEvaluationLineInput>>{};
+    final fxIds = <FxCurrency, Set<int>>{};
+
+    for (final line in getLines) {
+      if (remainingGetUnits == BigInt.zero) break;
+      final lineQuantity = BigInt.from(line.quantity);
+      final eligibleUnits = lineQuantity < remainingGetUnits
+          ? lineQuantity
+          : remainingGetUnits;
+      final unitDiscount = switch (version.benefitKind!) {
+        PromotionBenefitKind.free => line.unitPriceMinor,
+        PromotionBenefitKind.percentage => _roundRatio(
+          line.unitPriceMinor * version.benefitNumerator!,
+          version.benefitDenominator!,
+          version.benefitRoundingMode!,
+        ),
+        PromotionBenefitKind.fixed => _fixedBenefitForUnit(
+          version,
+          line.currency,
+          input,
+          fxIds.putIfAbsent(line.currency, () => {}),
+        ),
+      };
+      final cappedUnitDiscount = unitDiscount > line.unitPriceMinor
+          ? line.unitPriceMinor
+          : unitDiscount;
+      discounts[line.currency] =
+          (discounts[line.currency] ?? BigInt.zero) +
+          cappedUnitDiscount * eligibleUnits;
+      _checkOutput(discounts[line.currency]!);
+      final partialLine = PromotionEvaluationLineInput(
+        lineKey: line.lineKey,
+        productId: line.productId,
+        storeId: line.storeId,
+        branchId: line.branchId,
+        quantity: eligibleUnits.toInt(),
+        unitPriceMinor: line.unitPriceMinor,
+        currency: line.currency,
+      );
+      appliedLines.putIfAbsent(line.currency, () => []).add(partialLine);
+      remainingGetUnits -= eligibleUnits;
+    }
+    if (appliedLines.isEmpty) return null;
+    return [
+      for (final entry in appliedLines.entries)
+        _applied(
+          version: version,
+          discount: discounts[entry.key]!,
+          currency: entry.key,
+          lines: entry.value,
+          isDeliveryDiscount: false,
+          fxVersionIds: (fxIds[entry.key] ?? const <int>{}).toList()..sort(),
+        ),
+    ];
+  }
+
+  static BigInt _fixedBenefitForUnit(
+    PromotionDefinitionVersion version,
+    FxCurrency targetCurrency,
+    PromotionEvaluationInput input,
+    Set<int> fxIds,
+  ) {
+    if (version.benefitCurrency == targetCurrency) {
+      return version.benefitNumerator!;
+    }
+    final converted = _convertMinor(
+      sourceMinor: version.benefitNumerator!,
+      sourceCurrency: version.benefitCurrency!,
+      targetCurrency: targetCurrency,
+      atUtc: input.atUtc,
+      fxVersions: input.fxVersions,
+    );
+    fxIds.add(converted.versionId);
+    return converted.minor;
   }
 
   static PromotionAppliedResult _deliveryPercentageLine(
@@ -607,6 +816,9 @@ final class PromotionEvaluator {
         input.lines.map((line) => line.lineKey).toSet().length !=
             input.lines.length ||
         input.customerSegmentKeys.any((key) => key.trim().isEmpty) ||
+        input.remainingUsageCapByPromotionVersionId.entries.any(
+          (entry) => entry.key <= 0 || entry.value < 0,
+        ) ||
         (input.deliveryFeeQuote != null &&
             input.deliveryFeeQuote!.totalMinor < 0)) {
       throw const PromotionEvaluationException(
