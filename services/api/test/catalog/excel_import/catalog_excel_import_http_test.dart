@@ -489,13 +489,23 @@ final class _Response {
   final Map<String, dynamic> body;
 }
 
+String _requiredSetting(Map<String, String> environment, String name) {
+  final value = environment[name]?.trim();
+  if (value == null || value.isEmpty) {
+    throw FormatException('Required environment variable $name is missing.');
+  }
+  return value;
+}
+
 _Settings _settings(Map<String, String> environment) => _Settings(
-  host: environment['TEST_POSTGRES_HOST'] ?? '127.0.0.1',
-  port: int.tryParse(environment['TEST_POSTGRES_PORT'] ?? '25432') ?? 25432,
-  database: environment['TEST_POSTGRES_DATABASE'] ?? 'delivery_t020_test',
-  username: environment['TEST_POSTGRES_USERNAME'] ?? 'delivery_t020_test',
-  password:
-      environment['TEST_POSTGRES_PASSWORD'] ?? 'placeholder-t020-db-password',
+  host: _requiredSetting(environment, 'PGHOST'),
+  port: int.parse(environment['PGPORT'] ?? '5432'),
+  database: _requiredSetting(environment, 'PGDATABASE'),
+  username: _requiredSetting(environment, 'PGUSER'),
+  password: _requiredSetting(environment, 'PGPASSWORD'),
+  sslMode: environment['PGSSLMODE'] == 'disable'
+      ? SslMode.disable
+      : SslMode.require,
 );
 
 Future<Connection> _connect(_Settings settings) => openPostgresConnection(
@@ -504,7 +514,7 @@ Future<Connection> _connect(_Settings settings) => openPostgresConnection(
   database: settings.database,
   username: settings.username,
   password: settings.password,
-  sslMode: SslMode.disable,
+  sslMode: settings.sslMode,
 );
 
 final class _Settings {
@@ -514,10 +524,12 @@ final class _Settings {
     required this.database,
     required this.username,
     required this.password,
+    required this.sslMode,
   });
   final String host;
   final int port;
   final String database;
   final String username;
   final String password;
+  final SslMode sslMode;
 }
