@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:delivery_marketplace_api/catalog/branch_items/branch_item.dart';
+import 'package:delivery_marketplace_api/catalog/money/minor_units.dart';
 import 'package:excel_plus/excel_plus.dart';
 
 import 'catalog_import.dart';
@@ -9,6 +10,13 @@ class CatalogXlsxParser {
   static const maxBytes = 5 * 1024 * 1024;
   static const maxWorksheetRows = 1002;
   static const maxWorksheetColumns = 32;
+  static final BigInt _maxSignedBigint = BigInt.from(catalogMaxSignedMinor);
+  // Excel stores numeric cells as IEEE-754 doubles. Beyond this minor-unit
+  // range, adjacent integer amounts cannot be represented exactly.
+  static final BigInt _maxExactDoubleInteger = BigInt.parse('9007199254740991');
+  // At 2^46 USD, a double's spacing is larger than one cent, so distinct
+  // cent amounts can collapse to the same Excel numeric cell value.
+  static const double _firstAmbiguousUsdCell = 70368744177664.0;
 
   static const _requiredHeaders = {
     'barcode',
@@ -206,12 +214,23 @@ class CatalogXlsxParser {
           return null;
         }
         final cellValue = cell.value;
-        final source = switch (cellValue) {
-          TextCellValue() => cellValue.value.toString().trim(),
-          IntCellValue() => cellValue.value.toString(),
-          DoubleCellValue() => cellValue.value.toString(),
-          _ => null,
-        };
+        final String? source;
+        if (cellValue is TextCellValue) {
+          source = cellValue.value.toString().trim();
+        } else if (cellValue is IntCellValue) {
+          source = cellValue.value.toString();
+        } else if (cellValue is DoubleCellValue) {
+          if (!cellValue.value.isFinite ||
+              (usd && cellValue.value.abs() >= _firstAmbiguousUsdCell)) {
+            rowErrors.add(
+              _error(rowNumber, name, 'numeric_precision_ambiguous'),
+            );
+            return null;
+          }
+          source = cellValue.value.toString();
+        } else {
+          source = null;
+        }
         if (source == null) {
           rowErrors.add(_error(rowNumber, name, 'invalid_amount'));
           return null;
@@ -224,16 +243,35 @@ class CatalogXlsxParser {
           return null;
         }
         final pieces = source.split('.');
-        final major = int.tryParse(pieces.first);
-        final fractional = usd && pieces.length == 2
-            ? int.tryParse(pieces[1].padRight(2, '0'))
-            : 0;
+        final BigInt? major = BigInt.tryParse(pieces.first);
+        final BigInt? fractional = usd && pieces.length == 2
+            ? BigInt.tryParse(pieces[1].padRight(2, '0'))
+            : BigInt.zero;
         if (major == null || fractional == null) {
           rowErrors.add(_error(rowNumber, name, 'invalid_amount'));
           return null;
         }
-        final minor = usd ? major * 100 + fractional : major;
-        if ((required && minor <= 0) || (!required && minor < 0)) {
+        final minor = usd ? major * BigInt.from(100) + fractional : major;
+        if (cellValue is IntCellValue && minor > _maxExactDoubleInteger) {
+          rowErrors.add(_error(rowNumber, name, 'numeric_precision_ambiguous'));
+          return null;
+        }
+        if (cellValue is DoubleCellValue) {
+          final roundTripped = usd ? minor.toDouble() / 100 : minor.toDouble();
+          if (minor > _maxExactDoubleInteger ||
+              roundTripped != cellValue.value) {
+            rowErrors.add(
+              _error(rowNumber, name, 'numeric_precision_ambiguous'),
+            );
+            return null;
+          }
+        }
+        if (minor > _maxSignedBigint) {
+          rowErrors.add(_error(rowNumber, name, 'amount_out_of_range'));
+          return null;
+        }
+        if ((required && minor <= BigInt.zero) ||
+            (!required && minor < BigInt.zero)) {
           rowErrors.add(
             _error(
               rowNumber,
@@ -243,7 +281,7 @@ class CatalogXlsxParser {
           );
           return null;
         }
-        return minor;
+        return minor.toInt();
       }
 
       final barcode = text('barcode', required: true);

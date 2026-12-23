@@ -461,6 +461,105 @@ void main() {
       http.close(force: true);
     }
   });
+  testWidgets(
+    'parses signed BIGINT price boundary exactly and rejects overflow',
+    (tester) async {
+      final posts = <Map<String, dynamic>>[];
+      final http = FakeApiHttpClient((method, uri, _, bodyText) {
+        if (method == 'GET' &&
+            uri.path == '/api/admin/catalog/branches/1/items') {
+          return (
+            statusCode: 200,
+            body: <String, Object?>{
+              'items': [_item(1, 42, 9223372036854775807, 9223372036854775807)],
+            },
+          );
+        }
+        if (method == 'POST' || method == 'PUT') {
+          final body = jsonDecode(bodyText) as Map<String, dynamic>;
+          posts.add(body);
+          return (statusCode: 201, body: <String, Object?>{'item': body});
+        }
+        return (statusCode: 200, body: <String, Object?>{'history': []});
+      });
+      final api = ApiClient(
+        baseUri: Uri.parse('http://fixture.test/'),
+        tokenStore: _TokenStore(),
+        httpClient: http,
+      );
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: BranchItemsPanel(
+                apiClient: api,
+                productId: 42,
+                branches: const [BranchItemBranchOption(id: 1, name: 'North')],
+                canView: true,
+                canAdd: true,
+                canEdit: true,
+                canDelete: false,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final usd = find.byKey(const Key('admin-branch-item-USD-original-42'));
+        final usdDiscount = find.byKey(
+          const Key('admin-branch-item-USD-discount-42'),
+        );
+        final lbp = find.byKey(const Key('admin-branch-item-LBP-original-42'));
+        const maxMinorUsd = '92233720368547758.07';
+        expect(tester.widget<TextFormField>(usd).controller?.text, maxMinorUsd);
+        await tester.enterText(usd, maxMinorUsd);
+        await tester.enterText(usdDiscount, maxMinorUsd);
+        await tester.enterText(lbp, '9223372036854775807');
+        expect(
+          tester.widget<TextFormField>(usd).validator!.call(maxMinorUsd),
+          isNull,
+        );
+        expect(
+          tester
+              .widget<TextFormField>(usdDiscount)
+              .validator!
+              .call(maxMinorUsd),
+          isNull,
+        );
+        expect(
+          tester
+              .widget<TextFormField>(lbp)
+              .validator!
+              .call('9223372036854775807'),
+          isNull,
+        );
+        await tester.tap(find.byKey(const Key('admin-branch-item-save-42')));
+        await tester.pumpAndSettle();
+        expect(posts, hasLength(1));
+        expect(posts.single['prices'], [
+          {
+            'currency': 'USD',
+            'originalMinor': 9223372036854775807,
+            'discountedMinor': 9223372036854775807,
+          },
+          {
+            'currency': 'LBP',
+            'originalMinor': 9223372036854775807,
+            'discountedMinor': null,
+          },
+        ]);
+
+        await tester.enterText(usd, '184467440737095517');
+        await tester.tap(find.byKey(const Key('admin-branch-item-save-42')));
+        await tester.pumpAndSettle();
+        expect(posts, hasLength(1));
+      } finally {
+        api.close(force: true);
+        http.close(force: true);
+      }
+    },
+  );
 }
 
 Map<String, Object?> _item(int branchId, int productId, int usd, int lbp) => {

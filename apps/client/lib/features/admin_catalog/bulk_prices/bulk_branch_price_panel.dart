@@ -399,9 +399,7 @@ final class _PriceDraft {
     String format(BranchItemPrice value, {required bool discount}) {
       final minor = discount ? value.discountedMinor : value.originalMinor;
       if (minor == null) return '';
-      return value.currency == 'USD'
-          ? (minor / 100).toStringAsFixed(2)
-          : '$minor';
+      return value.currency == 'USD' ? _formatUsdMinor(minor) : '$minor';
     }
 
     return _PriceDraft(
@@ -530,15 +528,21 @@ BranchItemPrice? _parseMoney(
 ) {
   int? minor(String value) {
     final text = value.trim();
-    if (currency == 'LBP')
-      return RegExp(r'^\d+$').hasMatch(text) ? int.tryParse(text) : null;
+    final maxMinor = BigInt.parse('9223372036854775807');
+    if (currency == 'LBP') {
+      if (!RegExp(r'^\d+$').hasMatch(text)) return null;
+      final amount = BigInt.tryParse(text);
+      return amount == null || amount > maxMinor ? null : amount.toInt();
+    }
     if (!RegExp(r'^\d+(?:\.\d{1,2})?$').hasMatch(text)) return null;
     final parts = text.split('.');
-    final whole = int.tryParse(parts.first);
-    final fraction = parts.length == 1
-        ? 0
-        : int.tryParse(parts.last.padRight(2, '0'));
-    return whole == null || fraction == null ? null : whole * 100 + fraction;
+    final whole = BigInt.tryParse(parts.first);
+    final fraction = BigInt.tryParse(
+      parts.length == 1 ? '0' : parts.last.padRight(2, '0'),
+    );
+    if (whole == null || fraction == null) return null;
+    final amount = whole * BigInt.from(100) + fraction;
+    return amount > maxMinor ? null : amount.toInt();
   }
 
   final originalMinor = minor(original);
@@ -556,4 +560,11 @@ BranchItemPrice? _parseMoney(
     originalMinor: originalMinor,
     discountedMinor: discountedMinor,
   );
+}
+
+String _formatUsdMinor(int minor) {
+  final amount = BigInt.from(minor).abs();
+  final whole = amount ~/ BigInt.from(100);
+  final fraction = (amount % BigInt.from(100)).toString().padLeft(2, '0');
+  return '${minor < 0 ? '-' : ''}$whole.$fraction';
 }

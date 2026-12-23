@@ -89,9 +89,9 @@ void main() {
             'products': [
               _productJson(
                 productId: 501,
-                priceUsd: 1299,
-                discountedUsd: 999,
-                priceLbp: 1450000,
+                priceUsd: 9223372036854775807,
+                discountedUsd: 9223372036854775806,
+                priceLbp: 9223372036854775807,
               ),
               _productJson(
                 productId: 502,
@@ -194,9 +194,24 @@ void main() {
     final firstUsdPrice = tester
         .widget<Text>(find.byKey(const Key('customer-price-original-USD')))
         .data;
+    expect(
+      firstUsdPrice!.replaceAll(RegExp(r'[^0-9]'), ''),
+      '9223372036854775807',
+    );
+    final firstDiscountedUsdPrice = tester
+        .widget<Text>(find.byKey(const Key('customer-price-discounted-USD')))
+        .data;
+    expect(
+      firstDiscountedUsdPrice!.replaceAll(RegExp(r'[^0-9]'), ''),
+      '9223372036854775806',
+    );
     final firstLbpPrice = tester
         .widget<Text>(find.byKey(const Key('customer-price-original-LBP')))
         .data;
+    expect(
+      firstLbpPrice!.replaceAll(RegExp(r'[^0-9]'), ''),
+      '9223372036854775807',
+    );
     expect(
       find.byKey(const Key('customer-product-images-501')),
       findsOneWidget,

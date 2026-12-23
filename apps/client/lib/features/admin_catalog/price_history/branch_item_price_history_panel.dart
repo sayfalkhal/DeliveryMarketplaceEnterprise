@@ -215,7 +215,8 @@ final class _BranchItemPriceHistoryPanelState
 
 String _money(int? minor, String currency) {
   if (minor == null) return '—';
-  return currency == 'USD'
-      ? '\$${(minor / 100).toStringAsFixed(2)}'
-      : '$minor LBP';
+  if (currency != 'USD') return '$minor LBP';
+  final whole = minor ~/ 100;
+  final fractional = (minor % 100).toString().padLeft(2, '0');
+  return '\$$whole.$fractional';
 }

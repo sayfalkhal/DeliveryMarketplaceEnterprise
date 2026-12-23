@@ -491,6 +491,68 @@ void main() {
         _price(afterOversize.body['items'] as List, productOne, 'USD'),
         1399,
       );
+      const maxSignedBigint = 0x7fffffffffffffff;
+      final maxBoundaryBulk = await _send(
+        client,
+        base,
+        'POST',
+        '/api/admin/catalog/branches/$branchOne/items/bulk-prices',
+        admin.accountId,
+        _payload('BIGINT-MAX', [
+          _entry(
+            productOne,
+            usd: maxSignedBigint,
+            usdDiscount: maxSignedBigint,
+            lbp: maxSignedBigint,
+            lbpDiscount: null,
+          ),
+        ]),
+      );
+      expect(maxBoundaryBulk.statusCode, HttpStatus.ok);
+      final historyAtMax = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/catalog/branches/$branchOne/items/$productOne/price-history',
+        admin.accountId,
+      );
+      final historyCountAtMax = (historyAtMax.body['history'] as List).length;
+      final aboveMaxBulk = await _sendJson(
+        client,
+        base,
+        'POST',
+        '/api/admin/catalog/branches/$branchOne/items/bulk-prices',
+        admin.accountId,
+        '{"changeReference":"BIGINT-ABOVE-MAX","entries":[{'
+            '"productId":$productOne,"prices":[{"currency":"USD",'
+            '"originalMinor":9223372036854775808,"discountedMinor":null},'
+            '{"currency":"LBP","originalMinor":12000000,'
+            '"discountedMinor":null}]}]}',
+      );
+      expect(aboveMaxBulk.statusCode, HttpStatus.badRequest);
+      final afterAboveMaxBulk = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/catalog/branches/$branchOne/items',
+        admin.accountId,
+      );
+      expect(
+        _price(afterAboveMaxBulk.body['items'] as List, productOne, 'USD'),
+        maxSignedBigint,
+      );
+      final historyAfterAboveMax = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/catalog/branches/$branchOne/items/$productOne/price-history',
+        admin.accountId,
+      );
+      expect(
+        (historyAfterAboveMax.body['history'] as List),
+        hasLength(historyCountAtMax),
+        reason: 'out-of-range bulk input must not update prices or history',
+      );
 
       final addDenied = await _send(
         client,
@@ -685,6 +747,28 @@ Future<_Response> _send(
     request.headers.contentType = ContentType.json;
     request.write(jsonEncode(body));
   }
+  final response = await request.close();
+  final text = await response.transform(utf8.decoder).join();
+  return _Response(
+    response.statusCode,
+    text.isEmpty
+        ? <String, Object?>{}
+        : jsonDecode(text) as Map<String, Object?>,
+  );
+}
+
+Future<_Response> _sendJson(
+  HttpClient client,
+  Uri base,
+  String method,
+  String path,
+  int actorId,
+  String body,
+) async {
+  final request = await client.openUrl(method, base.resolve(path));
+  request.headers.set('x-test-actor', '$actorId');
+  request.headers.contentType = ContentType.json;
+  request.write(body);
   final response = await request.close();
   final text = await response.transform(utf8.decoder).join();
   return _Response(

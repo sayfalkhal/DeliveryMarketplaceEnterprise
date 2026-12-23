@@ -204,7 +204,7 @@ final class _CustomerCatalogScreenState extends State<CustomerCatalogScreen> {
                                       crossAxisCount: columns,
                                       crossAxisSpacing: 12,
                                       mainAxisSpacing: 12,
-                                      mainAxisExtent: 390,
+                                      mainAxisExtent: 500,
                                     ),
                                 itemBuilder: (context, index) => _ProductCard(
                                   key: ValueKey(
@@ -612,9 +612,12 @@ final class _PriceLine extends StatelessWidget {
   }
 
   String _amount(int minor) {
-    final amount = price.currency == 'USD' ? minor / 100 : minor.toDouble();
     final formatter = NumberFormat.decimalPattern(languageCode);
-    return formatter.format(amount);
+    if (price.currency != 'USD') return formatter.format(minor);
+
+    final whole = minor ~/ 100;
+    final fractional = (minor % 100).toString().padLeft(2, '0');
+    return '${formatter.format(whole)}${formatter.symbols.DECIMAL_SEP}$fractional';
   }
 }
 

@@ -340,6 +340,82 @@ void main() {
         },
       );
       expect(rejectedMoney.statusCode, HttpStatus.badRequest);
+      const maxSignedBigint = 0x7fffffffffffffff;
+      final maxMoney = await _send(
+        client,
+        base,
+        'PUT',
+        '/api/admin/catalog/branches/$branchOne/items/$productId',
+        admin.accountId,
+        {
+          'availability': 'unavailable',
+          'substituteProductId': null,
+          'prices': [
+            {
+              'currency': 'USD',
+              'originalMinor': maxSignedBigint,
+              'discountedMinor': maxSignedBigint,
+            },
+            {
+              'currency': 'LBP',
+              'originalMinor': maxSignedBigint,
+              'discountedMinor': null,
+            },
+          ],
+        },
+      );
+      expect(maxMoney.statusCode, HttpStatus.ok);
+      final maxHistory = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/catalog/branches/$branchOne/items/$productId/price-history',
+        admin.accountId,
+      );
+      final historyCountAtMax = (maxHistory.body['history'] as List)
+          .where((row) => (row as Map)['oldOriginalMinor'] != null)
+          .length;
+      final aboveMaxMoney = await _sendJson(
+        client,
+        base,
+        'PUT',
+        '/api/admin/catalog/branches/$branchOne/items/$productId',
+        admin.accountId,
+        '{"availability":"available","substituteProductId":null,'
+            '"prices":[{"currency":"USD",'
+            '"originalMinor":9223372036854775808,"discountedMinor":null},'
+            '{"currency":"LBP","originalMinor":11000000,'
+            '"discountedMinor":null}]}',
+      );
+      expect(aboveMaxMoney.statusCode, HttpStatus.badRequest);
+      final afterAboveMax = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/catalog/branches/$branchOne/items',
+        admin.accountId,
+      );
+      final maxItem = (afterAboveMax.body['items'] as List).single as Map;
+      expect(maxItem['availability'], 'unavailable');
+      final maxUsd = (maxItem['prices'] as List).cast<Map>().singleWhere(
+        (row) => row['currency'] == 'USD',
+      );
+      expect(maxUsd['originalMinor'], maxSignedBigint);
+      expect(maxUsd['discountedMinor'], maxSignedBigint);
+      final historyAfterAboveMax = await _send(
+        client,
+        base,
+        'GET',
+        '/api/admin/catalog/branches/$branchOne/items/$productId/price-history',
+        admin.accountId,
+      );
+      expect(
+        (historyAfterAboveMax.body['history'] as List)
+            .where((row) => (row as Map)['oldOriginalMinor'] != null)
+            .length,
+        historyCountAtMax,
+        reason: 'out-of-range input must leave prices and history unchanged',
+      );
       final selfSubstitute = await _send(
         client,
         base,
@@ -473,6 +549,28 @@ Future<_Response> _send(
     request.headers.contentType = ContentType.json;
     request.write(jsonEncode(body));
   }
+  final response = await request.close();
+  final text = await response.transform(utf8.decoder).join();
+  return _Response(
+    response.statusCode,
+    text.isEmpty
+        ? <String, Object?>{}
+        : jsonDecode(text) as Map<String, Object?>,
+  );
+}
+
+Future<_Response> _sendJson(
+  HttpClient client,
+  Uri base,
+  String method,
+  String path,
+  int actorId,
+  String body,
+) async {
+  final request = await client.openUrl(method, base.resolve(path));
+  request.headers.set('x-test-actor', '$actorId');
+  request.headers.contentType = ContentType.json;
+  request.write(body);
   final response = await request.close();
   final text = await response.transform(utf8.decoder).join();
   return _Response(
