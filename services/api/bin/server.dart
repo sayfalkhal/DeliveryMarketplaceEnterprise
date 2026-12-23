@@ -28,10 +28,13 @@ import 'package:delivery_marketplace_api/http/catalog/variant_routes.dart';
 import 'package:delivery_marketplace_api/http/catalog/product_media_routes.dart';
 import 'package:delivery_marketplace_api/http/catalog/catalog_read_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/fx/fx_rate_routes.dart';
+import 'package:delivery_marketplace_api/http/pricing/fees/delivery_fee_routes.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_event_policy.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
 import 'package:delivery_marketplace_api/pricing/fx/fx_rate_repository.dart';
 import 'package:delivery_marketplace_api/pricing/fx/fx_rate_service.dart';
+import 'package:delivery_marketplace_api/pricing/delivery_fees/delivery_fee_repository.dart';
+import 'package:delivery_marketplace_api/pricing/delivery_fees/delivery_fee_service.dart';
 import 'package:delivery_marketplace_api/stores/store_repository.dart';
 import 'package:delivery_marketplace_api/stores/store_service.dart';
 import 'package:delivery_marketplace_api/catalog/products/product_catalog_repository.dart';
@@ -136,10 +139,17 @@ Future<void> main(List<String> args) async {
       accountResourceKey: resourceKeys.account,
       sensitiveApprovalService: approvals,
     );
+    final fxRateRepository = FxRateRepository(connection);
     final fxRates = FxRateService(
-      repository: FxRateRepository(connection),
+      repository: fxRateRepository,
       authorization: authorization,
       approvals: approvals,
+    );
+    final deliveryFees = DeliveryFeeService(
+      repository: DeliveryFeeRepository(connection),
+      authorization: authorization,
+      approvals: approvals,
+      fxRates: fxRateRepository,
     );
     final customerOtp = CustomerOtpService(
       auditEvents: auditEvents,
@@ -224,6 +234,7 @@ Future<void> main(List<String> args) async {
         CatalogReadService(CatalogReadRepository(connection)),
       ),
       fxRateRoutes: FxRateRoutes(fxRates),
+      deliveryFeeRoutes: DeliveryFeeRoutes(deliveryFees),
       productVariantRoutes: ProductVariantRoutes(productVariants),
       productMediaRoutes: ProductMediaRoutes(productMedia),
       tlsConfig: tlsConfig,
