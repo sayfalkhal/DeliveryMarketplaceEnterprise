@@ -284,6 +284,7 @@ final class MerchantAgreementService {
       actorAccountId,
       AuthorizationAction.view,
       'subscriptions.list',
+      operationKey: 'admin.pricing.merchant_subscriptions.list',
     );
     return _repository.listSubscriptionsVisible(
       actorAccountId: actorAccountId,
@@ -316,6 +317,7 @@ final class MerchantAgreementService {
       actorAccountId,
       AuthorizationAction.add,
       'subscriptions.create',
+      operationKey: 'admin.pricing.merchant_subscriptions.create',
     );
     if (!await _repository.storeExists(storeId)) {
       throw const MerchantAgreementValidationException('Unknown store.');
@@ -345,7 +347,7 @@ final class MerchantAgreementService {
       actorAccountId,
       versionId,
       AuthorizationAction.edit,
-      'subscriptions.approval.request',
+      'approval.request',
     );
     return _repository.transaction((transaction) async {
       final current = await _repository.findSubscriptionById(
@@ -392,7 +394,7 @@ final class MerchantAgreementService {
       actorAccountId,
       versionId,
       AuthorizationAction.edit,
-      'subscriptions.activate',
+      'activate',
     );
     try {
       return await _approvals.executeApproved<MerchantSubscriptionVersion>(
@@ -459,8 +461,9 @@ final class MerchantAgreementService {
   Future<void> _requireAction(
     int actorAccountId,
     AuthorizationAction action,
-    String operation,
-  ) async {
+    String operation, {
+    String? operationKey,
+  }) async {
     if (actorAccountId <= 0 ||
         !await _authorization.allowsAction(
           accountId: actorAccountId,
@@ -469,7 +472,8 @@ final class MerchantAgreementService {
         )) {
       await _repository.appendAudit(
         actorAccountId: actorAccountId,
-        operationKey: 'admin.pricing.merchant_agreements.$operation',
+        operationKey:
+            operationKey ?? 'admin.pricing.merchant_agreements.$operation',
         resultKey: 'denied',
       );
       throw const MerchantAgreementAuthorizationException();
