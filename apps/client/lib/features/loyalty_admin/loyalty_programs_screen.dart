@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:delivery_marketplace_client/features/promotions_admin/feature_copy.dart';
 import 'package:delivery_marketplace_client/features/loyalty_admin/loyalty_service.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 final class LoyaltyProgramsScreen extends StatefulWidget {

@@ -24,6 +24,7 @@ import 'package:delivery_marketplace_client/features/authorizations/authorizatio
 import 'package:delivery_marketplace_client/features/authorizations/authorization_service.dart';
 import 'package:delivery_marketplace_client/features/sessions/session_screen.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 final class AdminShell extends StatefulWidget {

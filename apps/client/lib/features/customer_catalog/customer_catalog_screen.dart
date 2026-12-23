@@ -7,6 +7,7 @@ import 'package:delivery_marketplace_client/features/loyalty_admin/loyalty_self_
 import 'package:delivery_marketplace_client/features/loyalty_admin/loyalty_service.dart';
 import 'package:delivery_marketplace_client/features/promotions_admin/feature_copy.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 

@@ -1,5 +1,6 @@
 import 'package:delivery_marketplace_client/features/promotions_admin/feature_copy.dart';
 import 'package:delivery_marketplace_client/features/promotions_admin/promotion_coupons_service.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 final class PromotionCouponsScreen extends StatefulWidget {
