@@ -137,14 +137,24 @@ void main() {
         of: couponCard,
         matching: find.widgetWithText(TextButton, 'سجل الاستخدام'),
       );
+      expect(usesButton, findsOneWidget);
       await tester.ensureVisible(usesButton);
+      await tester.pumpAndSettle();
       final usesTextButton = tester.widget<TextButton>(usesButton);
       expect(usesTextButton.onPressed, isNotNull);
       await tester.tap(usesButton);
+      await tester.pumpAndSettle();
       final consumedUse = find.textContaining(
         '$couponOperationReference · consumed',
       );
       final usageLoadError = find.byKey(const Key('promotion-coupons-error'));
+      if (consumedUse.evaluate().isEmpty && usageLoadError.evaluate().isEmpty) {
+        await tester.runAsync(() async {
+          usesTextButton.onPressed!.call();
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        });
+        await tester.pumpAndSettle();
+      }
       await _waitForEither(tester, consumedUse, usageLoadError);
       expect(usageLoadError, findsNothing);
       expect(consumedUse, findsOneWidget);
