@@ -465,10 +465,18 @@ Future<Connection> _connect(Map<String, String> env) => openPostgresConnection(
   port: int.parse(env['PGPORT'] ?? '5432'),
   database: env['PGDATABASE'] ?? (throw StateError('PGDATABASE is required')),
   username: env['PGUSER'] ?? (throw StateError('PGUSER is required')),
-  password: env['PGPASSWORD'] ?? (throw StateError('PGPASSWORD is required')),
+  password: _requiredSetting(env, 'PGPASSWORD'),
   sslMode: switch (env['PGSSLMODE'] ?? 'disable') {
     'disable' => SslMode.disable,
     'require' => SslMode.require,
     _ => throw StateError('T050 seeder supports PGSSLMODE=disable or require.'),
   },
 );
+
+String _requiredSetting(Map<String, String> env, String name) {
+  final value = env[name];
+  if (value == null || value.isEmpty) {
+    throw StateError('$name is required.');
+  }
+  return value;
+}

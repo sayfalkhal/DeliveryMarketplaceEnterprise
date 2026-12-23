@@ -60,8 +60,8 @@ void main() {
         final data = await fixture.seedT050Fixture(connection);
         final manager = data['managerSession']! as Map<String, Object?>;
         final customer = data['customerSession']! as Map<String, Object?>;
-        final managerToken = manager['token']! as String;
-        final customerToken = customer['token']! as String;
+        final managerToken = manager['token'] as String;
+        final customerToken = customer['token'] as String;
 
         final audit = AuditEventStore(connection);
         final customerPolicy = AccountEligibilityPolicy(
@@ -335,10 +335,18 @@ Future<Connection> _connect(Map<String, String> env) => openPostgresConnection(
   port: int.parse(env['PGPORT'] ?? '5432'),
   database: env['PGDATABASE'] ?? (throw StateError('PGDATABASE is required')),
   username: env['PGUSER'] ?? (throw StateError('PGUSER is required')),
-  password: env['PGPASSWORD'] ?? (throw StateError('PGPASSWORD is required')),
+  password: _requiredSetting(env, 'PGPASSWORD'),
   sslMode: switch (env['PGSSLMODE'] ?? 'disable') {
     'disable' => SslMode.disable,
     'require' => SslMode.require,
     _ => throw StateError('T050 test supports PGSSLMODE=disable or require.'),
   },
 );
+
+String _requiredSetting(Map<String, String> env, String name) {
+  final value = env[name];
+  if (value == null || value.isEmpty) {
+    throw StateError('$name is required.');
+  }
+  return value;
+}
