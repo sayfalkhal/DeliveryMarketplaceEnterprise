@@ -14,6 +14,9 @@ class CatalogXlsxParser {
   // Excel stores numeric cells as IEEE-754 doubles. Beyond this minor-unit
   // range, adjacent integer amounts cannot be represented exactly.
   static final BigInt _maxExactDoubleInteger = BigInt.parse('9007199254740991');
+  // At 2^46 USD, a double's spacing is larger than one cent, so distinct
+  // cent amounts can collapse to the same Excel numeric cell value.
+  static const double _firstAmbiguousUsdCell = 70368744177664.0;
 
   static const _requiredHeaders = {
     'barcode',
@@ -217,7 +220,8 @@ class CatalogXlsxParser {
         } else if (cellValue is IntCellValue) {
           source = cellValue.value.toString();
         } else if (cellValue is DoubleCellValue) {
-          if (!cellValue.value.isFinite) {
+          if (!cellValue.value.isFinite ||
+              (usd && cellValue.value.abs() >= _firstAmbiguousUsdCell)) {
             rowErrors.add(
               _error(rowNumber, name, 'numeric_precision_ambiguous'),
             );

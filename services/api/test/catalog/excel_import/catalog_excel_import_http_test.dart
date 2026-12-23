@@ -130,6 +130,19 @@ void main() {
           expectedMinor,
         );
       }
+
+      expect(90071992547409.90, 90071992547409.91);
+      final ambiguousAdjacentCents = parseMoney(
+        DoubleCellValue(90071992547409.91),
+        IntCellValue(1),
+      );
+      expect(ambiguousAdjacentCents.validRows, 0);
+      expect(
+        ambiguousAdjacentCents.errors.any(
+          (error) => error.code == 'numeric_precision_ambiguous',
+        ),
+        isTrue,
+      );
     },
   );
 
