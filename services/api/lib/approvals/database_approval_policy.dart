@@ -41,6 +41,11 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
       'admin.pricing.merchant_subscriptions.activate';
   static const merchantSubscriptionVersionResourceKey =
       'pricing.merchant_subscription.version';
+  static const promotionDefinitionActivationOperationKey =
+      'admin.promotions.definitions.activate';
+  static const promotionDefinitionVersionResourceKey =
+      'promotion.definition.version';
+  static const promotionDefinitionsScreenKey = 'admin.promotions.definitions';
 
   final Connection _connection;
   final Set<String> _eligibleStatusKeys;
@@ -132,6 +137,25 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
         transaction: transaction,
       );
     }
+    if (operationKey == promotionDefinitionActivationOperationKey) {
+      final versionId = _versionId(targetRecordKey);
+      if (targetResourceKey != promotionDefinitionVersionResourceKey ||
+          versionId == null ||
+          !_hasValidVersionOperationParameters(
+            operationParameters,
+            versionId,
+          )) {
+        return false;
+      }
+      return _hasScopedAction(
+        accountId: requesterAccountId,
+        screenKey: promotionDefinitionsScreenKey,
+        actionKey: 'edit',
+        resourceKey: promotionDefinitionVersionResourceKey,
+        recordKey: targetRecordKey,
+        transaction: transaction,
+      );
+    }
     if (operationKey != 'admin.account.credentials.set' ||
         targetResourceKey != _accountResourceKey ||
         int.tryParse(targetRecordKey) == null ||
@@ -215,6 +239,16 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
         parameterName: 'subscriptionVersionId',
       );
     }
+    if (request.operationKey == promotionDefinitionActivationOperationKey) {
+      return _reviewerCanAccessVersionRequest(
+        reviewerAccountId: reviewerAccountId,
+        request: request,
+        transaction: transaction,
+        operationKey: promotionDefinitionActivationOperationKey,
+        resourceKey: promotionDefinitionVersionResourceKey,
+        parameterName: 'versionId',
+      );
+    }
     final canAccess = await _reviewerCanAccessRequest(
       reviewerAccountId: reviewerAccountId,
       request: request,
@@ -274,6 +308,16 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
         operationKey: merchantSubscriptionActivationOperationKey,
         resourceKey: merchantSubscriptionVersionResourceKey,
         parameterName: 'subscriptionVersionId',
+      );
+    }
+    if (request.operationKey == promotionDefinitionActivationOperationKey) {
+      return _reviewerCanAccessVersionRequest(
+        reviewerAccountId: reviewerAccountId,
+        request: request,
+        transaction: transaction,
+        operationKey: promotionDefinitionActivationOperationKey,
+        resourceKey: promotionDefinitionVersionResourceKey,
+        parameterName: 'versionId',
       );
     }
     final targetAccountId = int.tryParse(request.targetRecordKey);
