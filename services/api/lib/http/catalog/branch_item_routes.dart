@@ -172,6 +172,8 @@ final class BranchItemRoutes {
     'newOriginalMinor': value.newOriginalMinor,
     'newDiscountedMinor': value.newDiscountedMinor,
     'changedAt': value.changedAt.toUtc().toIso8601String(),
+    'changedByAccountId': value.changedByAccountId,
+    'changeReference': value.changeReference,
   };
 
   bool _availability(Object? value) => switch (value) {

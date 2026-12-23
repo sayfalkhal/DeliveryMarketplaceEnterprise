@@ -7,6 +7,8 @@ import 'package:postgres/postgres.dart';
 import 'bulk_price.dart';
 import 'bulk_price_repository.dart';
 
+const int maxBulkPriceEntries = 100;
+
 class BulkPriceService {
   BulkPriceService(this._repository, this._authorization);
 
@@ -28,8 +30,10 @@ class BulkPriceService {
         'changeReference must contain 1 to 128 characters.',
       );
     }
-    if (entries.isEmpty) {
-      throw const FormatException('At least one price entry is required.');
+    if (entries.isEmpty || entries.length > maxBulkPriceEntries) {
+      throw FormatException(
+        'Price entries must contain 1 to $maxBulkPriceEntries products.',
+      );
     }
     final productIds = <int>{};
     final validated = <BulkPriceEntry>[];

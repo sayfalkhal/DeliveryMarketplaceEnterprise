@@ -267,5 +267,17 @@
   "invalidPrice": "أدخل أسعاراً وخصومات موجبة وصحيحة.",
   "noBranchItems": "لا توجد فروع أو منتجات فروع متاحة.",
   "usdCurrency": "دولار أمريكي",
-  "lbpCurrency": "ليرة لبنانية"
+  "lbpCurrency": "ليرة لبنانية",
+  "bulkPriceTitle": "تعديل أسعار الفروع جماعياً",
+  "bulkPriceSelectAll": "تحديد جميع منتجات الفرع",
+  "bulkPriceSelectItems": "اختر المنتجات المطلوب تعديلها",
+  "bulkPriceReference": "مرجع التعديل",
+  "bulkPriceApply": "تطبيق الأسعار",
+  "bulkPriceApplied": "تم تحديث أسعار الفرع.",
+  "bulkPriceNoSelection": "اختر منتجاً واحداً على الأقل من الفرع.",
+  "priceHistoryTitle": "سجل الأسعار",
+  "priceHistoryEmpty": "لم تُسجل تغييرات أسعار.",
+  "priceHistoryLoadFailed": "تعذر تحميل سجل الأسعار.",
+  "priceHistoryRetry": "إعادة محاولة تحميل سجل الأسعار",
+  "priceHistoryChangedByReference": "عدّل بواسطة / المرجع"
 }

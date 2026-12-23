@@ -94,7 +94,7 @@ void main() {
       await tester.enterText(find.byType(TextFormField).at(5), '10');
       final saveButton = find.byKey(const Key('admin-catalog-product-save'));
       await tester.ensureVisible(saveButton);
-      await tester.pump();
+      await tester.pumpAndSettle();
       await tester.tap(saveButton);
       await tester.pumpAndSettle();
       expect(find.text(l10n.catalogSaveFailed), findsOneWidget);

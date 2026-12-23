@@ -1691,6 +1691,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'LBP'**
   String get lbpCurrency;
+
+  /// No description provided for @bulkPriceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Bulk branch price update'**
+  String get bulkPriceTitle;
+
+  /// No description provided for @bulkPriceSelectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all branch products'**
+  String get bulkPriceSelectAll;
+
+  /// No description provided for @bulkPriceSelectItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Select products to update'**
+  String get bulkPriceSelectItems;
+
+  /// No description provided for @bulkPriceReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Change reference'**
+  String get bulkPriceReference;
+
+  /// No description provided for @bulkPriceApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply prices'**
+  String get bulkPriceApply;
+
+  /// No description provided for @bulkPriceApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch prices updated.'**
+  String get bulkPriceApplied;
+
+  /// No description provided for @bulkPriceNoSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Select at least one branch product.'**
+  String get bulkPriceNoSelection;
+
+  /// No description provided for @priceHistoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Price history'**
+  String get priceHistoryTitle;
+
+  /// No description provided for @priceHistoryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No price changes have been recorded.'**
+  String get priceHistoryEmpty;
+
+  /// No description provided for @priceHistoryLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load price history.'**
+  String get priceHistoryLoadFailed;
+
+  /// No description provided for @priceHistoryRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry loading price history'**
+  String get priceHistoryRetry;
+
+  /// No description provided for @priceHistoryChangedByReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed by / reference'**
+  String get priceHistoryChangedByReference;
 }
 
 class _AppLocalizationsDelegate

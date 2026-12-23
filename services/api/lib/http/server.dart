@@ -21,6 +21,7 @@ import 'catalog/product_routes.dart';
 import 'catalog/variant_routes.dart';
 import 'catalog/product_media_routes.dart';
 import 'catalog/branch_item_routes.dart';
+import 'catalog/bulk_price_routes.dart';
 import 'authentication/bearer_token_middleware.dart';
 
 Future<HttpServer> startApiServer({
@@ -37,6 +38,7 @@ Future<HttpServer> startApiServer({
   ProductVariantRoutes? productVariantRoutes,
   ProductMediaRoutes? productMediaRoutes,
   BranchItemRoutes? branchItemRoutes,
+  BulkPriceRoutes? bulkPriceRoutes,
   ApiServerTlsConfig? tlsConfig,
   bool allowInsecureHttpForTests = false,
   int port = 8080,
@@ -85,6 +87,7 @@ Future<HttpServer> startApiServer({
         productVariantRoutes,
         productMediaRoutes,
         branchItemRoutes,
+        bulkPriceRoutes,
         suspiciousEventsApi,
         approvalRoutes,
         authentication,
@@ -107,6 +110,7 @@ Future<void> _handleRequest(
   ProductVariantRoutes? productVariantRoutes,
   ProductMediaRoutes? productMediaRoutes,
   BranchItemRoutes? branchItemRoutes,
+  BulkPriceRoutes? bulkPriceRoutes,
   SuspiciousEventsApi? suspiciousEventsApi,
   SensitiveApprovalRoutes? approvalRoutes,
   BearerTokenMiddleware authentication,
@@ -194,6 +198,9 @@ Future<void> _handleRequest(
     final isBranchItemRoute =
         activeBranchItemRoutes != null &&
         activeBranchItemRoutes.matches(request);
+    final activeBulkPriceRoutes = bulkPriceRoutes;
+    final isBulkPriceRoute =
+        activeBulkPriceRoutes != null && activeBulkPriceRoutes.matches(request);
     final activeApprovalRoutes = approvalRoutes;
     final isSensitiveApprovalRoute =
         activeApprovalRoutes != null && activeApprovalRoutes.matches(request);
@@ -212,6 +219,7 @@ Future<void> _handleRequest(
         isProductVariantRoute ||
         isProductMediaRoute ||
         isBranchItemRoute ||
+        isBulkPriceRoute ||
         isSuspiciousEventsRoute ||
         isSensitiveApprovalRoute ||
         (request.method == 'GET' &&
@@ -261,6 +269,8 @@ Future<void> _handleRequest(
         (isProductMediaRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
         (isBranchItemRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isBulkPriceRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
         (isCustomerIdentityRoute &&
             claims.principalKind != SessionPrincipalKind.customer)) {
@@ -325,6 +335,14 @@ Future<void> _handleRequest(
 
     if (isBranchItemRoute) {
       await activeBranchItemRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isBulkPriceRoute) {
+      await activeBulkPriceRoutes.handle(
         request,
         actorAccountId: claims.accountId,
       );
