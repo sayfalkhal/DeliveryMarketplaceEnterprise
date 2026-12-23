@@ -70,10 +70,15 @@ final class QuoteService {
       stored.publicSnapshot.publicVersionRefs,
       current.publicSnapshot.publicVersionRefs,
     );
-    if (!_sameJson(
+    final publicPricingChanged = !_sameJson(
       stored.publicSnapshot.toJson(),
       current.publicSnapshot.toJson(),
-    )) {
+    );
+    final anySourceChanged = !_sameJson(
+      stored.sourceVersions,
+      current.sourceVersions,
+    );
+    if (publicPricingChanged || anySourceChanged) {
       changedRefs.add('quotePricing');
     }
     return QuoteValidationResult(
