@@ -135,7 +135,7 @@ void main() {
       final couponCard = find.byKey(Key('promotion-coupon-$couponId'));
       final usesButton = find.descendant(
         of: couponCard,
-        matching: find.text('سجل الاستخدام'),
+        matching: find.widgetWithText(TextButton, 'سجل الاستخدام'),
       );
       await tester.ensureVisible(usesButton);
       final usesTextButton = tester.widget<TextButton>(usesButton);
