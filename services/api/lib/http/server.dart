@@ -30,6 +30,7 @@ import 'pricing/fees/delivery_fee_routes.dart';
 import 'pricing/agreements/merchant_agreement_routes.dart';
 import 'promotions/definitions/promotion_definition_routes.dart';
 import 'promotions/coupons/promotion_coupon_routes.dart';
+import 'loyalty/loyalty_routes.dart';
 
 Future<HttpServer> startApiServer({
   required CustomerOtpService customerOtpService,
@@ -53,6 +54,7 @@ Future<HttpServer> startApiServer({
   MerchantAgreementRoutes? merchantAgreementRoutes,
   PromotionDefinitionRoutes? promotionDefinitionRoutes,
   PromotionCouponRoutes? promotionCouponRoutes,
+  LoyaltyRoutes? loyaltyRoutes,
   ApiServerTlsConfig? tlsConfig,
   bool allowInsecureHttpForTests = false,
   int port = 8080,
@@ -109,6 +111,7 @@ Future<HttpServer> startApiServer({
         merchantAgreementRoutes,
         promotionDefinitionRoutes,
         promotionCouponRoutes,
+        loyaltyRoutes,
         suspiciousEventsApi,
         approvalRoutes,
         authentication,
@@ -139,6 +142,7 @@ Future<void> _handleRequest(
   MerchantAgreementRoutes? merchantAgreementRoutes,
   PromotionDefinitionRoutes? promotionDefinitionRoutes,
   PromotionCouponRoutes? promotionCouponRoutes,
+  LoyaltyRoutes? loyaltyRoutes,
   SuspiciousEventsApi? suspiciousEventsApi,
   SensitiveApprovalRoutes? approvalRoutes,
   BearerTokenMiddleware authentication,
@@ -258,6 +262,9 @@ Future<void> _handleRequest(
     final isPromotionCouponRoute =
         activePromotionCouponRoutes != null &&
         activePromotionCouponRoutes.matches(request);
+    final activeLoyaltyRoutes = loyaltyRoutes;
+    final isLoyaltyRoute =
+        activeLoyaltyRoutes != null && activeLoyaltyRoutes.matches(request);
     final activeApprovalRoutes = approvalRoutes;
     final isSensitiveApprovalRoute =
         activeApprovalRoutes != null && activeApprovalRoutes.matches(request);
@@ -283,6 +290,7 @@ Future<void> _handleRequest(
         isMerchantAgreementRoute ||
         isPromotionDefinitionRoute ||
         isPromotionCouponRoute ||
+        isLoyaltyRoute ||
         isSuspiciousEventsRoute ||
         isSensitiveApprovalRoute ||
         (request.method == 'GET' &&
@@ -347,6 +355,11 @@ Future<void> _handleRequest(
             claims.principalKind != SessionPrincipalKind.employee) ||
         (isPromotionCouponRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
+        (isLoyaltyRoute &&
+            ((path.startsWith('/api/admin/loyalty/') &&
+                    claims.principalKind != SessionPrincipalKind.employee) ||
+                (path.startsWith('/api/loyalty/') &&
+                    claims.principalKind != SessionPrincipalKind.customer))) ||
         (isCustomerIdentityRoute &&
             claims.principalKind != SessionPrincipalKind.customer)) {
       await _respond(request.response, HttpStatus.unauthorized, {
@@ -469,6 +482,11 @@ Future<void> _handleRequest(
         request,
         actorAccountId: claims.accountId,
       );
+      return;
+    }
+
+    if (isLoyaltyRoute) {
+      await activeLoyaltyRoutes.handle(request, claims: claims);
       return;
     }
 
