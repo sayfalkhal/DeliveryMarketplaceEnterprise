@@ -114,6 +114,22 @@ void main() {
       final fractional = parseMoney(DoubleCellValue(1.25), IntCellValue(1));
       expect(fractional.validRows, 1);
       expect(fractional.rows.single.prices.first.originalMinor, 125);
+
+      for (final (amount, expectedMinor) in [
+        (0.29, 29),
+        (0.58, 58),
+        (19.99, 1999),
+      ]) {
+        final commonDecimal = parseMoney(
+          DoubleCellValue(amount),
+          IntCellValue(1),
+        );
+        expect(commonDecimal.validRows, 1, reason: 'USD $amount is exact');
+        expect(
+          commonDecimal.rows.single.prices.first.originalMinor,
+          expectedMinor,
+        );
+      }
     },
   );
 

@@ -217,11 +217,7 @@ class CatalogXlsxParser {
         } else if (cellValue is IntCellValue) {
           source = cellValue.value.toString();
         } else if (cellValue is DoubleCellValue) {
-          final scaled = cellValue.value * (usd ? 100 : 1);
-          if (!cellValue.value.isFinite ||
-              !scaled.isFinite ||
-              scaled != scaled.roundToDouble() ||
-              scaled.abs() > _maxExactDoubleInteger.toDouble()) {
+          if (!cellValue.value.isFinite) {
             rowErrors.add(
               _error(rowNumber, name, 'numeric_precision_ambiguous'),
             );
@@ -255,6 +251,16 @@ class CatalogXlsxParser {
         if (cellValue is IntCellValue && minor > _maxExactDoubleInteger) {
           rowErrors.add(_error(rowNumber, name, 'numeric_precision_ambiguous'));
           return null;
+        }
+        if (cellValue is DoubleCellValue) {
+          final roundTripped = usd ? minor.toDouble() / 100 : minor.toDouble();
+          if (minor > _maxExactDoubleInteger ||
+              roundTripped != cellValue.value) {
+            rowErrors.add(
+              _error(rowNumber, name, 'numeric_precision_ambiguous'),
+            );
+            return null;
+          }
         }
         if (minor > _maxSignedBigint) {
           rowErrors.add(_error(rowNumber, name, 'amount_out_of_range'));
