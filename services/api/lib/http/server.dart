@@ -28,6 +28,7 @@ import 'authentication/bearer_token_middleware.dart';
 import 'pricing/fx/fx_rate_routes.dart';
 import 'pricing/fees/delivery_fee_routes.dart';
 import 'pricing/agreements/merchant_agreement_routes.dart';
+import 'promotions/definitions/promotion_definition_routes.dart';
 
 Future<HttpServer> startApiServer({
   required CustomerOtpService customerOtpService,
@@ -49,6 +50,7 @@ Future<HttpServer> startApiServer({
   FxRateRoutes? fxRateRoutes,
   DeliveryFeeRoutes? deliveryFeeRoutes,
   MerchantAgreementRoutes? merchantAgreementRoutes,
+  PromotionDefinitionRoutes? promotionDefinitionRoutes,
   ApiServerTlsConfig? tlsConfig,
   bool allowInsecureHttpForTests = false,
   int port = 8080,
@@ -103,6 +105,7 @@ Future<HttpServer> startApiServer({
         fxRateRoutes,
         deliveryFeeRoutes,
         merchantAgreementRoutes,
+        promotionDefinitionRoutes,
         suspiciousEventsApi,
         approvalRoutes,
         authentication,
@@ -131,6 +134,7 @@ Future<void> _handleRequest(
   FxRateRoutes? fxRateRoutes,
   DeliveryFeeRoutes? deliveryFeeRoutes,
   MerchantAgreementRoutes? merchantAgreementRoutes,
+  PromotionDefinitionRoutes? promotionDefinitionRoutes,
   SuspiciousEventsApi? suspiciousEventsApi,
   SensitiveApprovalRoutes? approvalRoutes,
   BearerTokenMiddleware authentication,
@@ -242,6 +246,10 @@ Future<void> _handleRequest(
     final isMerchantAgreementRoute =
         activeMerchantAgreementRoutes != null &&
         activeMerchantAgreementRoutes.matches(request);
+    final activePromotionDefinitionRoutes = promotionDefinitionRoutes;
+    final isPromotionDefinitionRoute =
+        activePromotionDefinitionRoutes != null &&
+        activePromotionDefinitionRoutes.matches(request);
     final activeApprovalRoutes = approvalRoutes;
     final isSensitiveApprovalRoute =
         activeApprovalRoutes != null && activeApprovalRoutes.matches(request);
@@ -265,6 +273,7 @@ Future<void> _handleRequest(
         isFxRateRoute ||
         isDeliveryFeeRoute ||
         isMerchantAgreementRoute ||
+        isPromotionDefinitionRoute ||
         isSuspiciousEventsRoute ||
         isSensitiveApprovalRoute ||
         (request.method == 'GET' &&
@@ -324,6 +333,8 @@ Future<void> _handleRequest(
         (isDeliveryFeeRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
         (isMerchantAgreementRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isPromotionDefinitionRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
         (isCustomerIdentityRoute &&
             claims.principalKind != SessionPrincipalKind.customer)) {
@@ -428,6 +439,14 @@ Future<void> _handleRequest(
 
     if (isMerchantAgreementRoute) {
       await activeMerchantAgreementRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isPromotionDefinitionRoute) {
+      await activePromotionDefinitionRoutes.handle(
         request,
         actorAccountId: claims.accountId,
       );
