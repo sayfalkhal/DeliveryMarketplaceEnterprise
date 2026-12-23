@@ -1,0 +1,77 @@
+import 'package:delivery_marketplace_api/loyalty/loyalty_repository.dart';
+import 'package:delivery_marketplace_api/pricing/delivery_fees/delivery_fee_models.dart';
+import 'package:delivery_marketplace_api/pricing/quotes/quote_models.dart';
+import 'package:postgres/postgres.dart';
+
+/// Resolves customer-selected destination regions against currently visible
+/// delivery zones. It never accepts a customer-supplied distance or segment.
+final class PostgresQuoteContextProvider implements QuoteContextProvider {
+  PostgresQuoteContextProvider(this._connection, {DateTime Function()? utcNow})
+    : _utcNow = utcNow ?? DateTime.now;
+
+  final Connection _connection;
+  final DateTime Function() _utcNow;
+
+  @override
+  Future<List<String>> listAvailableRegions() async {
+    final rows = await _connection.execute(
+      Sql.named('''
+        SELECT DISTINCT branch.delivery_zone
+        FROM stores store
+        JOIN store_branches branch ON branch.store_id = store.store_id
+        WHERE store.status = 'open' AND store.is_visible AND branch.is_visible
+        ORDER BY branch.delivery_zone
+      '''),
+    );
+    return List.unmodifiable(rows.map((row) => row[0] as String));
+  }
+
+  @override
+  Future<QuoteTrustedContext> resolve({
+    required int customerAccountId,
+    required QuoteRequest request,
+  }) async {
+    if (customerAccountId <= 0) {
+      throw const QuoteValidationException('customerAccountId');
+    }
+    final region = request.deliveryRegionKey.trim();
+    if (region.isEmpty || !(await listAvailableRegions()).contains(region)) {
+      throw const QuoteContextUnavailableException();
+    }
+    final storeCount = request.lines.map((line) => line.storeId).toSet().length;
+    final quantities = <String, DeliveryFeeQuantity>{
+      'storeCount': DeliveryFeeQuantity(
+        unitKey: 'storeCount',
+        numerator: BigInt.from(storeCount),
+        denominator: BigInt.one,
+      ),
+      'additionalStoreCount': DeliveryFeeQuantity(
+        unitKey: 'additionalStoreCount',
+        numerator: BigInt.from(storeCount > 0 ? storeCount - 1 : 0),
+        denominator: BigInt.one,
+      ),
+    };
+    final atUtc = _utcNow().toUtc();
+    return QuoteTrustedContext(
+      atUtc: atUtc,
+      regionKey: region,
+      feeQuantities: quantities,
+      customerSegmentKeys: const {},
+      firstOrderEvidenceByKey: const {},
+      invoiceBasisByStoreBranch: const {},
+    );
+  }
+}
+
+/// Read-only adapter for the customer's current points balance.
+final class PostgresQuotePointsBalanceProvider
+    implements QuotePointsBalanceProvider {
+  PostgresQuotePointsBalanceProvider(Connection connection)
+    : _loyalty = LoyaltyRepository(connection);
+
+  final LoyaltyRepository _loyalty;
+
+  @override
+  Future<BigInt> balanceForCustomer(int customerAccountId) =>
+      _loyalty.balanceForCustomer(customerAccountId);
+}
