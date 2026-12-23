@@ -211,14 +211,13 @@ final class PromotionDefinitionRoutes {
   }
 
   static PromotionDefinitionTerms? _termsFromBody(Map<String, dynamic> body) {
-    if (!_hasExactKeys(body, _termKeys) &&
-        !_hasExactKeys(
-          body,
-          _termKeys.difference({
-            'customerSegmentMatchMode',
-            'fixedDiscountMultiplicity',
-          }),
-        )) {
+    final optionalPolicyKeys = {
+      'customerSegmentMatchMode',
+      'fixedDiscountMultiplicity',
+    };
+    final requiredTermKeys = _termKeys.difference(optionalPolicyKeys);
+    if (!body.keys.toSet().containsAll(requiredTermKeys) ||
+        body.keys.any((key) => !_termKeys.contains(key))) {
       return null;
     }
     final name = body['name'];
