@@ -114,6 +114,7 @@ void main() {
           '0024_promotion_evaluation_policies.sql',
           '0025_promotion_coupons.sql',
           '0026_loyalty_points.sql',
+          '0027_quote_snapshots.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -146,6 +147,7 @@ void main() {
           'promotion_coupons',
           'promotion_definition_versions',
           'promotion_definitions',
+          'quote_snapshots',
           'role_permission_grants',
           'roles',
           'schema_migrations',
@@ -191,6 +193,7 @@ void main() {
           '0024_promotion_evaluation_policies.sql',
           '0025_promotion_coupons.sql',
           '0026_loyalty_points.sql',
+          '0027_quote_snapshots.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -219,6 +222,7 @@ void main() {
           'promotion_coupons',
           'promotion_definition_versions',
           'promotion_definitions',
+          'quote_snapshots',
           'role_permission_grants',
           'roles',
           'schema_migrations',
