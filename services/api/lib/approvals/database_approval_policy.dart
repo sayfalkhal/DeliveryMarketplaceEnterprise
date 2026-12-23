@@ -25,6 +25,9 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
 
   static const approvalScreenKey = 'admin.approvals';
   static const approvalActionKey = 'approve';
+  static const fxActivationOperationKey = 'admin.pricing.fx.activate';
+  static const fxVersionResourceKey = 'pricing.fx.version';
+  static const fxScreenKey = 'admin.pricing.fx';
 
   final Connection _connection;
   final Set<String> _eligibleStatusKeys;
@@ -40,6 +43,22 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
     Map<String, Object?> operationParameters = const {},
     TxSession? transaction,
   }) async {
+    if (operationKey == fxActivationOperationKey) {
+      final versionId = _fxVersionId(targetRecordKey);
+      if (targetResourceKey != fxVersionResourceKey ||
+          versionId == null ||
+          !_hasValidFxOperationParameters(operationParameters, versionId)) {
+        return false;
+      }
+      return _hasScopedAction(
+        accountId: requesterAccountId,
+        screenKey: fxScreenKey,
+        actionKey: 'edit',
+        resourceKey: fxVersionResourceKey,
+        recordKey: targetRecordKey,
+        transaction: transaction,
+      );
+    }
     if (operationKey != 'admin.account.credentials.set' ||
         targetResourceKey != _accountResourceKey ||
         int.tryParse(targetRecordKey) == null ||
@@ -89,6 +108,13 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
     required bool approve,
     TxSession? transaction,
   }) async {
+    if (request.operationKey == fxActivationOperationKey) {
+      return _reviewerCanAccessFxRequest(
+        reviewerAccountId: reviewerAccountId,
+        request: request,
+        transaction: transaction,
+      );
+    }
     final canAccess = await _reviewerCanAccessRequest(
       reviewerAccountId: reviewerAccountId,
       request: request,
@@ -116,6 +142,13 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
     required ApprovalRequest request,
     required TxSession? transaction,
   }) async {
+    if (request.operationKey == fxActivationOperationKey) {
+      return _reviewerCanAccessFxRequest(
+        reviewerAccountId: reviewerAccountId,
+        request: request,
+        transaction: transaction,
+      );
+    }
     final targetAccountId = int.tryParse(request.targetRecordKey);
     if (targetAccountId == null ||
         request.operationKey != 'admin.account.credentials.set' ||
@@ -240,6 +273,105 @@ final class DatabaseApprovalPolicy implements ApprovalPolicy {
 
     return true;
   }
+
+  Future<bool> _reviewerCanAccessFxRequest({
+    required int reviewerAccountId,
+    required ApprovalRequest request,
+    required TxSession? transaction,
+  }) async {
+    final versionId = _fxVersionId(request.targetRecordKey);
+    if (versionId == null ||
+        request.targetResourceKey != fxVersionResourceKey ||
+        !_hasValidFxOperationParameters(
+          request.operationParameters,
+          versionId,
+        ) ||
+        reviewerAccountId == request.requesterAccountId) {
+      return false;
+    }
+    return _hasScopedAction(
+      accountId: reviewerAccountId,
+      screenKey: approvalScreenKey,
+      actionKey: approvalActionKey,
+      resourceKey: fxVersionResourceKey,
+      recordKey: versionId.toString(),
+      transaction: transaction,
+    );
+  }
+
+  Future<bool> _hasScopedAction({
+    required int accountId,
+    required String screenKey,
+    required String actionKey,
+    required String resourceKey,
+    required String recordKey,
+    required TxSession? transaction,
+  }) async {
+    if (accountId <= 0 ||
+        screenKey.trim().isEmpty ||
+        actionKey.trim().isEmpty ||
+        resourceKey.trim().isEmpty ||
+        recordKey.trim().isEmpty) {
+      return false;
+    }
+    if (transaction != null) await _lockAuthorizationTables(transaction);
+    final session = transaction ?? _connection;
+    final permissionRows = await session.execute(
+      Sql.named('''
+        SELECT p.permission_id
+        FROM accounts AS a
+        INNER JOIN roles AS r ON r.role_id = a.role_id
+        INNER JOIN role_permission_grants AS g ON g.role_id = r.role_id
+        INNER JOIN permissions AS p ON p.permission_id = g.permission_id
+        WHERE a.account_id = @accountId
+          AND a.status = ANY(@eligibleStatusKeys)
+          AND r.is_staff_role = TRUE
+          AND p.screen_key = @screenKey
+          AND p.action_key = @actionKey
+        FOR SHARE OF a, r, g, p
+      '''),
+      parameters: {
+        'accountId': accountId,
+        'eligibleStatusKeys': _eligibleStatusKeys.toList(),
+        'screenKey': screenKey,
+        'actionKey': actionKey,
+      },
+    );
+    if (permissionRows.isEmpty) return false;
+    final scopeRows = await session.execute(
+      Sql.named('''
+        SELECT account_id
+        FROM account_resource_scopes
+        WHERE account_id = @accountId
+          AND resource_key = @resourceKey
+          AND record_key = @recordKey
+        FOR SHARE
+      '''),
+      parameters: {
+        'accountId': accountId,
+        'resourceKey': resourceKey,
+        'recordKey': recordKey,
+      },
+    );
+    return scopeRows.isNotEmpty;
+  }
+
+  static int? _fxVersionId(String recordKey) {
+    final versionId = int.tryParse(recordKey);
+    return versionId != null &&
+            versionId > 0 &&
+            versionId.toString() == recordKey
+        ? versionId
+        : null;
+  }
+
+  static bool _hasValidFxOperationParameters(
+    Map<String, Object?> parameters,
+    int versionId,
+  ) =>
+      parameters.length == 1 &&
+      parameters.keys.single == 'versionId' &&
+      parameters['versionId'] == versionId;
 
   Future<bool> _canManageCredentials({
     required int actorAccountId,

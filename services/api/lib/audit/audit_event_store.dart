@@ -47,6 +47,11 @@ final class AuditEventStore {
     'admin.approval.request',
     'admin.approval.list',
     'admin.approval.review',
+    'admin.pricing.fx.list',
+    'admin.pricing.fx.create',
+    'admin.pricing.fx.approval.request',
+    'admin.pricing.fx.activate',
+    'admin.pricing.fx.convert',
   };
 
   static const allowedResultKeys = <String>{

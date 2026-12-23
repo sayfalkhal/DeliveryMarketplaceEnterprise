@@ -6,11 +6,13 @@ on:
       - 'batch/B02'
       - 'batch/B03'
       - 'batch/B04'
+      - 'batch/B05'
   pull_request:
     branches:
       - 'batch/B02'
       - 'batch/B03'
       - 'batch/B04'
+      - 'batch/B05'
   workflow_dispatch:
 
 permissions:
