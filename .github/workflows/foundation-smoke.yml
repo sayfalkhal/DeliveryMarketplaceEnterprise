@@ -42,3 +42,16 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Run foundation smoke stages
         run: bash scripts/run_foundation_smoke.sh
+
+      - name: Summarize T050 evidence and deferred batches
+        if: success()
+        shell: bash
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          ## B05 pricing, promotions, and loyalty evidence
+
+          - The T050 gate ran W1's PostgreSQL/API integration flow, created a disposable synthetic fixture, started the compiled API over a generated test certificate, and ran W2's Flutter client against that live HTTPS API.
+          - The fixture contains only test accounts, sessions, permissions, store/catalog/pricing/promotion/coupon/loyalty records. Its session tokens and CA files are temporary and removed at job exit.
+          - B06, B07, B08, B09, B10, and B11 are deferred and are not marked passed by this workflow.
+          - Android and Windows builds remain in Flutter foundation CI. iOS remains a manual workflow dispatch gate per B14.
+          EOF

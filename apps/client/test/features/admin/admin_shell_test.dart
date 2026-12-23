@@ -37,10 +37,6 @@ void main() {
                 screenKey: 'admin.audit.suspicious_events',
                 actionKey: 'view',
               ),
-              AuthorizationGrant(
-                screenKey: 'admin.approvals',
-                actionKey: 'approve',
-              ),
             },
             onSignedOut: (_) {},
           ),
@@ -326,6 +322,80 @@ void main() {
         expect(find.byKey(const Key('admin-approvals-route')), findsOneWidget);
         expect(find.byKey(const Key('my-approval-88')), findsOneWidget);
         expect(calls, ['GET /api/admin/approvals/mine']);
+      } finally {
+        api.close(force: true);
+        http.close(force: true);
+      }
+    },
+  );
+
+  testWidgets(
+    'approval grant opens pending requests and enables review actions',
+    (tester) async {
+      final calls = <String>[];
+      final http = FakeApiHttpClient((method, uri, headers, body) {
+        calls.add('${method.toUpperCase()} ${uri.path}');
+        if (uri.path == '/api/admin/approvals') {
+          return (
+            statusCode: HttpStatus.ok,
+            body: {
+              'requests': [
+                {
+                  'approvalId': 91,
+                  'operationKey': 'admin.account.credentials.set',
+                  'targetResourceKey': 'accounts',
+                  'targetRecordKey': '44',
+                  'requesterAccountId': 12,
+                  'status': 'pending',
+                },
+              ],
+            },
+          );
+        }
+        return (statusCode: HttpStatus.forbidden, body: {'error': 'forbidden'});
+      });
+      final store = _MemoryTokenStore();
+      final api = ApiClient(
+        baseUri: Uri.parse('http://fixture.test/'),
+        tokenStore: store,
+        httpClient: http,
+      );
+      try {
+        await tester.pumpWidget(
+          _app(
+            AdminShell(
+              apiClient: api,
+              tokenStore: store,
+              initialGrants: const {
+                AuthorizationGrant(
+                  screenKey: 'admin.approvals',
+                  actionKey: 'approve',
+                ),
+              },
+              onSignedOut: (_) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('admin-nav-approvals')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('admin-nav-approvals')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('admin-approvals-route')), findsOneWidget);
+        expect(find.byKey(const Key('approval-approve-91')), findsOneWidget);
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.byKey(const Key('approval-approve-91')),
+              )
+              .onPressed,
+          isNotNull,
+        );
+        expect(calls, [
+          'GET /api/admin/approvals',
+          'GET /api/admin/approvals/mine',
+        ]);
       } finally {
         api.close(force: true);
         http.close(force: true);
