@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:delivery_marketplace_client/features/pricing_admin/pricing_admin_service.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 enum _PricingSection { fx, fees, agreements, subscriptions }
