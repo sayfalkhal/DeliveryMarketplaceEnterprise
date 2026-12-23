@@ -31,6 +31,7 @@ import 'package:delivery_marketplace_api/http/pricing/fx/fx_rate_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/fees/delivery_fee_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/agreements/merchant_agreement_routes.dart';
 import 'package:delivery_marketplace_api/http/promotions/definitions/promotion_definition_routes.dart';
+import 'package:delivery_marketplace_api/http/promotions/coupons/promotion_coupon_routes.dart';
 import 'package:delivery_marketplace_api/http/loyalty/loyalty_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/quotes/quote_routes.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_event_policy.dart';
@@ -43,6 +44,8 @@ import 'package:delivery_marketplace_api/pricing/merchant_agreements/merchant_ag
 import 'package:delivery_marketplace_api/pricing/merchant_agreements/merchant_agreement_service.dart';
 import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_repository.dart';
 import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_service.dart';
+import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_repository.dart';
+import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_service.dart';
 import 'package:delivery_marketplace_api/loyalty/loyalty_repository.dart';
 import 'package:delivery_marketplace_api/loyalty/loyalty_service.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/postgres_quote_context_provider.dart';
@@ -171,10 +174,19 @@ Future<void> main(List<String> args) async {
       approvals: approvals,
       fxRates: fxRateRepository,
     );
+    final promotionDefinitionRepository = PromotionDefinitionRepository(
+      connection,
+    );
     final promotionDefinitions = PromotionDefinitionService(
-      repository: PromotionDefinitionRepository(connection),
+      repository: promotionDefinitionRepository,
       authorization: authorization,
       approvals: approvals,
+    );
+    final promotionCoupons = PromotionCouponService(
+      repository: PromotionCouponRepository(connection),
+      definitions: promotionDefinitionRepository,
+      authorization: authorization,
+      auditEvents: auditEvents,
     );
     final loyalty = LoyaltyService(
       repository: LoyaltyRepository(connection),
@@ -275,6 +287,7 @@ Future<void> main(List<String> args) async {
       promotionDefinitionRoutes: PromotionDefinitionRoutes(
         promotionDefinitions,
       ),
+      promotionCouponRoutes: PromotionCouponRoutes(promotionCoupons),
       loyaltyRoutes: LoyaltyRoutes(loyalty),
       quoteRoutes: QuoteRoutes(quotes),
       productVariantRoutes: ProductVariantRoutes(productVariants),
