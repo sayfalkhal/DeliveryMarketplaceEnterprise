@@ -30,6 +30,7 @@ import 'package:delivery_marketplace_api/http/catalog/catalog_read_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/fx/fx_rate_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/fees/delivery_fee_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/agreements/merchant_agreement_routes.dart';
+import 'package:delivery_marketplace_api/http/promotions/definitions/promotion_definition_routes.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_event_policy.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
 import 'package:delivery_marketplace_api/pricing/fx/fx_rate_repository.dart';
@@ -38,6 +39,8 @@ import 'package:delivery_marketplace_api/pricing/delivery_fees/delivery_fee_repo
 import 'package:delivery_marketplace_api/pricing/delivery_fees/delivery_fee_service.dart';
 import 'package:delivery_marketplace_api/pricing/merchant_agreements/merchant_agreement_repository.dart';
 import 'package:delivery_marketplace_api/pricing/merchant_agreements/merchant_agreement_service.dart';
+import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_repository.dart';
+import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_service.dart';
 import 'package:delivery_marketplace_api/stores/store_repository.dart';
 import 'package:delivery_marketplace_api/stores/store_service.dart';
 import 'package:delivery_marketplace_api/catalog/products/product_catalog_repository.dart';
@@ -160,6 +163,11 @@ Future<void> main(List<String> args) async {
       approvals: approvals,
       fxRates: fxRateRepository,
     );
+    final promotionDefinitions = PromotionDefinitionService(
+      repository: PromotionDefinitionRepository(connection),
+      authorization: authorization,
+      approvals: approvals,
+    );
     final customerOtp = CustomerOtpService(
       auditEvents: auditEvents,
       challenges: CustomerOtpChallenges(
@@ -245,6 +253,9 @@ Future<void> main(List<String> args) async {
       fxRateRoutes: FxRateRoutes(fxRates),
       deliveryFeeRoutes: DeliveryFeeRoutes(deliveryFees),
       merchantAgreementRoutes: MerchantAgreementRoutes(merchantAgreements),
+      promotionDefinitionRoutes: PromotionDefinitionRoutes(
+        promotionDefinitions,
+      ),
       productVariantRoutes: ProductVariantRoutes(productVariants),
       productMediaRoutes: ProductMediaRoutes(productMedia),
       tlsConfig: tlsConfig,

@@ -442,6 +442,25 @@ final class SensitiveApprovalService {
           );
           if (rejected.isEmpty) throw const ApprovalConflictException();
         }
+        if (!approve &&
+            request.operationKey == 'admin.promotions.definitions.activate') {
+          final versionId = int.tryParse(request.targetRecordKey);
+          if (versionId == null || versionId <= 0) {
+            throw const ApprovalConflictException();
+          }
+          final rejected = await transaction.execute(
+            Sql.named('''
+              UPDATE promotion_definition_versions
+              SET state = 'rejected'
+              WHERE promotion_version_id = @versionId
+                AND state = 'pending'
+                AND approval_id = @approvalId
+              RETURNING promotion_version_id
+            '''),
+            parameters: {'versionId': versionId, 'approvalId': approvalId},
+          );
+          if (rejected.isEmpty) throw const ApprovalConflictException();
+        }
       });
     } on ApprovalAuthorizationException {
       await _auditEvents.append(
@@ -624,6 +643,7 @@ final class SensitiveApprovalService {
         'admin.pricing.fees.activate',
         'admin.pricing.merchant_agreements.activate',
         'admin.pricing.merchant_subscriptions.activate',
+        'admin.promotions.definitions.activate',
       }.contains(operationKey)
       ? null
       : int.tryParse(targetKey);

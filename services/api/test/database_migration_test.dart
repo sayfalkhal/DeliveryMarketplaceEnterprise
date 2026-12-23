@@ -110,6 +110,7 @@ void main() {
           '0020_fx_rate_versions.sql',
           '0021_delivery_fee_versions.sql',
           '0022_merchant_agreement_versions.sql',
+          '0023_promotion_definition_versions.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -135,6 +136,8 @@ void main() {
           'merchant_agreement_versions',
           'merchant_subscription_versions',
           'permissions',
+          'promotion_definition_versions',
+          'promotion_definitions',
           'role_permission_grants',
           'roles',
           'schema_migrations',
@@ -176,6 +179,7 @@ void main() {
           '0020_fx_rate_versions.sql',
           '0021_delivery_fee_versions.sql',
           '0022_merchant_agreement_versions.sql',
+          '0023_promotion_definition_versions.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -197,6 +201,8 @@ void main() {
           'merchant_agreement_versions',
           'merchant_subscription_versions',
           'permissions',
+          'promotion_definition_versions',
+          'promotion_definitions',
           'role_permission_grants',
           'roles',
           'schema_migrations',
