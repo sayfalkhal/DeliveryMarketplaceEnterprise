@@ -198,6 +198,107 @@ void main() {
       }
     },
   );
+  testWidgets('uses exact BIGINT money bounds and rejects wrapped USD input', (
+    tester,
+  ) async {
+    final submitted = <Map<String, dynamic>>[];
+    final http = FakeApiHttpClient((method, uri, _, bodyText) {
+      if (method == 'GET' &&
+          uri.path == '/api/admin/catalog/branches/8/items') {
+        return (
+          statusCode: 200,
+          body: <String, Object?>{
+            'items': [_item(8, 42, 9223372036854775807, 9223372036854775807)],
+          },
+        );
+      }
+      if (method == 'POST' && uri.path.endsWith('/bulk-prices')) {
+        submitted.add(jsonDecode(bodyText) as Map<String, dynamic>);
+        return (
+          statusCode: 200,
+          body: <String, Object?>{'count': 1, 'updated': []},
+        );
+      }
+      return (statusCode: 200, body: <String, Object?>{'items': []});
+    });
+    final api = ApiClient(
+      baseUri: Uri.parse('http://fixture.test/'),
+      tokenStore: _TokenStore(),
+      httpClient: http,
+    );
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: ListView(
+              children: [
+                BulkBranchPricePanel(
+                  apiClient: api,
+                  branches: const [BulkBranchPriceOption(id: 8, name: 'North')],
+                  products: const [
+                    BulkBranchPriceProductOption(productId: 42, name: 'Tea'),
+                  ],
+                  canView: true,
+                  canEdit: true,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('bulk-price-select-42')));
+      await tester.pumpAndSettle();
+      final usd = find.byKey(const Key('bulk-price-USD-original-42'));
+      final discount = find.byKey(const Key('bulk-price-USD-discount-42'));
+      final lbp = find.byKey(const Key('bulk-price-LBP-original-42'));
+      expect(
+        tester.widget<TextFormField>(usd).initialValue,
+        '92233720368547758.07',
+      );
+      await tester.enterText(usd, '184467440737095517');
+      await tester.enterText(discount, '');
+      await tester.enterText(lbp, '9223372036854775808');
+      final apply = find.byKey(const Key('admin-bulk-price-apply'));
+      await tester.ensureVisible(apply);
+      await tester.tap(apply);
+      await tester.pumpAndSettle();
+      expect(submitted, isEmpty);
+
+      await tester.enterText(usd, '92233720368547758.07');
+      await tester.enterText(discount, '92233720368547758.07');
+      await tester.enterText(lbp, '9223372036854775807');
+      await tester.enterText(
+        find.byKey(const Key('admin-bulk-price-reference')),
+        'BIGINT-boundary',
+      );
+      await tester.ensureVisible(apply);
+      await tester.tap(apply);
+      await tester.pumpAndSettle();
+      expect(submitted, hasLength(1));
+      final prices =
+          ((submitted.single['entries'] as List).single
+                  as Map<String, dynamic>)['prices']
+              as List;
+      expect(prices, [
+        {
+          'currency': 'USD',
+          'originalMinor': 9223372036854775807,
+          'discountedMinor': 9223372036854775807,
+        },
+        {
+          'currency': 'LBP',
+          'originalMinor': 9223372036854775807,
+          'discountedMinor': null,
+        },
+      ]);
+    } finally {
+      api.close(force: true);
+      http.close(force: true);
+    }
+  });
 }
 
 Map<String, Object?> _item(int branchId, int productId, int usd, int lbp) => {

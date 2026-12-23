@@ -397,7 +397,7 @@ final class _BranchItemsPanelState extends State<BranchItemsPanel> {
         ? matches.first.discountedMinor
         : matches.first.originalMinor;
     if (minor == null) return '';
-    return currency == 'USD' ? (minor / 100).toStringAsFixed(2) : '$minor';
+    return currency == 'USD' ? _formatUsdMinor(minor) : '$minor';
   }
 
   Future<void> _save() async {
@@ -525,20 +525,31 @@ String? _discountValidation(
 int? _toMinor(String value, String currency, {bool optional = false}) {
   if (value.trim().isEmpty) return optional ? null : null;
   final text = value.trim();
+  final maxMinor = BigInt.parse('9223372036854775807');
   if (currency == 'LBP') {
-    return RegExp(r'^\d+$').hasMatch(text) ? int.tryParse(text) : null;
+    if (!RegExp(r'^\d+$').hasMatch(text)) return null;
+    final value = BigInt.tryParse(text);
+    return value == null || value > maxMinor ? null : value.toInt();
   }
   if (currency != 'USD' || !RegExp(r'^\d+(?:\.\d{1,2})?$').hasMatch(text)) {
     return null;
   }
   final parts = text.split('.');
-  final whole = int.tryParse(parts.first);
-  final fraction = parts.length == 1
-      ? 0
-      : int.tryParse(parts.last.padRight(2, '0'));
+  final whole = BigInt.tryParse(parts.first);
+  final fraction = BigInt.tryParse(
+    parts.length == 1 ? '0' : parts.last.padRight(2, '0'),
+  );
   if (whole == null || fraction == null) return null;
-  return whole * 100 + fraction;
+  final minor = whole * BigInt.from(100) + fraction;
+  return minor > maxMinor ? null : minor.toInt();
 }
 
 String _displayMoney(int minor, String currency) =>
-    currency == 'USD' ? '\$${(minor / 100).toStringAsFixed(2)}' : '$minor LBP';
+    currency == 'USD' ? '\$${_formatUsdMinor(minor)}' : '$minor LBP';
+
+String _formatUsdMinor(int minor) {
+  final amount = BigInt.from(minor).abs();
+  final whole = amount ~/ BigInt.from(100);
+  final fraction = (amount % BigInt.from(100)).toString().padLeft(2, '0');
+  return '${minor < 0 ? '-' : ''}$whole.$fraction';
+}
