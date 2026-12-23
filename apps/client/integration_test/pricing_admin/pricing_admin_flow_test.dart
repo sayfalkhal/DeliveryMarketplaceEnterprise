@@ -114,18 +114,39 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('promotion-coupon-preview')));
       await _waitFor(tester, find.byKey(const Key('coupon-preview-result')));
+      await tester.pumpAndSettle();
       expect(find.textContaining('exhausted'), findsOneWidget);
+      final directUsesPayload = await tester.runAsync(
+        () => setup.getJson(
+          httpClient,
+          '/api/admin/promotions/coupons/$couponId/uses',
+          token: managerSession.token,
+        ),
+      );
+      expect(directUsesPayload, isNotNull);
+      final directUses = (directUsesPayload!['uses'] as List)
+          .cast<Map<String, dynamic>>();
+      expect(
+        directUses.singleWhere(
+          (row) => row['operationReference'] == couponOperationReference,
+        )['status'],
+        'consumed',
+      );
       final couponCard = find.byKey(Key('promotion-coupon-$couponId'));
       final usesButton = find.descendant(
         of: couponCard,
         matching: find.text('سجل الاستخدام'),
       );
       await tester.ensureVisible(usesButton);
+      final usesTextButton = tester.widget<TextButton>(usesButton);
+      expect(usesTextButton.onPressed, isNotNull);
       await tester.tap(usesButton);
       final consumedUse = find.textContaining(
         '$couponOperationReference · consumed',
       );
-      await _waitFor(tester, consumedUse);
+      final usageLoadError = find.byKey(const Key('promotion-coupons-error'));
+      await _waitForEither(tester, consumedUse, usageLoadError);
+      expect(usageLoadError, findsNothing);
       expect(consumedUse, findsOneWidget);
 
       await tester.tap(find.byKey(const Key('admin-nav-loyalty')));
@@ -272,4 +293,19 @@ Future<void> _waitUntilGone(WidgetTester tester, Finder finder) async {
     );
   }
   expect(finder, findsNothing);
+}
+
+Future<void> _waitForEither(
+  WidgetTester tester,
+  Finder primary,
+  Finder failure,
+) async {
+  for (var attempt = 0; attempt < 120; attempt++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (primary.evaluate().isNotEmpty || failure.evaluate().isNotEmpty) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+  }
+  expect(primary, findsOneWidget);
 }
