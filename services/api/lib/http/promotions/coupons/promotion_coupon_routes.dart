@@ -11,6 +11,7 @@ final class PromotionCouponRoutes {
   static const _basePath = '/api/admin/promotions/coupons';
   static const _previewPath = '$_basePath/preview';
   static const _couponPattern = r'^/api/admin/promotions/coupons/([0-9]+)$';
+  static const _usesPattern = r'^/api/admin/promotions/coupons/([0-9]+)/uses$';
   static const _maximumBodyBytes = 8192;
 
   final PromotionCouponService _service;
@@ -20,6 +21,7 @@ final class PromotionCouponRoutes {
     final method = request.method;
     return (path == _basePath && const {'GET', 'POST'}.contains(method)) ||
         (path == _previewPath && method == 'GET') ||
+        (RegExp(_usesPattern).hasMatch(path) && method == 'GET') ||
         (RegExp(_couponPattern).hasMatch(path) &&
             const {'GET', 'PATCH'}.contains(method));
   }
@@ -69,6 +71,17 @@ final class PromotionCouponRoutes {
         final preview = await _service.preview(actorAccountId, code, atUtc);
         return await _respond(request.response, HttpStatus.ok, {
           'preview': preview.toJson(),
+        });
+      }
+      final usesMatch = RegExp(_usesPattern).firstMatch(path);
+      if (usesMatch != null && request.method == 'GET') {
+        final couponId = _positiveInt(usesMatch.group(1)!);
+        if (couponId == null || request.uri.queryParametersAll.isNotEmpty) {
+          return await _invalid(request.response);
+        }
+        final uses = await _service.listUses(actorAccountId, couponId);
+        return await _respond(request.response, HttpStatus.ok, {
+          'uses': [for (final use in uses) use.toJson()],
         });
       }
       final couponMatch = RegExp(_couponPattern).firstMatch(path);
