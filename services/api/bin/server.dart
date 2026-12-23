@@ -27,8 +27,11 @@ import 'package:delivery_marketplace_api/http/catalog/product_routes.dart';
 import 'package:delivery_marketplace_api/http/catalog/variant_routes.dart';
 import 'package:delivery_marketplace_api/http/catalog/product_media_routes.dart';
 import 'package:delivery_marketplace_api/http/catalog/catalog_read_routes.dart';
+import 'package:delivery_marketplace_api/http/pricing/fx/fx_rate_routes.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_event_policy.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
+import 'package:delivery_marketplace_api/pricing/fx/fx_rate_repository.dart';
+import 'package:delivery_marketplace_api/pricing/fx/fx_rate_service.dart';
 import 'package:delivery_marketplace_api/stores/store_repository.dart';
 import 'package:delivery_marketplace_api/stores/store_service.dart';
 import 'package:delivery_marketplace_api/catalog/products/product_catalog_repository.dart';
@@ -133,6 +136,11 @@ Future<void> main(List<String> args) async {
       accountResourceKey: resourceKeys.account,
       sensitiveApprovalService: approvals,
     );
+    final fxRates = FxRateService(
+      repository: FxRateRepository(connection),
+      authorization: authorization,
+      approvals: approvals,
+    );
     final customerOtp = CustomerOtpService(
       auditEvents: auditEvents,
       challenges: CustomerOtpChallenges(
@@ -215,6 +223,7 @@ Future<void> main(List<String> args) async {
       catalogReadRoutes: CatalogReadRoutes(
         CatalogReadService(CatalogReadRepository(connection)),
       ),
+      fxRateRoutes: FxRateRoutes(fxRates),
       productVariantRoutes: ProductVariantRoutes(productVariants),
       productMediaRoutes: ProductMediaRoutes(productMedia),
       tlsConfig: tlsConfig,
