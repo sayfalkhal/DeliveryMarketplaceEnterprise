@@ -414,5 +414,16 @@
   "customerAddressChooseRegion": "اختر منطقة توصيل",
   "customerAddressRegionsFailed": "تعذر تحميل مناطق التوصيل. حاول مجدداً.",
   "customerAddressRegionRequired": "اختر منطقة توصيل متاحة قبل الحفظ.",
-  "customerAddressRegion": "المنطقة"
+  "customerAddressRegion": "المنطقة",
+  "customerNearbyTitle": "المتاجر والفروع القريبة",
+  "customerNearbyAddressesFailed": "تعذر تحميل عناوينك المحفوظة. حاول مجدداً.",
+  "customerNearbyNoAddresses": "أضف عنوان توصيل قبل البحث عن الفروع القريبة.",
+  "customerNearbyChooseAddress": "اختر عنوان توصيل",
+  "customerNearbyAddressRequired": "اختر أحد عناوينك المحفوظة لتحميل الفروع المتاحة.",
+  "customerNearbyBranchesFailed": "تعذر تحميل فروع هذا العنوان. حاول مجدداً.",
+  "customerNearbyBranchesEmpty": "لا توجد فروع مفتوحة وظاهرة تخدم هذا العنوان.",
+  "customerNearbyStraightLineDistance": "مسافة تقريبية بخط مستقيم",
+  "customerNearbyChooseBranch": "اختيار الفرع",
+  "customerNearbyBranchSelected": "تم اختيار الفرع لهذه الجلسة",
+  "customerNearbyClosestApproximateBranch": "الأقرب حسب المسافة التقريبية بخط مستقيم"
 }

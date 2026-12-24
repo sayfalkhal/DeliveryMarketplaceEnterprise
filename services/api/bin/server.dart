@@ -35,6 +35,7 @@ import 'package:delivery_marketplace_api/http/promotions/coupons/promotion_coupo
 import 'package:delivery_marketplace_api/http/loyalty/loyalty_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/quotes/quote_routes.dart';
 import 'package:delivery_marketplace_api/http/customer_addresses/customer_addresses_routes.dart';
+import 'package:delivery_marketplace_api/http/customer_discovery/customer_nearby_stores_routes.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_event_policy.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
 import 'package:delivery_marketplace_api/pricing/fx/fx_rate_repository.dart';
@@ -55,6 +56,8 @@ import 'package:delivery_marketplace_api/pricing/quotes/quote_repository.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_service.dart';
 import 'package:delivery_marketplace_api/customer_addresses/customer_address_repository.dart';
 import 'package:delivery_marketplace_api/customer_addresses/customer_address_service.dart';
+import 'package:delivery_marketplace_api/customer_discovery/customer_nearby_stores_repository.dart';
+import 'package:delivery_marketplace_api/customer_discovery/customer_nearby_stores_service.dart';
 import 'package:delivery_marketplace_api/stores/store_repository.dart';
 import 'package:delivery_marketplace_api/stores/store_service.dart';
 import 'package:delivery_marketplace_api/catalog/products/product_catalog_repository.dart';
@@ -272,6 +275,9 @@ Future<void> main(List<String> args) async {
     final customerAddresses = CustomerAddressService(
       CustomerAddressRepository(connection),
     );
+    final customerNearbyStores = CustomerNearbyStoresService(
+      CustomerNearbyStoresRepository(connection),
+    );
 
     final server = await startApiServer(
       customerOtpService: customerOtp,
@@ -297,6 +303,9 @@ Future<void> main(List<String> args) async {
       loyaltyRoutes: LoyaltyRoutes(loyalty),
       quoteRoutes: QuoteRoutes(quotes),
       customerAddressesRoutes: CustomerAddressesRoutes(customerAddresses),
+      customerNearbyStoresRoutes: CustomerNearbyStoresRoutes(
+        customerNearbyStores,
+      ),
       productVariantRoutes: ProductVariantRoutes(productVariants),
       productMediaRoutes: ProductMediaRoutes(productMedia),
       tlsConfig: tlsConfig,

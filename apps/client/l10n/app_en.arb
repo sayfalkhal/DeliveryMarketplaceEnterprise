@@ -417,5 +417,16 @@
   "customerAddressChooseRegion": "Choose a delivery region",
   "customerAddressRegionsFailed": "Could not load delivery regions. Try again.",
   "customerAddressRegionRequired": "Choose an available delivery region before saving.",
-  "customerAddressRegion": "Region"
+  "customerAddressRegion": "Region",
+  "customerNearbyTitle": "Nearby stores and branches",
+  "customerNearbyAddressesFailed": "Could not load your saved addresses. Try again.",
+  "customerNearbyNoAddresses": "Add a delivery address before looking for nearby branches.",
+  "customerNearbyChooseAddress": "Choose a delivery address",
+  "customerNearbyAddressRequired": "Choose one of your saved addresses to load eligible branches.",
+  "customerNearbyBranchesFailed": "Could not load branches for this address. Try again.",
+  "customerNearbyBranchesEmpty": "No open, visible branches serve this address.",
+  "customerNearbyStraightLineDistance": "Approximate straight-line distance",
+  "customerNearbyChooseBranch": "Choose branch",
+  "customerNearbyBranchSelected": "Branch selected",
+  "customerNearbyClosestApproximateBranch": "Closest by approximate straight-line distance"
 }

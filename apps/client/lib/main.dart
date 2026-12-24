@@ -11,6 +11,8 @@ import 'package:delivery_marketplace_client/features/authorizations/admin_shell.
 import 'package:delivery_marketplace_client/features/customer_addresses/customer_addresses_screen.dart';
 import 'package:delivery_marketplace_client/features/customer_addresses/customer_addresses_service.dart';
 import 'package:delivery_marketplace_client/features/customer_addresses/customer_location_provider.dart';
+import 'package:delivery_marketplace_client/features/customer_nearby/customer_nearby_screen.dart';
+import 'package:delivery_marketplace_client/features/customer_nearby/customer_nearby_service.dart';
 import 'package:delivery_marketplace_client/features/sessions/secure_session_token_store.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
 import 'package:delivery_marketplace_client/theme/app_theme.dart';
@@ -181,6 +183,10 @@ final class _CustomerShellState extends State<_CustomerShell> {
             service: CustomerAddressesService(widget.apiClient),
             locationProvider: const GeolocatorCustomerLocationProvider(),
           ),
+          CustomerNearbyScreen(
+            key: const ValueKey('active-customer-nearby-screen'),
+            service: CustomerNearbyService(widget.apiClient),
+          ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -200,6 +206,12 @@ final class _CustomerShellState extends State<_CustomerShell> {
             icon: const Icon(Icons.location_on_outlined),
             selectedIcon: const Icon(Icons.location_on),
             label: l10n.customerAddressesNavigation,
+          ),
+          NavigationDestination(
+            key: const Key('customer-navigation-nearby'),
+            icon: const Icon(Icons.near_me_outlined),
+            selectedIcon: const Icon(Icons.near_me),
+            label: l10n.customerNearbyTitle,
           ),
         ],
       ),
