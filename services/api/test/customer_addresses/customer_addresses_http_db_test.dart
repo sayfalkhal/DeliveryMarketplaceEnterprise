@@ -22,6 +22,9 @@ import 'package:delivery_marketplace_api/database/migrations/runner.dart';
 import 'package:delivery_marketplace_api/database/postgres.dart';
 import 'package:delivery_marketplace_api/customer_addresses/customer_address_repository.dart';
 import 'package:delivery_marketplace_api/customer_addresses/customer_address_service.dart';
+import 'package:delivery_marketplace_api/customer_discovery/customer_nearby_stores_repository.dart';
+import 'package:delivery_marketplace_api/customer_discovery/customer_nearby_stores_service.dart';
+import 'package:delivery_marketplace_api/http/customer_discovery/customer_nearby_stores_routes.dart';
 import 'package:delivery_marketplace_api/http/customer_addresses/customer_addresses_routes.dart';
 import 'package:delivery_marketplace_api/http/server.dart';
 import 'package:postgres/postgres.dart';
@@ -83,24 +86,71 @@ void main() {
       );
       final regionStoreId = storeRows.single[0] as int;
       for (final branch in [
-        (zone: 't051-zone-active', visible: true),
-        (zone: 't051-zone-hidden-branch', visible: false),
+        (
+          zone: 't051-zone-active',
+          visible: true,
+          latitude: 33.89,
+          longitude: 35.50,
+        ),
+        (
+          zone: 't051-zone-active',
+          visible: true,
+          latitude: 33.9,
+          longitude: 35.51,
+        ),
+        (
+          zone: 't051-zone-east',
+          visible: true,
+          latitude: 34.0,
+          longitude: 36.0,
+        ),
+        (
+          zone: 't051-zone-east',
+          visible: true,
+          latitude: 33.8938,
+          longitude: 35.5018,
+        ),
+        (
+          zone: 't051-zone-active',
+          visible: false,
+          latitude: 33.89,
+          longitude: 35.50,
+        ),
       ]) {
         await connection.execute(
           Sql.named('''
             INSERT INTO store_branches
               (store_id, address, latitude, longitude, phone, opening_hours,
                delivery_zone, is_visible)
-            VALUES (@storeId, 'Fixture address', 33.89, 35.50, '+15550105199',
+            VALUES (@storeId, 'Fixture address', @latitude, @longitude, '+15550105199',
                     '09:00-17:00', @deliveryZone, @visible)
           '''),
           parameters: {
             'storeId': regionStoreId,
             'deliveryZone': branch.zone,
             'visible': branch.visible,
+            'latitude': branch.latitude,
+            'longitude': branch.longitude,
           },
         );
       }
+      final hiddenStoreRows = await connection.execute(
+        Sql.named('''
+          INSERT INTO stores (name_ar, name_en, status, is_visible)
+          VALUES ('متجر مخفي تجريبي', 'Hidden fixture store', 'open', FALSE)
+          RETURNING store_id
+        '''),
+      );
+      await connection.execute(
+        Sql.named('''
+          INSERT INTO store_branches
+            (store_id, address, latitude, longitude, phone, opening_hours,
+             delivery_zone, is_visible)
+          VALUES (@storeId, 'Hidden store branch', 33.89, 35.50, '+15550105198',
+                  '09:00-17:00', 't051-zone-active', TRUE)
+        '''),
+        parameters: {'storeId': hiddenStoreRows.single[0] as int},
+      );
 
       final auditEvents = AuditEventStore(connection);
       final customerPolicy = AccountEligibilityPolicy(
@@ -198,6 +248,11 @@ void main() {
         customerAddressesRoutes: CustomerAddressesRoutes(
           CustomerAddressService(CustomerAddressRepository(connection)),
         ),
+        customerNearbyStoresRoutes: CustomerNearbyStoresRoutes(
+          CustomerNearbyStoresService(
+            CustomerNearbyStoresRepository(connection),
+          ),
+        ),
         allowInsecureHttpForTests: true,
         address: InternetAddress.loopbackIPv4,
         port: 0,
@@ -236,7 +291,10 @@ void main() {
         token: firstSession.token,
       );
       expect(regions.statusCode, HttpStatus.ok);
-      expect(regions.jsonBody['regions'], ['t051-zone-active']);
+      expect(regions.jsonBody['regions'], [
+        't051-zone-active',
+        't051-zone-east',
+      ]);
 
       final manualCreate = await _send(
         client,
@@ -268,8 +326,110 @@ void main() {
       expect(deviceAddress['locationSource'], 'device');
       expect(deviceAddress['latitude'], 33.8938);
       expect(deviceAddress['longitude'], 35.5018);
+      expect(deviceAddress['deliveryRegionKey'], 't051-zone-east');
       expect(manualAddress['deliveryRegionKey'], 't051-zone-active');
       expect(manualAddress, isNot(contains('customerAccountId')));
+
+      final unauthenticatedNearby = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/stores/nearby?customerAddressId=$manualId',
+      );
+      final employeeNearby = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/stores/nearby?customerAddressId=$manualId',
+        token: employeeSession.token,
+      );
+      final missingNearbyAddress = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/stores/nearby',
+        token: firstSession.token,
+      );
+      final extraNearbyParameter = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/stores/nearby?customerAddressId=$manualId&region=spoofed',
+        token: firstSession.token,
+      );
+      final foreignNearbyAddress = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/stores/nearby?customerAddressId=$manualId',
+        token: secondSession.token,
+      );
+      final nonexistentNearbyAddress = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/stores/nearby?customerAddressId=999999',
+        token: firstSession.token,
+      );
+      expect(unauthenticatedNearby.statusCode, HttpStatus.unauthorized);
+      expect(employeeNearby.statusCode, HttpStatus.unauthorized);
+      expect(missingNearbyAddress.statusCode, HttpStatus.badRequest);
+      expect(extraNearbyParameter.statusCode, HttpStatus.badRequest);
+      expect(foreignNearbyAddress.statusCode, HttpStatus.notFound);
+      expect(nonexistentNearbyAddress.statusCode, HttpStatus.notFound);
+
+      final manualNearby = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/stores/nearby?customerAddressId=$manualId',
+        token: firstSession.token,
+      );
+      expect(manualNearby.statusCode, HttpStatus.ok);
+      final manualStores = manualNearby.jsonBody['stores'] as List;
+      expect(manualStores, hasLength(1));
+      final manualStore = manualStores.single as Map<String, dynamic>;
+      expect(manualStore['nameEn'], 'Fixture store');
+      expect(manualStore['nameEn'], isNot('Hidden fixture store'));
+      final manualBranches = manualStore['branches'] as List;
+      expect(manualBranches, hasLength(2));
+      expect(
+        manualBranches.map((branch) => (branch as Map)['deliveryZone']),
+        everyElement('t051-zone-active'),
+      );
+      expect(
+        manualBranches.every(
+          (branch) => !(branch as Map).containsKey('approximateDistanceMeters'),
+        ),
+        isTrue,
+        reason:
+            'manual address has no coordinates; no distance may be fabricated',
+      );
+
+      final coordinateNearby = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/stores/nearby?customerAddressId=$deviceId',
+        token: firstSession.token,
+      );
+      expect(coordinateNearby.statusCode, HttpStatus.ok);
+      final coordinateStores = coordinateNearby.jsonBody['stores'] as List;
+      expect(coordinateStores, hasLength(1));
+      final coordinateBranches =
+          (coordinateStores.single as Map<String, dynamic>)['branches'] as List;
+      expect(coordinateBranches, hasLength(2));
+      final distances = [
+        for (final branch in coordinateBranches)
+          (branch as Map)['approximateDistanceMeters'] as int,
+      ];
+      expect(distances.first, 0);
+      expect(distances, orderedEquals([...distances]..sort()));
+      expect(
+        coordinateNearby.jsonBody,
+        isNot(contains('eta')),
+        reason: 'the response has no ETA or travel-time claim',
+      );
 
       final spoofedOwner = await _send(
         client,
@@ -406,7 +566,7 @@ const _manualBody = <String, Object?>{
 const _deviceBody = <String, Object?>{
   'label': 'work',
   'addressText': 'Fixture office, Beirut',
-  'deliveryRegionKey': 't051-zone-active',
+  'deliveryRegionKey': 't051-zone-east',
   'latitude': 33.8938,
   'longitude': 35.5018,
   'locationSource': 'device',

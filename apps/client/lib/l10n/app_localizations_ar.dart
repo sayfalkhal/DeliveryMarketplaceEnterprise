@@ -1254,4 +1254,43 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get customerAddressRegion => 'المنطقة';
+
+  @override
+  String get customerNearbyTitle => 'المتاجر والفروع القريبة';
+
+  @override
+  String get customerNearbyAddressesFailed =>
+      'تعذر تحميل عناوينك المحفوظة. حاول مجدداً.';
+
+  @override
+  String get customerNearbyNoAddresses =>
+      'أضف عنوان توصيل قبل البحث عن الفروع القريبة.';
+
+  @override
+  String get customerNearbyChooseAddress => 'اختر عنوان توصيل';
+
+  @override
+  String get customerNearbyAddressRequired =>
+      'اختر أحد عناوينك المحفوظة لتحميل الفروع المتاحة.';
+
+  @override
+  String get customerNearbyBranchesFailed =>
+      'تعذر تحميل فروع هذا العنوان. حاول مجدداً.';
+
+  @override
+  String get customerNearbyBranchesEmpty =>
+      'لا توجد فروع مفتوحة وظاهرة تخدم هذا العنوان.';
+
+  @override
+  String get customerNearbyStraightLineDistance => 'مسافة تقريبية بخط مستقيم';
+
+  @override
+  String get customerNearbyChooseBranch => 'اختيار الفرع';
+
+  @override
+  String get customerNearbyBranchSelected => 'تم اختيار الفرع لهذه الجلسة';
+
+  @override
+  String get customerNearbyClosestApproximateBranch =>
+      'الأقرب حسب المسافة التقريبية بخط مستقيم';
 }

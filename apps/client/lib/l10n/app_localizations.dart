@@ -2519,6 +2519,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Region'**
   String get customerAddressRegion;
+
+  /// No description provided for @customerNearbyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nearby stores and branches'**
+  String get customerNearbyTitle;
+
+  /// No description provided for @customerNearbyAddressesFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your saved addresses. Try again.'**
+  String get customerNearbyAddressesFailed;
+
+  /// No description provided for @customerNearbyNoAddresses.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a delivery address before looking for nearby branches.'**
+  String get customerNearbyNoAddresses;
+
+  /// No description provided for @customerNearbyChooseAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a delivery address'**
+  String get customerNearbyChooseAddress;
+
+  /// No description provided for @customerNearbyAddressRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one of your saved addresses to load eligible branches.'**
+  String get customerNearbyAddressRequired;
+
+  /// No description provided for @customerNearbyBranchesFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load branches for this address. Try again.'**
+  String get customerNearbyBranchesFailed;
+
+  /// No description provided for @customerNearbyBranchesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No open, visible branches serve this address.'**
+  String get customerNearbyBranchesEmpty;
+
+  /// No description provided for @customerNearbyStraightLineDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'Approximate straight-line distance'**
+  String get customerNearbyStraightLineDistance;
+
+  /// No description provided for @customerNearbyChooseBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose branch'**
+  String get customerNearbyChooseBranch;
+
+  /// No description provided for @customerNearbyBranchSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch selected'**
+  String get customerNearbyBranchSelected;
+
+  /// No description provided for @customerNearbyClosestApproximateBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Closest by approximate straight-line distance'**
+  String get customerNearbyClosestApproximateBranch;
 }
 
 class _AppLocalizationsDelegate

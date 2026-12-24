@@ -1268,4 +1268,44 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get customerAddressRegion => 'Region';
+
+  @override
+  String get customerNearbyTitle => 'Nearby stores and branches';
+
+  @override
+  String get customerNearbyAddressesFailed =>
+      'Could not load your saved addresses. Try again.';
+
+  @override
+  String get customerNearbyNoAddresses =>
+      'Add a delivery address before looking for nearby branches.';
+
+  @override
+  String get customerNearbyChooseAddress => 'Choose a delivery address';
+
+  @override
+  String get customerNearbyAddressRequired =>
+      'Choose one of your saved addresses to load eligible branches.';
+
+  @override
+  String get customerNearbyBranchesFailed =>
+      'Could not load branches for this address. Try again.';
+
+  @override
+  String get customerNearbyBranchesEmpty =>
+      'No open, visible branches serve this address.';
+
+  @override
+  String get customerNearbyStraightLineDistance =>
+      'Approximate straight-line distance';
+
+  @override
+  String get customerNearbyChooseBranch => 'Choose branch';
+
+  @override
+  String get customerNearbyBranchSelected => 'Branch selected';
+
+  @override
+  String get customerNearbyClosestApproximateBranch =>
+      'Closest by approximate straight-line distance';
 }
