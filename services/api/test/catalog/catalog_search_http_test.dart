@@ -255,15 +255,30 @@ final class _HttpResult {
   final String? cacheControl;
 }
 
-Future<Connection> _connect(Map<String, String> env) => openPostgresConnection(
-  host: env['PGHOST'] ?? (throw StateError('PGHOST is required')),
-  port: int.parse(env['PGPORT'] ?? '5432'),
-  database: env['PGDATABASE'] ?? (throw StateError('PGDATABASE is required')),
-  username: env['PGUSER'] ?? (throw StateError('PGUSER is required')),
-  password: env['PGPASSWORD'] ?? (throw StateError('PGPASSWORD is required')),
-  sslMode: switch (env['PGSSLMODE'] ?? 'disable') {
+Future<Connection> _connect(Map<String, String> environment) async {
+  final requiredSettings = <String, String>{};
+  for (final key in ['PGHOST', 'PGDATABASE', 'PGUSER', 'PGPASSWORD']) {
+    final value = environment[key]?.trim();
+    if (value == null || value.isEmpty) {
+      throw FormatException('Missing PostgreSQL setting $key.');
+    }
+    requiredSettings[key] = value;
+  }
+  final sslMode = switch (environment['PGSSLMODE']) {
+    null || 'require' => SslMode.require,
     'disable' => SslMode.disable,
-    'require' => SslMode.require,
-    _ => throw StateError('T053 test supports PGSSLMODE=disable or require.'),
-  },
-);
+    'verify-full' => SslMode.verifyFull,
+    _ => throw const FormatException('Unsupported PGSSLMODE.'),
+  };
+  return openPostgresConnection(
+    host: requiredSettings['PGHOST']!,
+    port: int.tryParse(environment['PGPORT'] ?? '5432') ?? 5432,
+    database: requiredSettings['PGDATABASE']!,
+    username: requiredSettings['PGUSER']!,
+    password: requiredSettings['PGPASSWORD']!,
+    sslMode: sslMode,
+    sslRootCertFile: sslMode == SslMode.verifyFull
+        ? environment['PGSSLROOTCERT_FILE']
+        : null,
+  );
+}
