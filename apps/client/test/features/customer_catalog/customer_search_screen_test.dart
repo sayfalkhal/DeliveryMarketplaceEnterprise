@@ -6,6 +6,7 @@ import 'package:delivery_marketplace_client/core/session/session_token_store.dar
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_search_screen.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_search_service.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,14 +19,12 @@ void main() {
       final searchedTerms = <String>[];
       List<int>? comparedProductIds;
       final http = FakeApiHttpClient((method, uri, headers, body) {
-        if (method == 'GET' &&
-            uri.path == '/api/catalog/products/search') {
+        if (method == 'GET' && uri.path == '/api/catalog/products/search') {
           final query = uri.queryParameters['q']!;
           searchedTerms.add(query);
           return (statusCode: HttpStatus.ok, body: {'products': _rows});
         }
-        if (method == 'POST' &&
-            uri.path == '/api/catalog/products/compare') {
+        if (method == 'POST' && uri.path == '/api/catalog/products/compare') {
           comparedProductIds =
               ((jsonDecode(body) as Map<String, dynamic>)['productIds'] as List)
                   .cast<int>();
@@ -44,9 +43,7 @@ void main() {
             locale: const Locale('en'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: CustomerSearchScreen(
-              service: CustomerSearchService(api),
-            ),
+            home: CustomerSearchScreen(service: CustomerSearchService(api)),
           ),
         );
         await tester.pumpAndSettle();
@@ -125,7 +122,11 @@ const _rows = [
     'isAvailable': true,
     'prices': [
       {'currency': 'USD', 'originalMinor': 10000, 'discountedMinor': 9000},
-      {'currency': 'LBP', 'originalMinor': 10000000, 'discountedMinor': 9000000},
+      {
+        'currency': 'LBP',
+        'originalMinor': 10000000,
+        'discountedMinor': 9000000,
+      },
     ],
   },
   {
