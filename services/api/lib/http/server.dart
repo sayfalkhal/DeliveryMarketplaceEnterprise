@@ -32,6 +32,7 @@ import 'promotions/definitions/promotion_definition_routes.dart';
 import 'promotions/coupons/promotion_coupon_routes.dart';
 import 'loyalty/loyalty_routes.dart';
 import 'pricing/quotes/quote_routes.dart';
+import 'customer_addresses/customer_addresses_routes.dart';
 
 Future<HttpServer> startApiServer({
   required CustomerOtpService customerOtpService,
@@ -57,6 +58,7 @@ Future<HttpServer> startApiServer({
   PromotionCouponRoutes? promotionCouponRoutes,
   LoyaltyRoutes? loyaltyRoutes,
   QuoteRoutes? quoteRoutes,
+  CustomerAddressesRoutes? customerAddressesRoutes,
   ApiServerTlsConfig? tlsConfig,
   bool allowInsecureHttpForTests = false,
   int port = 8080,
@@ -115,6 +117,7 @@ Future<HttpServer> startApiServer({
         promotionCouponRoutes,
         loyaltyRoutes,
         quoteRoutes,
+        customerAddressesRoutes,
         suspiciousEventsApi,
         approvalRoutes,
         authentication,
@@ -147,6 +150,7 @@ Future<void> _handleRequest(
   PromotionCouponRoutes? promotionCouponRoutes,
   LoyaltyRoutes? loyaltyRoutes,
   QuoteRoutes? quoteRoutes,
+  CustomerAddressesRoutes? customerAddressesRoutes,
   SuspiciousEventsApi? suspiciousEventsApi,
   SensitiveApprovalRoutes? approvalRoutes,
   BearerTokenMiddleware authentication,
@@ -272,6 +276,9 @@ Future<void> _handleRequest(
     final activeQuoteRoutes = quoteRoutes;
     final isQuoteRoute =
         activeQuoteRoutes != null && activeQuoteRoutes.matches(request);
+    final activeCustomerAddressesRoutes = customerAddressesRoutes;
+    final isCustomerAddressesRoute = activeCustomerAddressesRoutes != null &&
+        activeCustomerAddressesRoutes.matches(request);
     final activeApprovalRoutes = approvalRoutes;
     final isSensitiveApprovalRoute =
         activeApprovalRoutes != null && activeApprovalRoutes.matches(request);
@@ -299,6 +306,7 @@ Future<void> _handleRequest(
         isPromotionCouponRoute ||
         isLoyaltyRoute ||
         isQuoteRoute ||
+        isCustomerAddressesRoute ||
         isSuspiciousEventsRoute ||
         isSensitiveApprovalRoute ||
         (request.method == 'GET' &&
@@ -371,6 +379,8 @@ Future<void> _handleRequest(
         (isCustomerIdentityRoute &&
             claims.principalKind != SessionPrincipalKind.customer) ||
         (isQuoteRoute &&
+            claims.principalKind != SessionPrincipalKind.customer) ||
+        (isCustomerAddressesRoute &&
             claims.principalKind != SessionPrincipalKind.customer)) {
       await _respond(request.response, HttpStatus.unauthorized, {
         'error': 'unauthorized',
@@ -502,6 +512,11 @@ Future<void> _handleRequest(
 
     if (isQuoteRoute) {
       await activeQuoteRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isCustomerAddressesRoute) {
+      await activeCustomerAddressesRoutes.handle(request, claims: claims);
       return;
     }
 

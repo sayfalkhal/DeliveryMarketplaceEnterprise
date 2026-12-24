@@ -1132,4 +1132,126 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get pricingLoadVersions => 'تحميل الإصدارات';
+
+  @override
+  String get customerAddressesTitle => 'عناويني للتوصيل';
+
+  @override
+  String get customerAddressesNavigation => 'العناوين';
+
+  @override
+  String get customerAddressesEmpty => 'لا توجد عناوين محفوظة.';
+
+  @override
+  String get customerAddressAdd => 'إضافة عنوان';
+
+  @override
+  String get customerAddressEdit => 'تعديل العنوان';
+
+  @override
+  String get customerAddressDelete => 'حذف العنوان';
+
+  @override
+  String get customerAddressSelect => 'اختيار هذا العنوان';
+
+  @override
+  String get customerAddressSelected => 'مختار لهذه الجلسة';
+
+  @override
+  String get customerAddressLabel => 'تسمية العنوان';
+
+  @override
+  String get customerAddressText => 'تفاصيل عنوان التوصيل';
+
+  @override
+  String get customerAddressLatitude => 'خط العرض (اختياري)';
+
+  @override
+  String get customerAddressLongitude => 'خط الطول (اختياري)';
+
+  @override
+  String get customerAddressHome => 'المنزل';
+
+  @override
+  String get customerAddressWork => 'العمل';
+
+  @override
+  String get customerAddressOther => 'آخر';
+
+  @override
+  String get customerAddressUseDevice => 'استخدام موقع الجهاز';
+
+  @override
+  String get customerAddressDeviceLocated =>
+      'أُضيفت إحداثيات الجهاز. أدخل تفاصيل العنوان قبل الحفظ.';
+
+  @override
+  String get customerAddressPermissionDenied =>
+      'رُفض إذن الموقع. يمكنك إدخال العنوان يدوياً.';
+
+  @override
+  String get customerAddressPermissionDeniedForever =>
+      'إذن الموقع محظور من إعدادات الجهاز. يمكنك إدخال العنوان يدوياً.';
+
+  @override
+  String get customerAddressServiceDisabled =>
+      'موقع الجهاز متوقف. يمكنك إدخال العنوان يدوياً.';
+
+  @override
+  String get customerAddressLocationUnavailable =>
+      'موقع الجهاز غير متاح. يمكنك إدخال العنوان يدوياً.';
+
+  @override
+  String get customerAddressFetchingLocation => 'جارٍ تحديد موقع الجهاز…';
+
+  @override
+  String get customerAddressSave => 'حفظ العنوان';
+
+  @override
+  String get customerAddressCancel => 'إلغاء';
+
+  @override
+  String get customerAddressLoadFailed => 'تعذر تحميل العناوين. حاول مجدداً.';
+
+  @override
+  String get customerAddressSaveFailed => 'تعذر حفظ العنوان. حاول مجدداً.';
+
+  @override
+  String get customerAddressDeleteFailed => 'تعذر حذف العنوان. حاول مجدداً.';
+
+  @override
+  String get customerAddressDeleteConfirm => 'هل تريد حذف هذا العنوان المحفوظ؟';
+
+  @override
+  String get customerAddressSaved => 'تم حفظ العنوان.';
+
+  @override
+  String get customerAddressDeleted => 'تم حذف العنوان.';
+
+  @override
+  String get customerAddressInvalid =>
+      'أدخل تسمية وعنواناً صالحين. يجب إدخال الإحداثيين معاً وبقيم صحيحة.';
+
+  @override
+  String get customerAddressLocationSourceDevice => 'موقع الجهاز';
+
+  @override
+  String get customerAddressLocationSourceManual => 'موقع يدوي';
+
+  @override
+  String get customerAddressDeliveryRegion => 'منطقة التوصيل';
+
+  @override
+  String get customerAddressChooseRegion => 'اختر منطقة توصيل';
+
+  @override
+  String get customerAddressRegionsFailed =>
+      'تعذر تحميل مناطق التوصيل. حاول مجدداً.';
+
+  @override
+  String get customerAddressRegionRequired =>
+      'اختر منطقة توصيل متاحة قبل الحفظ.';
+
+  @override
+  String get customerAddressRegion => 'المنطقة';
 }

@@ -8,6 +8,9 @@ import 'package:delivery_marketplace_client/features/customer_catalog/customer_c
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_catalog_service.dart';
 import 'package:delivery_marketplace_client/features/auth/auth_service.dart';
 import 'package:delivery_marketplace_client/features/authorizations/admin_shell.dart';
+import 'package:delivery_marketplace_client/features/customer_addresses/customer_addresses_screen.dart';
+import 'package:delivery_marketplace_client/features/customer_addresses/customer_addresses_service.dart';
+import 'package:delivery_marketplace_client/features/customer_addresses/customer_location_provider.dart';
 import 'package:delivery_marketplace_client/features/sessions/secure_session_token_store.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
 import 'package:delivery_marketplace_client/theme/app_theme.dart';
@@ -127,9 +130,8 @@ final class _ApplicationShellState extends State<_ApplicationShell> {
             onSignedOut: (_) => setState(() => _session = null),
           );
         }
-        return CustomerCatalogScreen(
-          key: const ValueKey('active-customer-catalog-screen'),
-          service: CustomerCatalogService(_apiClient),
+        return _CustomerShell(
+          apiClient: _apiClient,
           tokenStore: _tokenStore,
           onSignedOut: (_) => setState(() => _session = null),
         );
@@ -141,4 +143,66 @@ final class _ApplicationShellState extends State<_ApplicationShell> {
       );
     },
   );
+}
+
+final class _CustomerShell extends StatefulWidget {
+  const _CustomerShell({
+    required this.apiClient,
+    required this.tokenStore,
+    required this.onSignedOut,
+  });
+
+  final ApiClient apiClient;
+  final SessionTokenStore tokenStore;
+  final ValueChanged<StoredSessionToken> onSignedOut;
+
+  @override
+  State<_CustomerShell> createState() => _CustomerShellState();
+}
+
+final class _CustomerShellState extends State<_CustomerShell> {
+  int _selectedIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Scaffold(
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: [
+          CustomerCatalogScreen(
+            key: const ValueKey('active-customer-catalog-screen'),
+            service: CustomerCatalogService(widget.apiClient),
+            tokenStore: widget.tokenStore,
+            onSignedOut: widget.onSignedOut,
+          ),
+          CustomerAddressesScreen(
+            key: const ValueKey('active-customer-addresses-screen'),
+            service: CustomerAddressesService(widget.apiClient),
+            locationProvider: const GeolocatorCustomerLocationProvider(),
+          ),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        key: const Key('customer-home-navigation'),
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) =>
+            setState(() => _selectedIndex = index),
+        destinations: [
+          NavigationDestination(
+            key: const Key('customer-navigation-catalog'),
+            icon: const Icon(Icons.storefront_outlined),
+            selectedIcon: const Icon(Icons.storefront),
+            label: l10n.customerCatalogTitle,
+          ),
+          NavigationDestination(
+            key: const Key('customer-navigation-addresses'),
+            icon: const Icon(Icons.location_on_outlined),
+            selectedIcon: const Icon(Icons.location_on),
+            label: l10n.customerAddressesNavigation,
+          ),
+        ],
+      ),
+    );
+  }
 }

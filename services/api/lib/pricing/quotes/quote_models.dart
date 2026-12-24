@@ -64,7 +64,7 @@ final class QuoteLineRequest {
 final class QuoteRequest {
   QuoteRequest({
     required List<QuoteLineRequest> lines,
-    required this.deliveryRegionKey,
+    this.customerAddressId,
     required this.reportCurrency,
     required this.optionalCustomerFeeAccepted,
     this.couponCode,
@@ -72,7 +72,10 @@ final class QuoteRequest {
   }) : lines = List.unmodifiable(lines);
 
   final List<QuoteLineRequest> lines;
-  final String deliveryRegionKey;
+  /// Customer-owned delivery address that anchors trusted quote context.
+  /// Null is retained only so historical snapshots from the older B05 request
+  /// shape remain readable; new requests must provide a positive address ID.
+  final int? customerAddressId;
   final FxCurrency reportCurrency;
   final bool optionalCustomerFeeAccepted;
   final String? couponCode;
@@ -80,7 +83,7 @@ final class QuoteRequest {
 
   Map<String, Object?> toJson() => {
     'lines': lines.map((line) => line.toJson()).toList(growable: false),
-    'deliveryRegionKey': deliveryRegionKey,
+    'customerAddressId': customerAddressId,
     'reportCurrency': reportCurrency.name,
     'optionalCustomerFeeAccepted': optionalCustomerFeeAccepted,
     'couponCode': couponCode,
@@ -98,7 +101,9 @@ final class QuoteRequest {
             ),
           )
           .toList(growable: false),
-      deliveryRegionKey: json['deliveryRegionKey']! as String,
+      customerAddressId: json['customerAddressId'] is int
+          ? json['customerAddressId'] as int
+          : null,
       reportCurrency: FxCurrency.values.byName(
         json['reportCurrency']! as String,
       ),
