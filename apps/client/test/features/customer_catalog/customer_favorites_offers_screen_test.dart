@@ -8,6 +8,7 @@ import 'package:delivery_marketplace_client/features/customer_catalog/customer_f
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_favorites_service.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_search_service.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -66,6 +67,10 @@ void main() {
         find.byKey(const Key('customer-offers-unavailable')),
         findsOneWidget,
       );
+      // B05 has no customer-facing eligible-offers list endpoint; its
+      // promotion definitions/coupons routes are admin-only. Customer quote
+      // context also has empty segment and first-order evidence sets, so it
+      // cannot provide customer-scoped eligibility for this screen.
       expect(find.byKey(const Key('customer-offer-row-1')), findsNothing);
 
       api.close(force: true);

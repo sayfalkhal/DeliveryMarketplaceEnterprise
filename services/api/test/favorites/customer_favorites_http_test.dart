@@ -34,6 +34,18 @@ void main() {
       final visibleProductId = visible.productId;
       final hiddenStoreId = hiddenStore.storeId;
       final hiddenProductId = hiddenStore.productId;
+      final visibleParentHiddenProduct = await _target(
+        connection,
+        visible: true,
+      );
+      final hiddenProductWithVisibleParentId =
+          visibleParentHiddenProduct.productId;
+      await connection.execute(
+        Sql.named(
+          'UPDATE catalog_products SET is_visible=FALSE WHERE product_id=@id',
+        ),
+        parameters: {'id': hiddenProductWithVisibleParentId},
+      );
 
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((request) async {
@@ -45,7 +57,9 @@ void main() {
         ).handle(
           request,
           claims: SessionClaims(
-            sessionId: accountId,
+            sessionId:
+                int.tryParse(request.headers.value('x-test-session') ?? '') ??
+                accountId,
             accountId: accountId,
             deviceId: null,
             expiresAt: DateTime.now().toUtc().add(const Duration(minutes: 1)),
@@ -105,6 +119,14 @@ void main() {
         body: {'productId': hiddenProductId},
       );
       expect(hiddenProduct.statusCode, HttpStatus.notFound);
+      final hiddenProductVisibleParent = await _request(
+        client,
+        server.port,
+        'POST',
+        '/api/customer/favorites',
+        body: {'productId': hiddenProductWithVisibleParentId},
+      );
+      expect(hiddenProductVisibleParent.statusCode, HttpStatus.notFound);
       final clientExtras = await _request(
         client,
         server.port,
@@ -122,6 +144,15 @@ void main() {
       );
       expect(list.statusCode, HttpStatus.ok);
       expect((list.body['favorites'] as List), hasLength(2));
+      final afterRelogin = await _request(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/favorites',
+        session: '2048',
+      );
+      expect(afterRelogin.statusCode, HttpStatus.ok);
+      expect((afterRelogin.body['favorites'] as List), hasLength(2));
       final otherList = await _request(
         client,
         server.port,
@@ -231,6 +262,7 @@ Future<_HttpResult> _request(
   String path, {
   String customer = 'one',
   String principal = 'customer',
+  String? session,
   Map<String, Object?>? body,
 }) async {
   final request = await client.openUrl(
@@ -239,6 +271,7 @@ Future<_HttpResult> _request(
   );
   request.headers.set('x-test-customer', customer);
   request.headers.set('x-test-principal', principal);
+  if (session != null) request.headers.set('x-test-session', session);
   if (body != null) {
     request.headers.contentType = ContentType.json;
     request.write(jsonEncode(body));
@@ -259,15 +292,30 @@ final class _HttpResult {
   final Map<String, dynamic> body;
 }
 
-Future<Connection> _connect(Map<String, String> env) => openPostgresConnection(
-  host: env['PGHOST'] ?? (throw StateError('PGHOST is required')),
-  port: int.parse(env['PGPORT'] ?? '5432'),
-  database: env['PGDATABASE'] ?? (throw StateError('PGDATABASE is required')),
-  username: env['PGUSER'] ?? (throw StateError('PGUSER is required')),
-  password: env['PGPASSWORD'] ?? (throw StateError('PGPASSWORD is required')),
-  sslMode: switch (env['PGSSLMODE'] ?? 'disable') {
+Future<Connection> _connect(Map<String, String> environment) async {
+  final requiredSettings = <String, String>{};
+  for (final key in ['PGHOST', 'PGDATABASE', 'PGUSER', 'PGPASSWORD']) {
+    final value = environment[key]?.trim();
+    if (value == null || value.isEmpty) {
+      throw FormatException('Missing PostgreSQL setting $key.');
+    }
+    requiredSettings[key] = value;
+  }
+  final sslMode = switch (environment['PGSSLMODE']) {
+    null || 'require' => SslMode.require,
     'disable' => SslMode.disable,
-    'require' => SslMode.require,
-    _ => throw StateError('T054 test supports PGSSLMODE=disable or require.'),
-  },
-);
+    'verify-full' => SslMode.verifyFull,
+    _ => throw const FormatException('Unsupported PGSSLMODE.'),
+  };
+  return openPostgresConnection(
+    host: requiredSettings['PGHOST']!,
+    port: int.tryParse(environment['PGPORT'] ?? '5432') ?? 5432,
+    database: requiredSettings['PGDATABASE']!,
+    username: requiredSettings['PGUSER']!,
+    password: requiredSettings['PGPASSWORD']!,
+    sslMode: sslMode,
+    sslRootCertFile: sslMode == SslMode.verifyFull
+        ? environment['PGSSLROOTCERT_FILE']
+        : null,
+  );
+}
