@@ -428,5 +428,18 @@
   "customerNearbyStraightLineDistance": "Approximate straight-line distance",
   "customerNearbyChooseBranch": "Choose branch",
   "customerNearbyBranchSelected": "Branch selected",
-  "customerNearbyClosestApproximateBranch": "Closest by approximate straight-line distance"
+  "customerNearbyClosestApproximateBranch": "Closest by approximate straight-line distance",
+  "customerSearchTitle": "Search and compare",
+  "customerSearchHint": "Product name or barcode",
+  "customerSearchAction": "Search",
+  "customerSearchEmpty": "No matching products were found.",
+  "customerSearchFailed": "Could not search products. Try again.",
+  "customerCompareSelected": "Compare selected products",
+  "customerComparisonTitle": "Price comparison by store and branch",
+  "customerCompareFailed": "Could not compare these products. Try again.",
+  "customerAvailable": "Available",
+  "customerUnavailable": "Unavailable",
+  "customerPriceUnavailable": "Price unavailable",
+  "customerOriginalPrice": "Original",
+  "customerDiscountedPrice": "Current"
 }

@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:delivery_marketplace_client/core/session/session_token_store.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_catalog_service.dart';
+import 'package:delivery_marketplace_client/features/customer_catalog/customer_search_screen.dart';
+import 'package:delivery_marketplace_client/features/customer_catalog/customer_search_service.dart';
 import 'package:delivery_marketplace_client/features/sessions/session_screen.dart';
 import 'package:delivery_marketplace_client/features/loyalty_admin/loyalty_self_screen.dart';
 import 'package:delivery_marketplace_client/features/loyalty_admin/loyalty_service.dart';
@@ -57,6 +59,18 @@ final class _CustomerCatalogScreenState extends State<CustomerCatalogScreen> {
       appBar: AppBar(
         title: Text(l10n.customerCatalogTitle),
         actions: [
+          IconButton(
+            key: const Key('customer-catalog-search'),
+            tooltip: l10n.customerSearchTitle,
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => CustomerSearchScreen(
+                  service: CustomerSearchService(widget.service.apiClient),
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.manage_search),
+          ),
           IconButton(
             key: const Key('customer-catalog-loyalty'),
             tooltip: featureCopy(context, 'My loyalty', 'ولائي'),

@@ -425,5 +425,18 @@
   "customerNearbyStraightLineDistance": "مسافة تقريبية بخط مستقيم",
   "customerNearbyChooseBranch": "اختيار الفرع",
   "customerNearbyBranchSelected": "تم اختيار الفرع لهذه الجلسة",
-  "customerNearbyClosestApproximateBranch": "الأقرب حسب المسافة التقريبية بخط مستقيم"
+  "customerNearbyClosestApproximateBranch": "الأقرب حسب المسافة التقريبية بخط مستقيم",
+  "customerSearchTitle": "البحث والمقارنة",
+  "customerSearchHint": "اسم الصنف أو باركوده",
+  "customerSearchAction": "بحث",
+  "customerSearchEmpty": "لم يتم العثور على أصناف مطابقة.",
+  "customerSearchFailed": "تعذر البحث عن الأصناف. حاول مجدداً.",
+  "customerCompareSelected": "مقارنة الأصناف المحددة",
+  "customerComparisonTitle": "مقارنة الأسعار حسب المتجر والفرع",
+  "customerCompareFailed": "تعذرت مقارنة هذه الأصناف. حاول مجدداً.",
+  "customerAvailable": "متوفر",
+  "customerUnavailable": "غير متوفر",
+  "customerPriceUnavailable": "السعر غير متوفر",
+  "customerOriginalPrice": "السعر الأصلي",
+  "customerDiscountedPrice": "السعر الحالي"
 }

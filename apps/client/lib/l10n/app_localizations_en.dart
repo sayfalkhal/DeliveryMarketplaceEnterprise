@@ -976,10 +976,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get customerLbpCurrency => 'LBP';
 
   @override
-  String get customerOriginalPrice => 'Original price';
+  String get customerOriginalPrice => 'Original';
 
   @override
-  String get customerDiscountedPrice => 'Price after discount';
+  String get customerDiscountedPrice => 'Current';
 
   @override
   String get pricingAdminTitle => 'Pricing administration';
@@ -1308,4 +1308,35 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get customerNearbyClosestApproximateBranch =>
       'Closest by approximate straight-line distance';
+
+  @override
+  String get customerSearchTitle => 'Search and compare';
+
+  @override
+  String get customerSearchHint => 'Product name or barcode';
+
+  @override
+  String get customerSearchAction => 'Search';
+
+  @override
+  String get customerSearchEmpty => 'No matching products were found.';
+
+  @override
+  String get customerSearchFailed => 'Could not search products. Try again.';
+
+  @override
+  String get customerCompareSelected => 'Compare selected products';
+
+  @override
+  String get customerComparisonTitle => 'Price comparison by store and branch';
+
+  @override
+  String get customerCompareFailed =>
+      'Could not compare these products. Try again.';
+
+  @override
+  String get customerUnavailable => 'Unavailable';
+
+  @override
+  String get customerPriceUnavailable => 'Price unavailable';
 }
