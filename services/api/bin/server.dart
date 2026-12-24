@@ -27,8 +27,31 @@ import 'package:delivery_marketplace_api/http/catalog/product_routes.dart';
 import 'package:delivery_marketplace_api/http/catalog/variant_routes.dart';
 import 'package:delivery_marketplace_api/http/catalog/product_media_routes.dart';
 import 'package:delivery_marketplace_api/http/catalog/catalog_read_routes.dart';
+import 'package:delivery_marketplace_api/http/pricing/fx/fx_rate_routes.dart';
+import 'package:delivery_marketplace_api/http/pricing/fees/delivery_fee_routes.dart';
+import 'package:delivery_marketplace_api/http/pricing/agreements/merchant_agreement_routes.dart';
+import 'package:delivery_marketplace_api/http/promotions/definitions/promotion_definition_routes.dart';
+import 'package:delivery_marketplace_api/http/promotions/coupons/promotion_coupon_routes.dart';
+import 'package:delivery_marketplace_api/http/loyalty/loyalty_routes.dart';
+import 'package:delivery_marketplace_api/http/pricing/quotes/quote_routes.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_event_policy.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
+import 'package:delivery_marketplace_api/pricing/fx/fx_rate_repository.dart';
+import 'package:delivery_marketplace_api/pricing/fx/fx_rate_service.dart';
+import 'package:delivery_marketplace_api/pricing/delivery_fees/delivery_fee_repository.dart';
+import 'package:delivery_marketplace_api/pricing/delivery_fees/delivery_fee_service.dart';
+import 'package:delivery_marketplace_api/pricing/merchant_agreements/merchant_agreement_repository.dart';
+import 'package:delivery_marketplace_api/pricing/merchant_agreements/merchant_agreement_service.dart';
+import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_repository.dart';
+import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_service.dart';
+import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_repository.dart';
+import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_service.dart';
+import 'package:delivery_marketplace_api/loyalty/loyalty_repository.dart';
+import 'package:delivery_marketplace_api/loyalty/loyalty_service.dart';
+import 'package:delivery_marketplace_api/pricing/quotes/postgres_quote_context_provider.dart';
+import 'package:delivery_marketplace_api/pricing/quotes/postgres_quote_source_provider.dart';
+import 'package:delivery_marketplace_api/pricing/quotes/quote_repository.dart';
+import 'package:delivery_marketplace_api/pricing/quotes/quote_service.dart';
 import 'package:delivery_marketplace_api/stores/store_repository.dart';
 import 'package:delivery_marketplace_api/stores/store_service.dart';
 import 'package:delivery_marketplace_api/catalog/products/product_catalog_repository.dart';
@@ -133,6 +156,49 @@ Future<void> main(List<String> args) async {
       accountResourceKey: resourceKeys.account,
       sensitiveApprovalService: approvals,
     );
+    final fxRateRepository = FxRateRepository(connection);
+    final fxRates = FxRateService(
+      repository: fxRateRepository,
+      authorization: authorization,
+      approvals: approvals,
+    );
+    final deliveryFees = DeliveryFeeService(
+      repository: DeliveryFeeRepository(connection),
+      authorization: authorization,
+      approvals: approvals,
+      fxRates: fxRateRepository,
+    );
+    final merchantAgreements = MerchantAgreementService(
+      repository: MerchantAgreementRepository(connection),
+      authorization: authorization,
+      approvals: approvals,
+      fxRates: fxRateRepository,
+    );
+    final promotionDefinitionRepository = PromotionDefinitionRepository(
+      connection,
+    );
+    final promotionDefinitions = PromotionDefinitionService(
+      repository: promotionDefinitionRepository,
+      authorization: authorization,
+      approvals: approvals,
+    );
+    final promotionCoupons = PromotionCouponService(
+      repository: PromotionCouponRepository(connection),
+      definitions: promotionDefinitionRepository,
+      authorization: authorization,
+      auditEvents: auditEvents,
+    );
+    final loyalty = LoyaltyService(
+      repository: LoyaltyRepository(connection),
+      authorization: authorization,
+      auditEvents: auditEvents,
+    );
+    final quotes = QuoteService(
+      repository: QuoteRepository(connection),
+      contextProvider: PostgresQuoteContextProvider(connection),
+      sourceProvider: PostgresQuoteSourceProvider(connection),
+      pointsBalanceProvider: PostgresQuotePointsBalanceProvider(connection),
+    );
     final customerOtp = CustomerOtpService(
       auditEvents: auditEvents,
       challenges: CustomerOtpChallenges(
@@ -215,6 +281,15 @@ Future<void> main(List<String> args) async {
       catalogReadRoutes: CatalogReadRoutes(
         CatalogReadService(CatalogReadRepository(connection)),
       ),
+      fxRateRoutes: FxRateRoutes(fxRates),
+      deliveryFeeRoutes: DeliveryFeeRoutes(deliveryFees),
+      merchantAgreementRoutes: MerchantAgreementRoutes(merchantAgreements),
+      promotionDefinitionRoutes: PromotionDefinitionRoutes(
+        promotionDefinitions,
+      ),
+      promotionCouponRoutes: PromotionCouponRoutes(promotionCoupons),
+      loyaltyRoutes: LoyaltyRoutes(loyalty),
+      quoteRoutes: QuoteRoutes(quotes),
       productVariantRoutes: ProductVariantRoutes(productVariants),
       productMediaRoutes: ProductMediaRoutes(productMedia),
       tlsConfig: tlsConfig,

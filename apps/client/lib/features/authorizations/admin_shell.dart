@@ -1,6 +1,15 @@
 import 'package:delivery_marketplace_client/core/network/api_client.dart';
 import 'package:delivery_marketplace_client/core/session/session_token_store.dart';
 import 'package:delivery_marketplace_client/features/approvals/approvals_screen.dart';
+import 'package:delivery_marketplace_client/features/promotions_admin/promotion_definitions_screen.dart';
+import 'package:delivery_marketplace_client/features/promotions_admin/promotion_definitions_service.dart';
+import 'package:delivery_marketplace_client/features/promotions_admin/promotion_coupons_screen.dart';
+import 'package:delivery_marketplace_client/features/promotions_admin/promotion_coupons_service.dart';
+import 'package:delivery_marketplace_client/features/loyalty_admin/loyalty_programs_screen.dart';
+import 'package:delivery_marketplace_client/features/loyalty_admin/loyalty_service.dart';
+import 'package:delivery_marketplace_client/features/promotions_admin/feature_copy.dart';
+import 'package:delivery_marketplace_client/features/pricing_admin/pricing_admin_screen.dart';
+import 'package:delivery_marketplace_client/features/pricing_admin/pricing_admin_service.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_accounts_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_roles_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_accounts_service.dart';
@@ -15,6 +24,7 @@ import 'package:delivery_marketplace_client/features/authorizations/authorizatio
 import 'package:delivery_marketplace_client/features/authorizations/authorization_service.dart';
 import 'package:delivery_marketplace_client/features/sessions/session_screen.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 final class AdminShell extends StatefulWidget {
@@ -31,6 +41,12 @@ final class AdminShell extends StatefulWidget {
     this.productCategoriesScreenKey = 'admin.catalog.categories',
     this.approvalsScreenKey = 'admin.approvals',
     this.auditScreenKey = 'admin.audit.suspicious_events',
+    this.promotionDefinitionsScreenKey = 'admin.promotions.definitions',
+    this.promotionCouponsScreenKey = 'admin.promotions.coupons',
+    this.loyaltyProgramsScreenKey = 'admin.loyalty.programs',
+    this.pricingFxScreenKey = 'admin.pricing.fx',
+    this.pricingFeesScreenKey = 'admin.pricing.fees',
+    this.pricingAgreementsScreenKey = 'admin.pricing.merchant_agreements',
     required this.onSignedOut,
   });
 
@@ -45,6 +61,12 @@ final class AdminShell extends StatefulWidget {
   final String productCategoriesScreenKey;
   final String approvalsScreenKey;
   final String auditScreenKey;
+  final String promotionDefinitionsScreenKey;
+  final String promotionCouponsScreenKey;
+  final String loyaltyProgramsScreenKey;
+  final String pricingFxScreenKey;
+  final String pricingFeesScreenKey;
+  final String pricingAgreementsScreenKey;
   final ValueChanged<StoredSessionToken> onSignedOut;
 
   @override
@@ -59,6 +81,10 @@ enum _AdminDestination {
   roles,
   approvals,
   audit,
+  promotions,
+  coupons,
+  loyalty,
+  pricing,
   sessions,
 }
 
@@ -85,6 +111,10 @@ final class _AdminShellState extends State<AdminShell> {
   bool _allows(_AdminDestination destination) {
     if (destination == _AdminDestination.stores) return _canOpenStores;
     if (destination == _AdminDestination.catalog) return _canOpenCatalog;
+    if (destination == _AdminDestination.pricing) return _canOpenPricing;
+    if (destination == _AdminDestination.promotions) return _canOpenPromotions;
+    if (destination == _AdminDestination.coupons) return _canOpenCoupons;
+    if (destination == _AdminDestination.loyalty) return _canOpenLoyalty;
     final screenKey = switch (destination) {
       _AdminDestination.accounts => widget.accountsScreenKey,
       _AdminDestination.stores => widget.storesScreenKey,
@@ -93,6 +123,10 @@ final class _AdminShellState extends State<AdminShell> {
       _AdminDestination.roles => widget.rolesScreenKey,
       _AdminDestination.approvals => widget.approvalsScreenKey,
       _AdminDestination.audit => widget.auditScreenKey,
+      _AdminDestination.promotions => widget.promotionDefinitionsScreenKey,
+      _AdminDestination.coupons => widget.promotionCouponsScreenKey,
+      _AdminDestination.loyalty => widget.loyaltyProgramsScreenKey,
+      _AdminDestination.pricing => null,
       _AdminDestination.sessions => null,
     };
     if (screenKey == null) return true;
@@ -111,8 +145,32 @@ final class _AdminShellState extends State<AdminShell> {
         (grant) => grant.allows(widget.productCategoriesScreenKey, 'view'),
       );
 
+  bool get _canOpenPricing =>
+      _grants.any((g) => g.allows(widget.pricingFxScreenKey, 'view')) ||
+      _grants.any((g) => g.allows(widget.pricingFeesScreenKey, 'view')) ||
+      _grants.any((g) => g.allows(widget.pricingAgreementsScreenKey, 'view'));
+
+  bool _hasAction(String key, Set<String> actions) => _grants.any(
+    (grant) => grant.screenKey == key && actions.contains(grant.actionKey),
+  );
+
+  bool get _canOpenPromotions =>
+      _hasAction(widget.promotionDefinitionsScreenKey, const {'view'});
+
+  bool get _canOpenCoupons =>
+      _hasAction(widget.promotionCouponsScreenKey, const {'view'});
+
+  bool get _canOpenLoyalty =>
+      _hasAction(widget.loyaltyProgramsScreenKey, const {'view'});
+
+  bool get _canReviewApprovals =>
+      _grants.any((grant) => grant.allows(widget.approvalsScreenKey, 'view')) ||
+      _grants.any(
+        (grant) => grant.allows(widget.approvalsScreenKey, 'approve'),
+      );
+
   bool get _canOpenApprovalCenter =>
-      _allows(_AdminDestination.approvals) ||
+      _canReviewApprovals ||
       _grants.any((grant) => grant.allows(widget.accountsScreenKey, 'edit'));
 
   bool _canNavigate(_AdminDestination destination) =>
@@ -152,7 +210,10 @@ final class _AdminShellState extends State<AdminShell> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     final hasAdminPermission = _grants.any(
       (grant) =>
-          grant.screenKey.startsWith('admin.') && grant.actionKey == 'view',
+          grant.screenKey.startsWith('admin.') &&
+          (grant.actionKey == 'view' ||
+              (grant.screenKey == widget.approvalsScreenKey &&
+                  grant.actionKey == 'approve')),
     );
     if (!hasAdminPermission) {
       return SessionScreen(
@@ -276,23 +337,26 @@ final class _AdminShellState extends State<AdminShell> {
               (grant) => grant.allows(widget.productsScreenKey, 'delete'),
             ),
             canViewCategories: _grants.any(
-              (grant) => grant.allows(widget.productCategoriesScreenKey, 'view'),
+              (grant) =>
+                  grant.allows(widget.productCategoriesScreenKey, 'view'),
             ),
             canAddCategories: _grants.any(
               (grant) => grant.allows(widget.productCategoriesScreenKey, 'add'),
             ),
             canEditCategories: _grants.any(
-              (grant) => grant.allows(widget.productCategoriesScreenKey, 'edit'),
+              (grant) =>
+                  grant.allows(widget.productCategoriesScreenKey, 'edit'),
             ),
             canDeleteCategories: _grants.any(
-              (grant) => grant.allows(widget.productCategoriesScreenKey, 'delete'),
+              (grant) =>
+                  grant.allows(widget.productCategoriesScreenKey, 'delete'),
             ),
           )
         : selected == _AdminDestination.approvals && _canOpenApprovalCenter
         ? ApprovalsScreen(
             key: const ValueKey('admin-approvals-route'),
             apiClient: widget.apiClient,
-            canViewPending: _allows(_AdminDestination.approvals),
+            canViewPending: _canReviewApprovals,
             canReview: _grants.any(
               (grant) => grant.allows(widget.approvalsScreenKey, 'approve'),
             ),
@@ -320,6 +384,95 @@ final class _AdminShellState extends State<AdminShell> {
         ? SuspiciousEventsScreen(
             key: const ValueKey('admin-audit-route'),
             apiClient: widget.apiClient,
+          )
+        : selected == _AdminDestination.promotions &&
+              _allows(_AdminDestination.promotions)
+        ? PromotionDefinitionsScreen(
+            key: const ValueKey('admin-promotion-definitions-route'),
+            service: PromotionDefinitionsService(widget.apiClient),
+            canView: _grants.any(
+              (g) => g.allows(widget.promotionDefinitionsScreenKey, 'view'),
+            ),
+            canCreate: _grants.any(
+              (g) => g.allows(widget.promotionDefinitionsScreenKey, 'add'),
+            ),
+            canEdit: _grants.any(
+              (g) => g.allows(widget.promotionDefinitionsScreenKey, 'edit'),
+            ),
+          )
+        : selected == _AdminDestination.coupons &&
+              _allows(_AdminDestination.coupons)
+        ? PromotionCouponsScreen(
+            key: const ValueKey('admin-promotion-coupons-route'),
+            service: PromotionCouponsService(widget.apiClient),
+            canView: _grants.any(
+              (g) => g.allows(widget.promotionCouponsScreenKey, 'view'),
+            ),
+            canCreate: _grants.any(
+              (g) => g.allows(widget.promotionCouponsScreenKey, 'add'),
+            ),
+            canEdit: _grants.any(
+              (g) => g.allows(widget.promotionCouponsScreenKey, 'edit'),
+            ),
+          )
+        : selected == _AdminDestination.loyalty &&
+              _allows(_AdminDestination.loyalty)
+        ? LoyaltyProgramsScreen(
+            key: const ValueKey('admin-loyalty-programs-route'),
+            service: LoyaltyAdminService(widget.apiClient),
+            canView: _grants.any(
+              (g) => g.allows(widget.loyaltyProgramsScreenKey, 'view'),
+            ),
+            canCreate: _grants.any(
+              (g) => g.allows(widget.loyaltyProgramsScreenKey, 'add'),
+            ),
+            canEdit: _grants.any(
+              (g) => g.allows(widget.loyaltyProgramsScreenKey, 'edit'),
+            ),
+            canApprove: _grants.any(
+              (g) => g.allows(widget.loyaltyProgramsScreenKey, 'approve'),
+            ),
+          )
+        : selected == _AdminDestination.pricing && _canOpenPricing
+        ? AdminPricingScreen(
+            key: const ValueKey('admin-pricing-route'),
+            service: AdminPricingService(widget.apiClient),
+            canViewFx: _grants.any(
+              (g) => g.allows(widget.pricingFxScreenKey, 'view'),
+            ),
+            canCreateFx: _grants.any(
+              (g) => g.allows(widget.pricingFxScreenKey, 'add'),
+            ),
+            canRequestFxApproval: _grants.any(
+              (g) => g.allows(widget.pricingFxScreenKey, 'edit'),
+            ),
+            canViewFees: _grants.any(
+              (g) => g.allows(widget.pricingFeesScreenKey, 'view'),
+            ),
+            canCreateFees: _grants.any(
+              (g) => g.allows(widget.pricingFeesScreenKey, 'add'),
+            ),
+            canRequestFeesApproval: _grants.any(
+              (g) => g.allows(widget.pricingFeesScreenKey, 'edit'),
+            ),
+            canViewAgreements: _grants.any(
+              (g) => g.allows(widget.pricingAgreementsScreenKey, 'view'),
+            ),
+            canCreateAgreements: _grants.any(
+              (g) => g.allows(widget.pricingAgreementsScreenKey, 'add'),
+            ),
+            canRequestAgreementApproval: _grants.any(
+              (g) => g.allows(widget.pricingAgreementsScreenKey, 'edit'),
+            ),
+            canViewSubscriptions: _grants.any(
+              (g) => g.allows(widget.pricingAgreementsScreenKey, 'view'),
+            ),
+            canCreateSubscriptions: _grants.any(
+              (g) => g.allows(widget.pricingAgreementsScreenKey, 'add'),
+            ),
+            canRequestSubscriptionApproval: _grants.any(
+              (g) => g.allows(widget.pricingAgreementsScreenKey, 'edit'),
+            ),
           )
         : selected == _AdminDestination.sessions
         ? SessionScreen(
@@ -372,6 +525,30 @@ final class _AdminShellState extends State<AdminShell> {
         l10n.adminSessionsNav,
         Icons.devices_outlined,
       ),
+      if (_allows(_AdminDestination.promotions))
+        (
+          _AdminDestination.promotions,
+          featureCopy(context, 'Promotions', 'العروض'),
+          Icons.local_offer_outlined,
+        ),
+      if (_allows(_AdminDestination.coupons))
+        (
+          _AdminDestination.coupons,
+          featureCopy(context, 'Coupons', 'القسائم'),
+          Icons.confirmation_number_outlined,
+        ),
+      if (_allows(_AdminDestination.loyalty))
+        (
+          _AdminDestination.loyalty,
+          featureCopy(context, 'Loyalty', 'الولاء'),
+          Icons.stars_outlined,
+        ),
+      if (_allows(_AdminDestination.pricing))
+        (
+          _AdminDestination.pricing,
+          l10n.pricingAdminTitle,
+          Icons.payments_outlined,
+        ),
     ];
     return Scaffold(
       appBar: AppBar(

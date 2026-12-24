@@ -5,6 +5,7 @@ import 'package:delivery_marketplace_client/core/session/session_token_store.dar
 import 'package:delivery_marketplace_client/features/authorizations/admin_shell.dart';
 import 'package:delivery_marketplace_client/features/authorizations/authorization_grant.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -36,10 +37,6 @@ void main() {
                 screenKey: 'admin.audit.suspicious_events',
                 actionKey: 'view',
               ),
-              AuthorizationGrant(
-                screenKey: 'admin.approvals',
-                actionKey: 'approve',
-              ),
             },
             onSignedOut: (_) {},
           ),
@@ -63,6 +60,126 @@ void main() {
       http.close(force: true);
     }
   });
+
+  testWidgets(
+    'promotion, coupon, and loyalty routes require exact view grants',
+    (tester) async {
+      Future<void> check({
+        required String screenKey,
+        required String navKey,
+        required String routeKey,
+        required String endpoint,
+        required String actionKey,
+        required bool visible,
+      }) async {
+        final calls = <String>[];
+        final http = FakeApiHttpClient((method, uri, headers, body) {
+          calls.add('${method.toUpperCase()} ${uri.path}');
+          if (uri.path == endpoint) {
+            final rowsKey = screenKey == 'admin.promotions.definitions'
+                ? 'versions'
+                : screenKey == 'admin.pricing.fx'
+                ? 'versions'
+                : screenKey == 'admin.promotions.coupons'
+                ? 'coupons'
+                : 'programs';
+            return (statusCode: HttpStatus.ok, body: {rowsKey: []});
+          }
+          return (
+            statusCode: HttpStatus.forbidden,
+            body: {'error': 'forbidden'},
+          );
+        });
+        final store = _MemoryTokenStore();
+        final api = ApiClient(
+          baseUri: Uri.parse('http://fixture.test/'),
+          tokenStore: store,
+          httpClient: http,
+        );
+        try {
+          await tester.pumpWidget(
+            _app(
+              AdminShell(
+                key: ValueKey('$screenKey-$actionKey-$visible'),
+                apiClient: api,
+                tokenStore: store,
+                initialGrants: {
+                  const AuthorizationGrant(
+                    screenKey: 'admin.audit.suspicious_events',
+                    actionKey: 'view',
+                  ),
+                  AuthorizationGrant(
+                    screenKey: screenKey,
+                    actionKey: actionKey,
+                  ),
+                },
+                onSignedOut: (_) {},
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(Key(navKey)),
+            visible ? findsOneWidget : findsNothing,
+          );
+          expect(calls, isEmpty);
+          if (visible) {
+            await tester.tap(find.byKey(Key(navKey)));
+            await tester.pumpAndSettle();
+            expect(find.byKey(Key(routeKey)), findsOneWidget);
+            expect(calls, ['GET $endpoint']);
+          }
+        } finally {
+          api.close(force: true);
+          http.close(force: true);
+        }
+      }
+
+      for (final entry in [
+        (
+          key: 'admin.pricing.fx',
+          nav: 'admin-nav-pricing',
+          route: 'admin-pricing-route',
+          endpoint: '/api/admin/pricing/fx/versions',
+        ),
+        (
+          key: 'admin.promotions.definitions',
+          nav: 'admin-nav-promotions',
+          route: 'admin-promotion-definitions-route',
+          endpoint: '/api/admin/promotions/definitions/versions',
+        ),
+        (
+          key: 'admin.promotions.coupons',
+          nav: 'admin-nav-coupons',
+          route: 'admin-promotion-coupons-route',
+          endpoint: '/api/admin/promotions/coupons',
+        ),
+        (
+          key: 'admin.loyalty.programs',
+          nav: 'admin-nav-loyalty',
+          route: 'admin-loyalty-programs-route',
+          endpoint: '/api/admin/loyalty/programs',
+        ),
+      ]) {
+        await check(
+          screenKey: entry.key,
+          navKey: entry.nav,
+          routeKey: entry.route,
+          endpoint: entry.endpoint,
+          actionKey: 'add',
+          visible: false,
+        );
+        await check(
+          screenKey: entry.key,
+          navKey: entry.nav,
+          routeKey: entry.route,
+          endpoint: entry.endpoint,
+          actionKey: 'view',
+          visible: true,
+        );
+      }
+    },
+  );
 
   testWidgets('stores navigation requires a store or category view grant', (
     tester,
@@ -205,6 +322,80 @@ void main() {
         expect(find.byKey(const Key('admin-approvals-route')), findsOneWidget);
         expect(find.byKey(const Key('my-approval-88')), findsOneWidget);
         expect(calls, ['GET /api/admin/approvals/mine']);
+      } finally {
+        api.close(force: true);
+        http.close(force: true);
+      }
+    },
+  );
+
+  testWidgets(
+    'approval grant opens pending requests and enables review actions',
+    (tester) async {
+      final calls = <String>[];
+      final http = FakeApiHttpClient((method, uri, headers, body) {
+        calls.add('${method.toUpperCase()} ${uri.path}');
+        if (uri.path == '/api/admin/approvals') {
+          return (
+            statusCode: HttpStatus.ok,
+            body: {
+              'requests': [
+                {
+                  'approvalId': 91,
+                  'operationKey': 'admin.account.credentials.set',
+                  'targetResourceKey': 'accounts',
+                  'targetRecordKey': '44',
+                  'requesterAccountId': 12,
+                  'status': 'pending',
+                },
+              ],
+            },
+          );
+        }
+        return (statusCode: HttpStatus.forbidden, body: {'error': 'forbidden'});
+      });
+      final store = _MemoryTokenStore();
+      final api = ApiClient(
+        baseUri: Uri.parse('http://fixture.test/'),
+        tokenStore: store,
+        httpClient: http,
+      );
+      try {
+        await tester.pumpWidget(
+          _app(
+            AdminShell(
+              apiClient: api,
+              tokenStore: store,
+              initialGrants: const {
+                AuthorizationGrant(
+                  screenKey: 'admin.approvals',
+                  actionKey: 'approve',
+                ),
+              },
+              onSignedOut: (_) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('admin-nav-approvals')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('admin-nav-approvals')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('admin-approvals-route')), findsOneWidget);
+        expect(find.byKey(const Key('approval-approve-91')), findsOneWidget);
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.byKey(const Key('approval-approve-91')),
+              )
+              .onPressed,
+          isNotNull,
+        );
+        expect(calls, [
+          'GET /api/admin/approvals',
+          'GET /api/admin/approvals/mine',
+        ]);
       } finally {
         api.close(force: true);
         http.close(force: true);

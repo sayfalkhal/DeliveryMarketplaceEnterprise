@@ -5,11 +5,13 @@ on:
     branches:
       - 'batch/B03'
       - 'batch/B04'
+      - 'batch/B05'
       - 'task/T030-identity-security-integration'
   pull_request:
     branches:
       - 'batch/B03'
       - 'batch/B04'
+      - 'batch/B05'
   workflow_dispatch:
 
 permissions:

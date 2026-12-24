@@ -112,7 +112,7 @@ final class SensitiveApprovalService {
     if (!permitted) {
       await _auditEvents.append(
         actorAccountId: requesterAccountId,
-        subjectAccountId: int.tryParse(targetRecordKey),
+        subjectAccountId: _auditSubjectAccountId(operationKey, targetRecordKey),
         operationKey: 'admin.approval.request',
         resultKey: 'denied',
       );
@@ -121,55 +121,91 @@ final class SensitiveApprovalService {
 
     try {
       return await _connection.runTx<int>((transaction) async {
-        if (!await _policy.canRequest(
+        return requestInTransaction(
+          transaction: transaction,
           requesterAccountId: requesterAccountId,
           operationKey: operationKey,
           targetResourceKey: targetResourceKey,
           targetRecordKey: targetRecordKey,
           operationParameters: operationParameters,
-          transaction: transaction,
-        )) {
-          throw const ApprovalAuthorizationException();
-        }
-        final audit = await _auditEvents.appendInTransaction(
-          transaction,
-          actorAccountId: requesterAccountId,
-          subjectAccountId: int.tryParse(targetRecordKey),
-          operationKey: 'admin.approval.request',
-          resultKey: 'success',
         );
-        final rows = await transaction.execute(
-          Sql.named('''
-            INSERT INTO sensitive_approval_requests
-              (operation_key, target_resource_key, target_record_key,
-               operation_parameters, requester_account_id, status,
-               request_audit_event_id)
-            VALUES
-              (@operationKey, @targetResourceKey, @targetRecordKey,
-               CAST(@operationParameters AS JSONB), @requesterAccountId, 'pending',
-               @auditEventId)
-            RETURNING approval_id
-          '''),
-          parameters: {
-            'operationKey': operationKey,
-            'targetResourceKey': targetResourceKey,
-            'targetRecordKey': targetRecordKey,
-            'operationParameters': jsonEncode(operationParameters),
-            'requesterAccountId': requesterAccountId,
-            'auditEventId': audit.eventId,
-          },
-        );
-        return rows.single[0] as int;
       });
+    } on ApprovalAuthorizationException {
+      await _auditEvents.append(
+        actorAccountId: requesterAccountId,
+        subjectAccountId: _auditSubjectAccountId(operationKey, targetRecordKey),
+        operationKey: 'admin.approval.request',
+        resultKey: 'denied',
+      );
+      rethrow;
     } catch (_) {
       await _auditEvents.append(
         actorAccountId: requesterAccountId,
-        subjectAccountId: int.tryParse(targetRecordKey),
+        subjectAccountId: _auditSubjectAccountId(operationKey, targetRecordKey),
         operationKey: 'admin.approval.request',
         resultKey: 'failure',
       );
       rethrow;
     }
+  }
+
+  /// Inserts a pending request into a caller-owned transaction. FX version
+  /// creation and its activation approval request use this to keep both state
+  /// transitions and the approval record atomic.
+  Future<int> requestInTransaction({
+    required TxSession transaction,
+    required int requesterAccountId,
+    required String operationKey,
+    required String targetResourceKey,
+    required String targetRecordKey,
+    Map<String, Object?> operationParameters = const {},
+  }) async {
+    if (requesterAccountId <= 0 ||
+        operationKey.trim().isEmpty ||
+        targetResourceKey.trim().isEmpty ||
+        targetRecordKey.trim().isEmpty) {
+      throw const ApprovalValidationException();
+    }
+    _validateOperationParameters(operationParameters);
+    if (!await _policy.canRequest(
+      requesterAccountId: requesterAccountId,
+      operationKey: operationKey,
+      targetResourceKey: targetResourceKey,
+      targetRecordKey: targetRecordKey,
+      operationParameters: operationParameters,
+      transaction: transaction,
+    )) {
+      throw const ApprovalAuthorizationException();
+    }
+    final audit = await _auditEvents.appendInTransaction(
+      transaction,
+      actorAccountId: requesterAccountId,
+      subjectAccountId: _auditSubjectAccountId(operationKey, targetRecordKey),
+      operationKey: 'admin.approval.request',
+      resultKey: 'success',
+    );
+    final rows = await transaction.execute(
+      Sql.named('''
+        INSERT INTO sensitive_approval_requests
+          (operation_key, target_resource_key, target_record_key,
+           operation_parameters, requester_account_id, status,
+           request_audit_event_id)
+        VALUES
+          (@operationKey, @targetResourceKey, @targetRecordKey,
+           CAST(@operationParameters AS JSONB), @requesterAccountId, 'pending',
+           @auditEventId)
+        RETURNING approval_id
+      '''),
+      parameters: {
+        'operationKey': operationKey,
+        'targetResourceKey': targetResourceKey,
+        'targetRecordKey': targetRecordKey,
+        'operationParameters': jsonEncode(operationParameters),
+        'requesterAccountId': requesterAccountId,
+        'auditEventId': audit.eventId,
+      },
+    );
+    return rows.single[0] as int;
   }
 
   Future<List<ApprovalRequest>> listPending({
@@ -304,7 +340,10 @@ final class SensitiveApprovalService {
         final audit = await _auditEvents.appendInTransaction(
           transaction,
           actorAccountId: reviewerAccountId,
-          subjectAccountId: int.tryParse(request.targetRecordKey),
+          subjectAccountId: _auditSubjectAccountId(
+            request.operationKey,
+            request.targetRecordKey,
+          ),
           operationKey: 'admin.approval.review',
           resultKey: approve ? 'approved' : 'rejected',
         );
@@ -327,6 +366,101 @@ final class SensitiveApprovalService {
           },
         );
         if (updated.isEmpty) throw const ApprovalConflictException();
+        if (!approve && request.operationKey == 'admin.pricing.fx.activate') {
+          final versionId = int.tryParse(request.targetRecordKey);
+          if (versionId == null || versionId <= 0) {
+            throw const ApprovalConflictException();
+          }
+          final rejected = await transaction.execute(
+            Sql.named('''
+              UPDATE fx_rate_versions
+              SET state = 'rejected'
+              WHERE fx_rate_version_id = @versionId
+                AND state = 'pending'
+                AND approval_id = @approvalId
+              RETURNING fx_rate_version_id
+            '''),
+            parameters: {'versionId': versionId, 'approvalId': approvalId},
+          );
+          if (rejected.isEmpty) throw const ApprovalConflictException();
+        }
+        if (!approve && request.operationKey == 'admin.pricing.fees.activate') {
+          final versionId = int.tryParse(request.targetRecordKey);
+          if (versionId == null || versionId <= 0) {
+            throw const ApprovalConflictException();
+          }
+          final rejected = await transaction.execute(
+            Sql.named('''
+              UPDATE delivery_fee_versions
+              SET state = 'rejected'
+              WHERE delivery_fee_version_id = @versionId
+                AND state = 'pending'
+                AND approval_id = @approvalId
+              RETURNING delivery_fee_version_id
+            '''),
+            parameters: {'versionId': versionId, 'approvalId': approvalId},
+          );
+          if (rejected.isEmpty) throw const ApprovalConflictException();
+        }
+        if (!approve &&
+            request.operationKey ==
+                'admin.pricing.merchant_agreements.activate') {
+          final versionId = int.tryParse(request.targetRecordKey);
+          if (versionId == null || versionId <= 0) {
+            throw const ApprovalConflictException();
+          }
+          final rejected = await transaction.execute(
+            Sql.named('''
+              UPDATE merchant_agreement_versions
+              SET state = 'rejected'
+              WHERE agreement_version_id = @versionId
+                AND state = 'pending'
+                AND approval_id = @approvalId
+              RETURNING agreement_version_id
+            '''),
+            parameters: {'versionId': versionId, 'approvalId': approvalId},
+          );
+          if (rejected.isEmpty) throw const ApprovalConflictException();
+        }
+        if (!approve &&
+            request.operationKey ==
+                'admin.pricing.merchant_subscriptions.activate') {
+          final versionId = int.tryParse(request.targetRecordKey);
+          if (versionId == null || versionId <= 0) {
+            throw const ApprovalConflictException();
+          }
+          final rejected = await transaction.execute(
+            Sql.named('''
+              UPDATE merchant_subscription_versions
+              SET state = 'rejected'
+              WHERE subscription_version_id = @versionId
+                AND state = 'pending'
+                AND approval_id = @approvalId
+              RETURNING subscription_version_id
+            '''),
+            parameters: {'versionId': versionId, 'approvalId': approvalId},
+          );
+          if (rejected.isEmpty) throw const ApprovalConflictException();
+        }
+        if (!approve &&
+            request.operationKey == 'admin.promotions.definitions.activate') {
+          final versionId = int.tryParse(request.targetRecordKey);
+          if (versionId == null || versionId <= 0) {
+            throw const ApprovalConflictException();
+          }
+          final rejected = await transaction.execute(
+            Sql.named('''
+              UPDATE promotion_definition_versions
+              SET state = 'rejected'
+              WHERE promotion_version_id = @versionId
+                AND state = 'pending'
+                AND approval_id = @approvalId
+              RETURNING promotion_version_id
+            '''),
+            parameters: {'versionId': versionId, 'approvalId': approvalId},
+          );
+          if (rejected.isEmpty) throw const ApprovalConflictException();
+        }
       });
     } on ApprovalAuthorizationException {
       await _auditEvents.append(
@@ -421,7 +555,10 @@ final class SensitiveApprovalService {
         final audit = await _auditEvents.appendInTransaction(
           transaction,
           actorAccountId: executorAccountId,
-          subjectAccountId: int.tryParse(request.targetRecordKey),
+          subjectAccountId: _auditSubjectAccountId(
+            request.operationKey,
+            request.targetRecordKey,
+          ),
           operationKey: operationKey,
           resultKey: 'success',
         );
@@ -499,6 +636,17 @@ final class SensitiveApprovalService {
       }
     }
   }
+
+  static int? _auditSubjectAccountId(String operationKey, String targetKey) =>
+      const {
+        'admin.pricing.fx.activate',
+        'admin.pricing.fees.activate',
+        'admin.pricing.merchant_agreements.activate',
+        'admin.pricing.merchant_subscriptions.activate',
+        'admin.promotions.definitions.activate',
+      }.contains(operationKey)
+      ? null
+      : int.tryParse(targetKey);
 
   static bool _sameParameters(
     Map<String, Object?> actual,

@@ -4,20 +4,39 @@ set -Eeuo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repo_root="$(cd -- "$script_dir/.." && pwd -P)"
-compose_file="$repo_root/infra/foundation-smoke/compose.yaml"
-compose_project="delivery-t020-foundation-smoke"
+compose_template="$repo_root/infra/foundation-smoke/compose.yaml"
+compose_work_dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/dme-foundation-smoke.XXXXXX")"
+compose_file="$compose_work_dir/compose.yaml"
+compose_project="delivery-t050-foundation-smoke-${BASHPID}"
+
+choose_free_port() {
+  python3 -c 'import socket; sock=socket.socket(); sock.bind(("127.0.0.1", 0)); print(sock.getsockname()[1]); sock.close()'
+}
+
+PGPORT="${FOUNDATION_PGPORT:-$(choose_free_port)}"
+REDIS_PORT="${FOUNDATION_REDIS_PORT:-$(choose_free_port)}"
+S3_PORT="${FOUNDATION_S3_PORT:-$(choose_free_port)}"
+if [[ ! "$PGPORT" =~ ^[0-9]+$ || ! "$REDIS_PORT" =~ ^[0-9]+$ || ! "$S3_PORT" =~ ^[0-9]+$ ]]; then
+  echo 'Foundation service ports must be numeric.' >&2
+  exit 2
+fi
+sed \
+  -e "s/127.0.0.1:25432:5432/127.0.0.1:${PGPORT}:5432/" \
+  -e "s/127.0.0.1:26379:6379/127.0.0.1:${REDIS_PORT}:6379/" \
+  -e "s/127.0.0.1:29090:9090/127.0.0.1:${S3_PORT}:9090/" \
+  "$compose_template" >"$compose_file"
 
 export PGHOST=127.0.0.1
-export PGPORT=25432
+export PGPORT
 export PGDATABASE=delivery_t020_test
 export PGUSER=delivery_t020_test
 export PGPASSWORD=placeholder-t020-db-password
 export PGSSLMODE=disable
 
 export REDIS_HOST=127.0.0.1
-export REDIS_PORT=26379
+export REDIS_PORT
 
-export S3_ENDPOINT=http://127.0.0.1:29090
+export S3_ENDPOINT="http://127.0.0.1:$S3_PORT"
 export S3_ACCESS_KEY_ID=placeholder-t020-access-key
 export S3_SECRET_ACCESS_KEY=placeholder-t020-secret-key
 export S3_BUCKET=delivery-t020-test
@@ -32,6 +51,13 @@ export PRODUCT_MEDIA_JPEG_QUALITY=82
 export PRODUCT_MEDIA_WEBP_QUALITY=82
 export PRODUCT_MEDIA_PNG_COMPRESSION_LEVEL=6
 export NO_PROXY=localhost,127.0.0.1
+export T050_COMPOSE_FILE="$compose_file"
+export T050_COMPOSE_PROJECT="$compose_project"
+export T050_API_PORT="${T050_API_PORT:-$(choose_free_port)}"
+
+printf 'Foundation isolated project: %s\n' "$compose_project"
+printf 'Foundation host ports: PostgreSQL=%s Redis=%s S3Mock=%s API=%s\n' \
+  "$PGPORT" "$REDIS_PORT" "$S3_PORT" "$T050_API_PORT"
 
 run_stage() {
   local label="$1"
@@ -61,6 +87,8 @@ cleanup() {
       status=1
     fi
   fi
+
+  rm -rf -- "$compose_work_dir"
 
   exit "$status"
 }
@@ -102,3 +130,6 @@ run_stage 'Customer catalog PostgreSQL and HTTP integration test' \
 run_stage 'Store media S3 upload and authorization integration test' \
   bash -c 'cd -- "$1" && dart test test/media/store_media_http_test.dart --reporter expanded' \
   _ "$repo_root/services/api"
+
+run_stage 'T050 real API and Flutter pricing/promotions integration gate' \
+  bash "$repo_root/scripts/run_pricing_admin_integration_gate.sh"

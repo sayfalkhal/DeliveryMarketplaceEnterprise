@@ -25,6 +25,13 @@ import 'catalog/bulk_price_routes.dart';
 import 'catalog/catalog_excel_import_routes.dart';
 import 'catalog/catalog_read_routes.dart';
 import 'authentication/bearer_token_middleware.dart';
+import 'pricing/fx/fx_rate_routes.dart';
+import 'pricing/fees/delivery_fee_routes.dart';
+import 'pricing/agreements/merchant_agreement_routes.dart';
+import 'promotions/definitions/promotion_definition_routes.dart';
+import 'promotions/coupons/promotion_coupon_routes.dart';
+import 'loyalty/loyalty_routes.dart';
+import 'pricing/quotes/quote_routes.dart';
 
 Future<HttpServer> startApiServer({
   required CustomerOtpService customerOtpService,
@@ -43,6 +50,13 @@ Future<HttpServer> startApiServer({
   BulkPriceRoutes? bulkPriceRoutes,
   CatalogExcelImportRoutes? catalogExcelImportRoutes,
   CatalogReadRoutes? catalogReadRoutes,
+  FxRateRoutes? fxRateRoutes,
+  DeliveryFeeRoutes? deliveryFeeRoutes,
+  MerchantAgreementRoutes? merchantAgreementRoutes,
+  PromotionDefinitionRoutes? promotionDefinitionRoutes,
+  PromotionCouponRoutes? promotionCouponRoutes,
+  LoyaltyRoutes? loyaltyRoutes,
+  QuoteRoutes? quoteRoutes,
   ApiServerTlsConfig? tlsConfig,
   bool allowInsecureHttpForTests = false,
   int port = 8080,
@@ -94,6 +108,13 @@ Future<HttpServer> startApiServer({
         bulkPriceRoutes,
         catalogExcelImportRoutes,
         catalogReadRoutes,
+        fxRateRoutes,
+        deliveryFeeRoutes,
+        merchantAgreementRoutes,
+        promotionDefinitionRoutes,
+        promotionCouponRoutes,
+        loyaltyRoutes,
+        quoteRoutes,
         suspiciousEventsApi,
         approvalRoutes,
         authentication,
@@ -119,6 +140,13 @@ Future<void> _handleRequest(
   BulkPriceRoutes? bulkPriceRoutes,
   CatalogExcelImportRoutes? catalogExcelImportRoutes,
   CatalogReadRoutes? catalogReadRoutes,
+  FxRateRoutes? fxRateRoutes,
+  DeliveryFeeRoutes? deliveryFeeRoutes,
+  MerchantAgreementRoutes? merchantAgreementRoutes,
+  PromotionDefinitionRoutes? promotionDefinitionRoutes,
+  PromotionCouponRoutes? promotionCouponRoutes,
+  LoyaltyRoutes? loyaltyRoutes,
+  QuoteRoutes? quoteRoutes,
   SuspiciousEventsApi? suspiciousEventsApi,
   SensitiveApprovalRoutes? approvalRoutes,
   BearerTokenMiddleware authentication,
@@ -219,6 +247,31 @@ Future<void> _handleRequest(
     final isCatalogExcelImportRoute =
         activeCatalogExcelImportRoutes != null &&
         activeCatalogExcelImportRoutes.matches(request);
+    final activeFxRateRoutes = fxRateRoutes;
+    final isFxRateRoute =
+        activeFxRateRoutes != null && activeFxRateRoutes.matches(request);
+    final activeDeliveryFeeRoutes = deliveryFeeRoutes;
+    final isDeliveryFeeRoute =
+        activeDeliveryFeeRoutes != null &&
+        activeDeliveryFeeRoutes.matches(request);
+    final activeMerchantAgreementRoutes = merchantAgreementRoutes;
+    final isMerchantAgreementRoute =
+        activeMerchantAgreementRoutes != null &&
+        activeMerchantAgreementRoutes.matches(request);
+    final activePromotionDefinitionRoutes = promotionDefinitionRoutes;
+    final isPromotionDefinitionRoute =
+        activePromotionDefinitionRoutes != null &&
+        activePromotionDefinitionRoutes.matches(request);
+    final activePromotionCouponRoutes = promotionCouponRoutes;
+    final isPromotionCouponRoute =
+        activePromotionCouponRoutes != null &&
+        activePromotionCouponRoutes.matches(request);
+    final activeLoyaltyRoutes = loyaltyRoutes;
+    final isLoyaltyRoute =
+        activeLoyaltyRoutes != null && activeLoyaltyRoutes.matches(request);
+    final activeQuoteRoutes = quoteRoutes;
+    final isQuoteRoute =
+        activeQuoteRoutes != null && activeQuoteRoutes.matches(request);
     final activeApprovalRoutes = approvalRoutes;
     final isSensitiveApprovalRoute =
         activeApprovalRoutes != null && activeApprovalRoutes.matches(request);
@@ -239,6 +292,13 @@ Future<void> _handleRequest(
         isBranchItemRoute ||
         isBulkPriceRoute ||
         isCatalogExcelImportRoute ||
+        isFxRateRoute ||
+        isDeliveryFeeRoute ||
+        isMerchantAgreementRoute ||
+        isPromotionDefinitionRoute ||
+        isPromotionCouponRoute ||
+        isLoyaltyRoute ||
+        isQuoteRoute ||
         isSuspiciousEventsRoute ||
         isSensitiveApprovalRoute ||
         (request.method == 'GET' &&
@@ -293,7 +353,24 @@ Future<void> _handleRequest(
             claims.principalKind != SessionPrincipalKind.employee) ||
         (isCatalogExcelImportRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
+        (isFxRateRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isDeliveryFeeRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isMerchantAgreementRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isPromotionDefinitionRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isPromotionCouponRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isLoyaltyRoute &&
+            ((path.startsWith('/api/admin/loyalty/') &&
+                    claims.principalKind != SessionPrincipalKind.employee) ||
+                (path.startsWith('/api/loyalty/') &&
+                    claims.principalKind != SessionPrincipalKind.customer))) ||
         (isCustomerIdentityRoute &&
+            claims.principalKind != SessionPrincipalKind.customer) ||
+        (isQuoteRoute &&
             claims.principalKind != SessionPrincipalKind.customer)) {
       await _respond(request.response, HttpStatus.unauthorized, {
         'error': 'unauthorized',
@@ -375,6 +452,56 @@ Future<void> _handleRequest(
         request,
         actorAccountId: claims.accountId,
       );
+      return;
+    }
+
+    if (isFxRateRoute) {
+      await activeFxRateRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isDeliveryFeeRoute) {
+      await activeDeliveryFeeRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isMerchantAgreementRoute) {
+      await activeMerchantAgreementRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isPromotionDefinitionRoute) {
+      await activePromotionDefinitionRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isPromotionCouponRoute) {
+      await activePromotionCouponRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isLoyaltyRoute) {
+      await activeLoyaltyRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isQuoteRoute) {
+      await activeQuoteRoutes.handle(request, claims: claims);
       return;
     }
 
