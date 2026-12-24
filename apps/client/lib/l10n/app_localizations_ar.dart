@@ -968,7 +968,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get customerOriginalPrice => 'السعر الأصلي';
 
   @override
-  String get customerDiscountedPrice => 'السعر بعد الخصم';
+  String get customerDiscountedPrice => 'السعر الحالي';
 
   @override
   String get pricingAdminTitle => 'إدارة التسعير';
@@ -1293,4 +1293,34 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get customerNearbyClosestApproximateBranch =>
       'الأقرب حسب المسافة التقريبية بخط مستقيم';
+
+  @override
+  String get customerSearchTitle => 'البحث والمقارنة';
+
+  @override
+  String get customerSearchHint => 'اسم الصنف أو باركوده';
+
+  @override
+  String get customerSearchAction => 'بحث';
+
+  @override
+  String get customerSearchEmpty => 'لم يتم العثور على أصناف مطابقة.';
+
+  @override
+  String get customerSearchFailed => 'تعذر البحث عن الأصناف. حاول مجدداً.';
+
+  @override
+  String get customerCompareSelected => 'مقارنة الأصناف المحددة';
+
+  @override
+  String get customerComparisonTitle => 'مقارنة الأسعار حسب المتجر والفرع';
+
+  @override
+  String get customerCompareFailed => 'تعذرت مقارنة هذه الأصناف. حاول مجدداً.';
+
+  @override
+  String get customerUnavailable => 'غير متوفر';
+
+  @override
+  String get customerPriceUnavailable => 'السعر غير متوفر';
 }

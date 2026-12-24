@@ -1959,13 +1959,13 @@ abstract class AppLocalizations {
   /// No description provided for @customerOriginalPrice.
   ///
   /// In en, this message translates to:
-  /// **'Original price'**
+  /// **'Original'**
   String get customerOriginalPrice;
 
   /// No description provided for @customerDiscountedPrice.
   ///
   /// In en, this message translates to:
-  /// **'Price after discount'**
+  /// **'Current'**
   String get customerDiscountedPrice;
 
   /// No description provided for @pricingAdminTitle.
@@ -2585,6 +2585,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Closest by approximate straight-line distance'**
   String get customerNearbyClosestApproximateBranch;
+
+  /// No description provided for @customerSearchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Search and compare'**
+  String get customerSearchTitle;
+
+  /// No description provided for @customerSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Product name or barcode'**
+  String get customerSearchHint;
+
+  /// No description provided for @customerSearchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get customerSearchAction;
+
+  /// No description provided for @customerSearchEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching products were found.'**
+  String get customerSearchEmpty;
+
+  /// No description provided for @customerSearchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not search products. Try again.'**
+  String get customerSearchFailed;
+
+  /// No description provided for @customerCompareSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare selected products'**
+  String get customerCompareSelected;
+
+  /// No description provided for @customerComparisonTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Price comparison by store and branch'**
+  String get customerComparisonTitle;
+
+  /// No description provided for @customerCompareFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not compare these products. Try again.'**
+  String get customerCompareFailed;
+
+  /// No description provided for @customerUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get customerUnavailable;
+
+  /// No description provided for @customerPriceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Price unavailable'**
+  String get customerPriceUnavailable;
 }
 
 class _AppLocalizationsDelegate
