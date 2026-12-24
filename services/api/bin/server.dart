@@ -18,6 +18,8 @@ import 'package:delivery_marketplace_api/authorization/authorization_repository.
 import 'package:delivery_marketplace_api/authorization/authorization_service.dart';
 import 'package:delivery_marketplace_api/config/environment.dart';
 import 'package:delivery_marketplace_api/database/postgres.dart';
+import 'package:delivery_marketplace_api/favorites/favorite_repository.dart';
+import 'package:delivery_marketplace_api/favorites/favorite_service.dart';
 import 'package:delivery_marketplace_api/catalog/read/catalog_search_service.dart';
 import 'package:delivery_marketplace_api/http/api_server_tls_config.dart';
 import 'package:delivery_marketplace_api/http/server.dart';
@@ -38,6 +40,7 @@ import 'package:delivery_marketplace_api/http/loyalty/loyalty_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/quotes/quote_routes.dart';
 import 'package:delivery_marketplace_api/http/customer_addresses/customer_addresses_routes.dart';
 import 'package:delivery_marketplace_api/http/customer_discovery/customer_nearby_stores_routes.dart';
+import 'package:delivery_marketplace_api/http/favorites/customer_favorites_routes.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_event_policy.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
 import 'package:delivery_marketplace_api/pricing/fx/fx_rate_repository.dart';
@@ -310,6 +313,9 @@ Future<void> main(List<String> args) async {
       customerAddressesRoutes: CustomerAddressesRoutes(customerAddresses),
       customerNearbyStoresRoutes: CustomerNearbyStoresRoutes(
         customerNearbyStores,
+      ),
+      customerFavoritesRoutes: CustomerFavoritesRoutes(
+        FavoriteService(FavoriteRepository(connection)),
       ),
       productVariantRoutes: ProductVariantRoutes(productVariants),
       productMediaRoutes: ProductMediaRoutes(productMedia),
