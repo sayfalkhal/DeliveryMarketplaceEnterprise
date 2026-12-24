@@ -441,5 +441,17 @@
   "customerUnavailable": "Unavailable",
   "customerPriceUnavailable": "Price unavailable",
   "customerOriginalPrice": "Original",
-  "customerDiscountedPrice": "Current"
+  "customerDiscountedPrice": "Current",
+  "customerFavoritesTitle": "Favorites and offers",
+  "customerFavoritesSection": "My favorites",
+  "customerFavoritesEmpty": "You have no favorites yet.",
+  "customerFavoritesUnavailable": "Favorites are unavailable. Try again.",
+  "customerFavoriteStore": "Store",
+  "customerFavoriteProduct": "Product",
+  "customerFavoriteAdd": "Add to favorites",
+  "customerFavoriteRemove": "Remove from favorites",
+  "customerAddFavoriteStore": "Favorite a visible store",
+  "customerAddFavoriteProduct": "Favorite a visible product",
+  "customerOffersTitle": "Offers",
+  "customerOffersUnavailable": "Customer offer eligibility is currently unavailable. No offers are shown."
 }

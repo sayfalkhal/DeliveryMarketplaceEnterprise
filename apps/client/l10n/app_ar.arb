@@ -438,5 +438,17 @@
   "customerUnavailable": "غير متوفر",
   "customerPriceUnavailable": "السعر غير متوفر",
   "customerOriginalPrice": "السعر الأصلي",
-  "customerDiscountedPrice": "السعر الحالي"
+  "customerDiscountedPrice": "السعر الحالي",
+  "customerFavoritesTitle": "المفضلة والعروض",
+  "customerFavoritesSection": "مفضلتي",
+  "customerFavoritesEmpty": "ليس لديك عناصر مفضلة بعد.",
+  "customerFavoritesUnavailable": "المفضلة غير متاحة. حاول مجدداً.",
+  "customerFavoriteStore": "متجر",
+  "customerFavoriteProduct": "صنف",
+  "customerFavoriteAdd": "إضافة إلى المفضلة",
+  "customerFavoriteRemove": "إزالة من المفضلة",
+  "customerAddFavoriteStore": "أضف متجراً ظاهراً إلى المفضلة",
+  "customerAddFavoriteProduct": "أضف صنفاً ظاهراً إلى المفضلة",
+  "customerOffersTitle": "العروض",
+  "customerOffersUnavailable": "أهلية عروض الزبائن غير متاحة حالياً. لا تظهر أي عروض."
 }

@@ -1323,4 +1323,41 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get customerPriceUnavailable => 'السعر غير متوفر';
+
+  @override
+  String get customerFavoritesTitle => 'المفضلة والعروض';
+
+  @override
+  String get customerFavoritesSection => 'مفضلتي';
+
+  @override
+  String get customerFavoritesEmpty => 'ليس لديك عناصر مفضلة بعد.';
+
+  @override
+  String get customerFavoritesUnavailable => 'المفضلة غير متاحة. حاول مجدداً.';
+
+  @override
+  String get customerFavoriteStore => 'متجر';
+
+  @override
+  String get customerFavoriteProduct => 'صنف';
+
+  @override
+  String get customerFavoriteAdd => 'إضافة إلى المفضلة';
+
+  @override
+  String get customerFavoriteRemove => 'إزالة من المفضلة';
+
+  @override
+  String get customerAddFavoriteStore => 'أضف متجراً ظاهراً إلى المفضلة';
+
+  @override
+  String get customerAddFavoriteProduct => 'أضف صنفاً ظاهراً إلى المفضلة';
+
+  @override
+  String get customerOffersTitle => 'العروض';
+
+  @override
+  String get customerOffersUnavailable =>
+      'أهلية عروض الزبائن غير متاحة حالياً. لا تظهر أي عروض.';
 }

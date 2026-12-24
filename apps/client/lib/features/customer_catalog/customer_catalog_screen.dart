@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:delivery_marketplace_client/core/session/session_token_store.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_catalog_service.dart';
+import 'package:delivery_marketplace_client/features/customer_catalog/customer_favorites_offers_screen.dart';
+import 'package:delivery_marketplace_client/features/customer_catalog/customer_favorites_service.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_search_screen.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_search_service.dart';
 import 'package:delivery_marketplace_client/features/sessions/session_screen.dart';
@@ -70,6 +72,24 @@ final class _CustomerCatalogScreenState extends State<CustomerCatalogScreen> {
               ),
             ),
             icon: const Icon(Icons.manage_search),
+          ),
+          IconButton(
+            key: const Key('customer-catalog-favorites'),
+            tooltip: l10n.customerFavoritesTitle,
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => CustomerFavoritesOffersScreen(
+                  catalogService: widget.service,
+                  favoritesService: CustomerFavoritesService(
+                    widget.service.apiClient,
+                  ),
+                  searchService: CustomerSearchService(
+                    widget.service.apiClient,
+                  ),
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.favorite_border),
           ),
           IconButton(
             key: const Key('customer-catalog-loyalty'),

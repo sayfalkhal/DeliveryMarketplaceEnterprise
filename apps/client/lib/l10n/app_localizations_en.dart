@@ -1339,4 +1339,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get customerPriceUnavailable => 'Price unavailable';
+
+  @override
+  String get customerFavoritesTitle => 'Favorites and offers';
+
+  @override
+  String get customerFavoritesSection => 'My favorites';
+
+  @override
+  String get customerFavoritesEmpty => 'You have no favorites yet.';
+
+  @override
+  String get customerFavoritesUnavailable =>
+      'Favorites are unavailable. Try again.';
+
+  @override
+  String get customerFavoriteStore => 'Store';
+
+  @override
+  String get customerFavoriteProduct => 'Product';
+
+  @override
+  String get customerFavoriteAdd => 'Add to favorites';
+
+  @override
+  String get customerFavoriteRemove => 'Remove from favorites';
+
+  @override
+  String get customerAddFavoriteStore => 'Favorite a visible store';
+
+  @override
+  String get customerAddFavoriteProduct => 'Favorite a visible product';
+
+  @override
+  String get customerOffersTitle => 'Offers';
+
+  @override
+  String get customerOffersUnavailable =>
+      'Customer offer eligibility is currently unavailable. No offers are shown.';
 }

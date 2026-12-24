@@ -2645,6 +2645,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Price unavailable'**
   String get customerPriceUnavailable;
+
+  /// No description provided for @customerFavoritesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites and offers'**
+  String get customerFavoritesTitle;
+
+  /// No description provided for @customerFavoritesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'My favorites'**
+  String get customerFavoritesSection;
+
+  /// No description provided for @customerFavoritesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'You have no favorites yet.'**
+  String get customerFavoritesEmpty;
+
+  /// No description provided for @customerFavoritesUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites are unavailable. Try again.'**
+  String get customerFavoritesUnavailable;
+
+  /// No description provided for @customerFavoriteStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Store'**
+  String get customerFavoriteStore;
+
+  /// No description provided for @customerFavoriteProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Product'**
+  String get customerFavoriteProduct;
+
+  /// No description provided for @customerFavoriteAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to favorites'**
+  String get customerFavoriteAdd;
+
+  /// No description provided for @customerFavoriteRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from favorites'**
+  String get customerFavoriteRemove;
+
+  /// No description provided for @customerAddFavoriteStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorite a visible store'**
+  String get customerAddFavoriteStore;
+
+  /// No description provided for @customerAddFavoriteProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorite a visible product'**
+  String get customerAddFavoriteProduct;
+
+  /// No description provided for @customerOffersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers'**
+  String get customerOffersTitle;
+
+  /// No description provided for @customerOffersUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer offer eligibility is currently unavailable. No offers are shown.'**
+  String get customerOffersUnavailable;
 }
 
 class _AppLocalizationsDelegate
