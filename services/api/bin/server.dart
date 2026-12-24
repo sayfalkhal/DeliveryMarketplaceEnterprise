@@ -18,6 +18,7 @@ import 'package:delivery_marketplace_api/authorization/authorization_repository.
 import 'package:delivery_marketplace_api/authorization/authorization_service.dart';
 import 'package:delivery_marketplace_api/config/environment.dart';
 import 'package:delivery_marketplace_api/database/postgres.dart';
+import 'package:delivery_marketplace_api/catalog/read/catalog_search_service.dart';
 import 'package:delivery_marketplace_api/http/api_server_tls_config.dart';
 import 'package:delivery_marketplace_api/http/server.dart';
 import 'package:delivery_marketplace_api/http/stores/branch_routes.dart';
@@ -27,6 +28,7 @@ import 'package:delivery_marketplace_api/http/catalog/product_routes.dart';
 import 'package:delivery_marketplace_api/http/catalog/variant_routes.dart';
 import 'package:delivery_marketplace_api/http/catalog/product_media_routes.dart';
 import 'package:delivery_marketplace_api/http/catalog/catalog_read_routes.dart';
+import 'package:delivery_marketplace_api/http/catalog/catalog_search_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/fx/fx_rate_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/fees/delivery_fee_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/agreements/merchant_agreement_routes.dart';
@@ -292,6 +294,9 @@ Future<void> main(List<String> args) async {
       productCatalogRoutes: ProductCatalogRoutes(productCatalog),
       catalogReadRoutes: CatalogReadRoutes(
         CatalogReadService(CatalogReadRepository(connection)),
+      ),
+      catalogSearchRoutes: CatalogSearchRoutes(
+        CatalogSearchService(CatalogReadRepository(connection)),
       ),
       fxRateRoutes: FxRateRoutes(fxRates),
       deliveryFeeRoutes: DeliveryFeeRoutes(deliveryFees),

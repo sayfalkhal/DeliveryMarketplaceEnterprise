@@ -24,6 +24,7 @@ import 'catalog/branch_item_routes.dart';
 import 'catalog/bulk_price_routes.dart';
 import 'catalog/catalog_excel_import_routes.dart';
 import 'catalog/catalog_read_routes.dart';
+import 'catalog/catalog_search_routes.dart';
 import 'authentication/bearer_token_middleware.dart';
 import 'pricing/fx/fx_rate_routes.dart';
 import 'pricing/fees/delivery_fee_routes.dart';
@@ -52,6 +53,7 @@ Future<HttpServer> startApiServer({
   BulkPriceRoutes? bulkPriceRoutes,
   CatalogExcelImportRoutes? catalogExcelImportRoutes,
   CatalogReadRoutes? catalogReadRoutes,
+  CatalogSearchRoutes? catalogSearchRoutes,
   FxRateRoutes? fxRateRoutes,
   DeliveryFeeRoutes? deliveryFeeRoutes,
   MerchantAgreementRoutes? merchantAgreementRoutes,
@@ -112,6 +114,7 @@ Future<HttpServer> startApiServer({
         bulkPriceRoutes,
         catalogExcelImportRoutes,
         catalogReadRoutes,
+        catalogSearchRoutes,
         fxRateRoutes,
         deliveryFeeRoutes,
         merchantAgreementRoutes,
@@ -146,6 +149,7 @@ Future<void> _handleRequest(
   BulkPriceRoutes? bulkPriceRoutes,
   CatalogExcelImportRoutes? catalogExcelImportRoutes,
   CatalogReadRoutes? catalogReadRoutes,
+  CatalogSearchRoutes? catalogSearchRoutes,
   FxRateRoutes? fxRateRoutes,
   DeliveryFeeRoutes? deliveryFeeRoutes,
   MerchantAgreementRoutes? merchantAgreementRoutes,
@@ -202,6 +206,12 @@ Future<void> _handleRequest(
     if (activeCatalogReadRoutes != null &&
         activeCatalogReadRoutes.matches(request)) {
       await activeCatalogReadRoutes.handle(request);
+      return;
+    }
+    final activeCatalogSearchRoutes = catalogSearchRoutes;
+    if (activeCatalogSearchRoutes != null &&
+        activeCatalogSearchRoutes.matches(request)) {
+      await activeCatalogSearchRoutes.handle(request);
       return;
     }
     final activeBranchRoutes = branchRoutes;
