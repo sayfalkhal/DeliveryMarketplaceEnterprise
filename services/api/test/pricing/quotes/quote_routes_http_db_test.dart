@@ -286,6 +286,22 @@ void main() {
       expect(publicResponse, isNot(contains('privateFundingFixture')));
       expect(publicResponse, isNot(contains('merchantAgreement')));
 
+      // A quote created while the catalog item is visible remains readable as
+      // historical data, but visibility changes must invalidate confirmation
+      // and must not create a newly repriced snapshot.
+      sourceProvider.lineVisible = false;
+      final hiddenDirectQuote = await _send(
+        client,
+        server.port,
+        'POST',
+        '/api/customer/quotes',
+        token: customerSession.token,
+        body: body,
+      );
+      expect(hiddenDirectQuote.statusCode, HttpStatus.unprocessableEntity);
+      expect(hiddenDirectQuote.jsonBody['error'], 'unavailableLine');
+      expect(await _snapshotCount(connection), 1);
+
       final ownerRead = await _send(
         client,
         server.port,
@@ -298,9 +314,51 @@ void main() {
       expect(ownerRead.jsonBody, isNot(contains('validation')));
       expect(
         sourceProvider.loadCount,
-        1,
+        2,
         reason: 'owner GET only returns the stored snapshot',
       );
+
+      final hiddenValidation = await _send(
+        client,
+        server.port,
+        'POST',
+        '/api/customer/quotes/$quoteId/validate',
+        token: customerSession.token,
+        body: const {},
+      );
+      expect(hiddenValidation.statusCode, HttpStatus.unprocessableEntity);
+      expect(hiddenValidation.jsonBody['error'], 'unavailableLine');
+      expect(await _snapshotCount(connection), 1);
+
+      final hiddenReprice = await _send(
+        client,
+        server.port,
+        'POST',
+        '/api/customer/quotes/$quoteId/reprice',
+        token: customerSession.token,
+        body: const {},
+      );
+      expect(hiddenReprice.statusCode, HttpStatus.unprocessableEntity);
+      expect(hiddenReprice.jsonBody['error'], 'unavailableLine');
+      expect(
+        await _snapshotCount(connection),
+        1,
+        reason: 'failed reprice must not persist a quote snapshot',
+      );
+
+      // Existing history is retained for owner reads; it is never treated as
+      // currently valid after the source has changed.
+      final historicalRead = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/quotes/$quoteId',
+        token: customerSession.token,
+      );
+      expect(historicalRead.statusCode, HttpStatus.ok);
+      expect((historicalRead.jsonBody['quote'] as Map)['quoteId'], quoteId);
+
+      sourceProvider.lineVisible = true;
 
       final validation = await _send(
         client,
@@ -312,7 +370,7 @@ void main() {
       );
       expect(validation.statusCode, HttpStatus.ok);
       expect((validation.jsonBody['validation'] as Map)['status'], 'current');
-      expect(sourceProvider.loadCount, 2);
+      expect(sourceProvider.loadCount, 5);
 
       final reprice = await _send(
         client,
@@ -326,7 +384,7 @@ void main() {
       final repriceResult = reprice.jsonBody['reprice'] as Map;
       expect((repriceResult['quote'] as Map)['repriceOfQuoteId'], quoteId);
       expect(repriceResult['deltaByCurrency'], {'LBP': '0'});
-      expect(sourceProvider.loadCount, 3);
+      expect(sourceProvider.loadCount, 6);
       expect(await _snapshotCount(connection), 2);
 
       final notOwner = await _send(
@@ -340,7 +398,7 @@ void main() {
       expect(await _snapshotCount(connection), 2);
       expect(
         sourceProvider.loadCount,
-        3,
+        6,
         reason: 'a non-owner GET must fail before loading pricing sources',
       );
     } finally {
@@ -385,6 +443,7 @@ final class _HttpPointsBalanceProvider implements QuotePointsBalanceProvider {
 
 final class _HttpSourceProvider implements QuoteSourceProvider {
   int loadCount = 0;
+  bool lineVisible = true;
 
   @override
   Future<QuoteSourceBundle> load({
@@ -392,6 +451,9 @@ final class _HttpSourceProvider implements QuoteSourceProvider {
     required QuoteTrustedContext context,
   }) async {
     loadCount++;
+    if (!lineVisible) {
+      throw const QuotePricingException(QuoteError.unavailableLine);
+    }
     final fx = FxRateVersion(
       fxRateVersionId: 701,
       policy: FxMoneyPolicy(

@@ -1,6 +1,11 @@
 import 'dart:io';
 
 import 'package:delivery_marketplace_api/accounts/account_repository.dart';
+import 'package:delivery_marketplace_api/approvals/database_approval_policy.dart';
+import 'package:delivery_marketplace_api/approvals/sensitive_approval_service.dart';
+import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
+import 'package:delivery_marketplace_api/authorization/authorization_repository.dart';
+import 'package:delivery_marketplace_api/authorization/authorization_service.dart';
 import 'package:delivery_marketplace_api/database/migrations/runner.dart';
 import 'package:delivery_marketplace_api/database/postgres.dart';
 import 'package:delivery_marketplace_api/pricing/money/fx_money_policy.dart';
@@ -9,6 +14,9 @@ import 'package:delivery_marketplace_api/pricing/quotes/postgres_quote_source_pr
 import 'package:delivery_marketplace_api/pricing/quotes/quote_models.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_repository.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_service.dart';
+import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_models.dart';
+import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_repository.dart';
+import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_service.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
@@ -80,9 +88,9 @@ void main() {
       final productRows = await connection.execute(
         Sql.named('''
           INSERT INTO catalog_products
-            (name_ar, name_en, barcode, internal_code, category_id)
+            (name_ar, name_en, barcode, internal_code, category_id, is_visible)
           VALUES ('منتج تجريبي', 'Fixture product', 't048-barcode-$storeId',
-                  't048-product-$storeId', @categoryId)
+                  't048-product-$storeId', @categoryId, TRUE)
           RETURNING product_id
         '''),
         parameters: {'categoryId': categoryRows.single[0]},
@@ -102,6 +110,32 @@ void main() {
           VALUES (@branchId, @productId, 'LBP', 730, 700)
         '''),
         parameters: {'branchId': branchId, 'productId': productId},
+      );
+      final bonusProductRows = await connection.execute(
+        Sql.named('''
+          INSERT INTO catalog_products
+            (name_ar, name_en, barcode, internal_code, category_id, is_visible)
+          VALUES ('هدية تجريبية', 'Fixture bonus product', 't048-bonus-barcode-$storeId',
+                  't048-bonus-product-$storeId', @categoryId, TRUE)
+          RETURNING product_id
+        '''),
+        parameters: {'categoryId': categoryRows.single[0]},
+      );
+      final bonusProductId = bonusProductRows.single[0] as int;
+      await connection.execute(
+        Sql.named('''
+          INSERT INTO branch_items (branch_id, product_id, is_available)
+          VALUES (@branchId, @productId, TRUE)
+        '''),
+        parameters: {'branchId': branchId, 'productId': bonusProductId},
+      );
+      await connection.execute(
+        Sql.named('''
+          INSERT INTO branch_item_prices
+            (branch_id, product_id, currency, original_minor, discounted_minor)
+          VALUES (@branchId, @productId, 'LBP', 450, 400)
+        '''),
+        parameters: {'branchId': branchId, 'productId': bonusProductId},
       );
 
       final now = DateTime.now().toUtc();
@@ -201,6 +235,100 @@ void main() {
       );
 
       final atUtc = now.add(const Duration(minutes: 1));
+      for (final action in ['view', 'add', 'edit']) {
+        await _grantPermission(
+          connection,
+          actor.accountId,
+          screenKey: PromotionDefinitionService.screenKey,
+          actionKey: action,
+        );
+      }
+      await _grantPermission(
+        connection,
+        reviewer.accountId,
+        screenKey: DatabaseApprovalPolicy.approvalScreenKey,
+        actionKey: DatabaseApprovalPolicy.approvalActionKey,
+      );
+      final auditEvents = AuditEventStore(connection);
+      final approvals = SensitiveApprovalService(
+        connection: connection,
+        policy: DatabaseApprovalPolicy(
+          connection: connection,
+          eligibleStatusKeys: const {'t048-source-staff-active'},
+          accountResourceKey: 'fixture.account',
+          accountScreenKey: 'fixture.accounts',
+        ),
+        auditEvents: auditEvents,
+      );
+      final promotionService = PromotionDefinitionService(
+        repository: PromotionDefinitionRepository(connection),
+        authorization: AuthorizationService(
+          AuthorizationRepository(connection),
+        ),
+        approvals: approvals,
+      );
+      for (var index = 0; index < 2; index++) {
+        final draft = await promotionService.createVersion(
+          actorAccountId: actor.accountId,
+          terms: PromotionDefinitionTerms(
+            name: 'Fixture shared bonus ${index + 1}',
+            kind: PromotionKind.buyXGetY,
+            scopeKind: PromotionScopeKind.store,
+            scopeRefId: storeId,
+            valueKind: null,
+            valueNumerator: null,
+            valueDenominator: null,
+            valueCurrency: null,
+            valueRoundingMode: null,
+            buyProductId: productId,
+            buyQuantity: 2,
+            getProductId: bonusProductId,
+            getQuantity: 1,
+            benefitKind: PromotionBenefitKind.free,
+            benefitNumerator: null,
+            benefitDenominator: null,
+            benefitCurrency: null,
+            benefitRoundingMode: null,
+            enabled: true,
+            firstOrderEligibilityKey: null,
+            regionKey: null,
+            customerSegmentKeys: const [],
+            minimumOrderMinor: null,
+            minimumOrderCurrency: null,
+            startsAtUtc: now.subtract(const Duration(minutes: 1)),
+            includeStart: true,
+            endsAtUtc: null,
+            includeEnd: null,
+            fundingSource: PromotionFundingSource.platform,
+            fundingStoreId: null,
+            combinationRule: PromotionCombinationRule.combinable,
+          ),
+        );
+        await _insertPromotionScope(
+          connection,
+          actor.accountId,
+          draft.promotionVersionId,
+        );
+        final pending = await promotionService.requestApproval(
+          actorAccountId: actor.accountId,
+          versionId: draft.promotionVersionId,
+        );
+        await _insertPromotionScope(
+          connection,
+          reviewer.accountId,
+          draft.promotionVersionId,
+        );
+        await approvals.review(
+          reviewerAccountId: reviewer.accountId,
+          approvalId: pending.approvalId!,
+          approve: true,
+        );
+        await promotionService.activate(
+          actorAccountId: actor.accountId,
+          versionId: draft.promotionVersionId,
+          approvalId: pending.approvalId!,
+        );
+      }
       final contextProvider = PostgresQuoteContextProvider(
         connection,
         utcNow: () => atUtc,
@@ -297,6 +425,100 @@ void main() {
         bundle.sourceVersions.containsKey('merchantAgreementVersionIds'),
         isTrue,
       );
+
+      final sourceProvider = PostgresQuoteSourceProvider(connection);
+      await connection.execute(
+        Sql.named(
+          'UPDATE catalog_products SET is_visible=FALSE WHERE product_id=@id',
+        ),
+        parameters: {'id': bonusProductId},
+      );
+      final hiddenBonusBundle = await sourceProvider.load(
+        request: request,
+        context: context,
+      );
+      expect(hiddenBonusBundle.bonusItemPrices, isEmpty);
+      await connection.execute(
+        Sql.named(
+          'UPDATE catalog_products SET is_visible=TRUE WHERE product_id=@id',
+        ),
+        parameters: {'id': bonusProductId},
+      );
+      final sharedBonusBundle = await sourceProvider.load(
+        request: request,
+        context: context,
+      );
+      expect(sharedBonusBundle.bonusItemPrices, hasLength(1));
+      expect(
+        sharedBonusBundle.bonusItemPrices.single.productId,
+        bonusProductId,
+      );
+      expect(sharedBonusBundle.bonusItemPrices.single.storeId, storeId);
+      expect(sharedBonusBundle.bonusItemPrices.single.branchId, branchId);
+      expect(
+        sharedBonusBundle.bonusItemPrices.single.unitPriceMinor,
+        BigInt.from(400),
+      );
+      expect(sharedBonusBundle.bonusItemPrices.single.currency, FxCurrency.LBP);
+      Future<void> expectUnavailableLine() => expectLater(
+        sourceProvider.load(request: request, context: context),
+        throwsA(
+          isA<QuotePricingException>().having(
+            (error) => error.code,
+            'code',
+            QuoteError.unavailableLine,
+          ),
+        ),
+      );
+      await connection.execute(
+        Sql.named(
+          'UPDATE catalog_products SET is_visible=FALSE WHERE product_id=@id',
+        ),
+        parameters: {'id': productId},
+      );
+      await expectUnavailableLine();
+      await connection.execute(
+        Sql.named(
+          'UPDATE catalog_products SET is_visible=TRUE WHERE product_id=@id',
+        ),
+        parameters: {'id': productId},
+      );
+      await connection.execute(
+        Sql.named(
+          'UPDATE store_branches SET is_visible=FALSE WHERE branch_id=@id',
+        ),
+        parameters: {'id': branchId},
+      );
+      await expectUnavailableLine();
+      await connection.execute(
+        Sql.named(
+          'UPDATE store_branches SET is_visible=TRUE WHERE branch_id=@id',
+        ),
+        parameters: {'id': branchId},
+      );
+      await connection.execute(
+        Sql.named('UPDATE stores SET is_visible=FALSE WHERE store_id=@id'),
+        parameters: {'id': storeId},
+      );
+      await expectUnavailableLine();
+      await connection.execute(
+        Sql.named('UPDATE stores SET is_visible=TRUE WHERE store_id=@id'),
+        parameters: {'id': storeId},
+      );
+      await connection.execute(
+        Sql.named(
+          'UPDATE branch_items SET is_available=FALSE WHERE branch_id=@branchId AND product_id=@productId',
+        ),
+        parameters: {'branchId': branchId, 'productId': productId},
+      );
+      await expectUnavailableLine();
+      await connection.execute(
+        Sql.named(
+          'UPDATE branch_items SET is_available=TRUE WHERE branch_id=@branchId AND product_id=@productId',
+        ),
+        parameters: {'branchId': branchId, 'productId': productId},
+      );
+
       final quoteService = QuoteService(
         repository: QuoteRepository(connection),
         contextProvider: contextProvider,
@@ -323,6 +545,55 @@ void main() {
     }
   });
 }
+
+Future<void> _grantPermission(
+  Connection connection,
+  int accountId, {
+  required String screenKey,
+  required String actionKey,
+}) async {
+  final rows = await connection.execute(
+    Sql.named('''
+      SELECT account.role_id, permission.permission_id
+      FROM accounts account
+      CROSS JOIN permissions permission
+      WHERE account.account_id=@accountId
+        AND permission.screen_key=@screenKey
+        AND permission.action_key=@actionKey
+    '''),
+    parameters: {
+      'accountId': accountId,
+      'screenKey': screenKey,
+      'actionKey': actionKey,
+    },
+  );
+  expect(rows, hasLength(1));
+  await connection.execute(
+    Sql.named('''
+      INSERT INTO role_permission_grants(role_id, permission_id)
+      VALUES (@roleId, @permissionId)
+      ON CONFLICT DO NOTHING
+    '''),
+    parameters: {'roleId': rows.single[0], 'permissionId': rows.single[1]},
+  );
+}
+
+Future<void> _insertPromotionScope(
+  Connection connection,
+  int accountId,
+  int versionId,
+) => connection.execute(
+  Sql.named('''
+    INSERT INTO account_resource_scopes(account_id, resource_key, record_key)
+    VALUES (@accountId, @resourceKey, @recordKey)
+    ON CONFLICT DO NOTHING
+  '''),
+  parameters: {
+    'accountId': accountId,
+    'resourceKey': PromotionDefinitionRepository.resourceKey,
+    'recordKey': versionId.toString(),
+  },
+);
 
 Future<int> _insertApproval(
   Connection connection, {
