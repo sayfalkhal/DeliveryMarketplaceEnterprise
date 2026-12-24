@@ -115,6 +115,7 @@ void main() {
           '0025_promotion_coupons.sql',
           '0026_loyalty_points.sql',
           '0027_quote_snapshots.sql',
+          '0028_customer_addresses.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -133,6 +134,7 @@ void main() {
           'catalog_product_media',
           'catalog_product_variants',
           'catalog_products',
+          'customer_addresses',
           'customer_otp_challenges',
           'delivery_fee_rules',
           'delivery_fee_versions',
@@ -194,6 +196,7 @@ void main() {
           '0025_promotion_coupons.sql',
           '0026_loyalty_points.sql',
           '0027_quote_snapshots.sql',
+          '0028_customer_addresses.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -208,6 +211,7 @@ void main() {
           'catalog_product_media',
           'catalog_product_variants',
           'catalog_products',
+          'customer_addresses',
           'customer_otp_challenges',
           'delivery_fee_rules',
           'delivery_fee_versions',

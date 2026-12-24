@@ -34,8 +34,28 @@ final class PostgresQuoteContextProvider implements QuoteContextProvider {
     if (customerAccountId <= 0) {
       throw const QuoteValidationException('customerAccountId');
     }
-    final region = request.deliveryRegionKey.trim();
-    if (region.isEmpty || !(await listAvailableRegions()).contains(region)) {
+    final addressId = request.customerAddressId;
+    if (addressId == null || addressId <= 0) {
+      throw const QuoteContextUnavailableException();
+    }
+    final addressRows = await _connection.execute(
+      Sql.named('''
+        SELECT delivery_region_key
+        FROM customer_addresses
+        WHERE address_id = @addressId
+          AND customer_account_id = @customerAccountId
+      '''),
+      parameters: {
+        'addressId': addressId,
+        'customerAccountId': customerAccountId,
+      },
+    );
+    if (addressRows.length != 1) {
+      throw const QuoteContextUnavailableException();
+    }
+    final region = addressRows.single[0] as String;
+    if (region.trim().isEmpty ||
+        !(await listAvailableRegions()).contains(region)) {
       throw const QuoteContextUnavailableException();
     }
     final storeCount = request.lines.map((line) => line.storeId).toSet().length;

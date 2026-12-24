@@ -191,7 +191,7 @@ void main() {
         'lines': [
           {'storeId': 101, 'branchId': 201, 'productId': 301, 'quantity': 2},
         ],
-        'deliveryRegionKey': 'fixture-region',
+        'customerAddressId': 501,
         'reportCurrency': 'LBP',
         'optionalCustomerFeeAccepted': false,
       };
@@ -231,15 +231,15 @@ void main() {
       );
       expect(employeeRegions.statusCode, HttpStatus.unauthorized);
 
-      final missingRegion = await _send(
+      final missingAddress = await _send(
         client,
         server.port,
         'POST',
         '/api/customer/quotes',
         token: customerSession.token,
-        body: {...body}..remove('deliveryRegionKey'),
+        body: {...body}..remove('customerAddressId'),
       );
-      expect(missingRegion.statusCode, HttpStatus.badRequest);
+      expect(missingAddress.statusCode, HttpStatus.badRequest);
       expect(await _snapshotCount(connection), 0);
       expect(sourceProvider.loadCount, 0);
 
@@ -261,9 +261,21 @@ void main() {
         'POST',
         '/api/customer/quotes',
         token: customerSession.token,
-        body: {...body, 'deliveryRegionKey': 'fixture-unknown-region'},
+        body: {...body, 'deliveryRegionKey': 'fixture-region'},
       );
-      expect(unknownRegion.statusCode, HttpStatus.unprocessableEntity);
+      expect(unknownRegion.statusCode, HttpStatus.badRequest);
+      expect(await _snapshotCount(connection), 0);
+      expect(sourceProvider.loadCount, 0);
+
+      final unknownAddress = await _send(
+        client,
+        server.port,
+        'POST',
+        '/api/customer/quotes',
+        token: customerSession.token,
+        body: {...body, 'customerAddressId': 502},
+      );
+      expect(unknownAddress.statusCode, HttpStatus.unprocessableEntity);
       expect(await _snapshotCount(connection), 0);
       expect(sourceProvider.loadCount, 0);
 
@@ -420,14 +432,12 @@ final class _HttpContextProvider implements QuoteContextProvider {
     required int customerAccountId,
     required QuoteRequest request,
   }) async {
-    if (!await listAvailableRegions().then(
-      (regions) => regions.contains(request.deliveryRegionKey),
-    )) {
+    if (request.customerAddressId != 501) {
       throw const QuoteContextUnavailableException();
     }
     return QuoteTrustedContext(
       atUtc: DateTime.utc(2026, 6, 1),
-      regionKey: request.deliveryRegionKey,
+      regionKey: 'fixture-region',
       feeQuantities: const {},
       customerSegmentKeys: const {},
       firstOrderEvidenceByKey: const {},

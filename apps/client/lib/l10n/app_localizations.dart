@@ -2291,6 +2291,234 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Load versions'**
   String get pricingLoadVersions;
+
+  /// No description provided for @customerAddressesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'My delivery addresses'**
+  String get customerAddressesTitle;
+
+  /// No description provided for @customerAddressesNavigation.
+  ///
+  /// In en, this message translates to:
+  /// **'Addresses'**
+  String get customerAddressesNavigation;
+
+  /// No description provided for @customerAddressesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'You have no saved addresses.'**
+  String get customerAddressesEmpty;
+
+  /// No description provided for @customerAddressAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add address'**
+  String get customerAddressAdd;
+
+  /// No description provided for @customerAddressEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit address'**
+  String get customerAddressEdit;
+
+  /// No description provided for @customerAddressDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete address'**
+  String get customerAddressDelete;
+
+  /// No description provided for @customerAddressSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose this address'**
+  String get customerAddressSelect;
+
+  /// No description provided for @customerAddressSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected for this session'**
+  String get customerAddressSelected;
+
+  /// No description provided for @customerAddressLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Address label'**
+  String get customerAddressLabel;
+
+  /// No description provided for @customerAddressText.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery address details'**
+  String get customerAddressText;
+
+  /// No description provided for @customerAddressLatitude.
+  ///
+  /// In en, this message translates to:
+  /// **'Latitude (optional)'**
+  String get customerAddressLatitude;
+
+  /// No description provided for @customerAddressLongitude.
+  ///
+  /// In en, this message translates to:
+  /// **'Longitude (optional)'**
+  String get customerAddressLongitude;
+
+  /// No description provided for @customerAddressHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get customerAddressHome;
+
+  /// No description provided for @customerAddressWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Work'**
+  String get customerAddressWork;
+
+  /// No description provided for @customerAddressOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get customerAddressOther;
+
+  /// No description provided for @customerAddressUseDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Use device location'**
+  String get customerAddressUseDevice;
+
+  /// No description provided for @customerAddressDeviceLocated.
+  ///
+  /// In en, this message translates to:
+  /// **'Device coordinates added. Enter the address details before saving.'**
+  String get customerAddressDeviceLocated;
+
+  /// No description provided for @customerAddressPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Location permission was denied. You can still enter the address manually.'**
+  String get customerAddressPermissionDenied;
+
+  /// No description provided for @customerAddressPermissionDeniedForever.
+  ///
+  /// In en, this message translates to:
+  /// **'Location permission is blocked in device settings. You can still enter the address manually.'**
+  String get customerAddressPermissionDeniedForever;
+
+  /// No description provided for @customerAddressServiceDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Device location is turned off. You can still enter the address manually.'**
+  String get customerAddressServiceDisabled;
+
+  /// No description provided for @customerAddressLocationUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Device location is unavailable. You can still enter the address manually.'**
+  String get customerAddressLocationUnavailable;
+
+  /// No description provided for @customerAddressFetchingLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting device location…'**
+  String get customerAddressFetchingLocation;
+
+  /// No description provided for @customerAddressSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save address'**
+  String get customerAddressSave;
+
+  /// No description provided for @customerAddressCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get customerAddressCancel;
+
+  /// No description provided for @customerAddressLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load addresses. Try again.'**
+  String get customerAddressLoadFailed;
+
+  /// No description provided for @customerAddressSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this address. Try again.'**
+  String get customerAddressSaveFailed;
+
+  /// No description provided for @customerAddressDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete this address. Try again.'**
+  String get customerAddressDeleteFailed;
+
+  /// No description provided for @customerAddressDeleteConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this saved address?'**
+  String get customerAddressDeleteConfirm;
+
+  /// No description provided for @customerAddressSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Address saved.'**
+  String get customerAddressSaved;
+
+  /// No description provided for @customerAddressDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Address deleted.'**
+  String get customerAddressDeleted;
+
+  /// No description provided for @customerAddressInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a label and address. Coordinates must be valid and provided together.'**
+  String get customerAddressInvalid;
+
+  /// No description provided for @customerAddressLocationSourceDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Device location'**
+  String get customerAddressLocationSourceDevice;
+
+  /// No description provided for @customerAddressLocationSourceManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual location'**
+  String get customerAddressLocationSourceManual;
+
+  /// No description provided for @customerAddressDeliveryRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery region'**
+  String get customerAddressDeliveryRegion;
+
+  /// No description provided for @customerAddressChooseRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a delivery region'**
+  String get customerAddressChooseRegion;
+
+  /// No description provided for @customerAddressRegionsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load delivery regions. Try again.'**
+  String get customerAddressRegionsFailed;
+
+  /// No description provided for @customerAddressRegionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an available delivery region before saving.'**
+  String get customerAddressRegionRequired;
+
+  /// No description provided for @customerAddressRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'Region'**
+  String get customerAddressRegion;
 }
 
 class _AppLocalizationsDelegate

@@ -579,8 +579,8 @@ final class QuoteService {
 
   void _validateRequest(QuoteRequest request) {
     if (request.lines.isEmpty) throw const QuoteValidationException('lines');
-    if (request.deliveryRegionKey.trim().isEmpty) {
-      throw const QuoteValidationException('deliveryRegionKey');
+    if (request.customerAddressId == null || request.customerAddressId! <= 0) {
+      throw const QuoteValidationException('customerAddressId');
     }
     if (request.couponCode?.trim().isNotEmpty == true) {
       throw const QuoteUnsupportedIntentException('coupon');

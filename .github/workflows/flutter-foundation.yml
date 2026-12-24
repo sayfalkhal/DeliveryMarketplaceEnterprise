@@ -7,6 +7,7 @@ on:
       - 'batch/B03'
       - 'batch/B04'
       - 'batch/B05'
+      - 'batch/B06'
       - 'task/T050-pricing-promotions-integration'
   pull_request:
     branches:
@@ -14,6 +15,7 @@ on:
       - 'batch/B03'
       - 'batch/B04'
       - 'batch/B05'
+      - 'batch/B06'
   workflow_dispatch:
 
 permissions:

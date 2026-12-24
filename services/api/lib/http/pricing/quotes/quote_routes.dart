@@ -153,7 +153,7 @@ final class QuoteRoutes {
   static QuoteRequest? _quoteRequestFromBody(Map<String, dynamic> body) {
     const requiredKeys = {
       'lines',
-      'deliveryRegionKey',
+      'customerAddressId',
       'reportCurrency',
       'optionalCustomerFeeAccepted',
     };
@@ -165,7 +165,7 @@ final class QuoteRoutes {
       return null;
     }
     final rawLines = body['lines'];
-    final deliveryRegionKey = body['deliveryRegionKey'];
+    final customerAddressId = body['customerAddressId'];
     final reportCurrency = _enumValue(
       FxCurrency.values,
       body['reportCurrency'],
@@ -175,8 +175,8 @@ final class QuoteRoutes {
     final loyaltyRedemptionRequested = body['loyaltyRedemptionRequested'];
     if (rawLines is! List ||
         rawLines.isEmpty ||
-        deliveryRegionKey is! String ||
-        deliveryRegionKey.trim().isEmpty ||
+        customerAddressId is! int ||
+        customerAddressId <= 0 ||
         reportCurrency == null ||
         optionalCustomerFeeAccepted is! bool ||
         (body.containsKey('couponCode') &&
@@ -222,7 +222,7 @@ final class QuoteRoutes {
     }
     return QuoteRequest(
       lines: List.unmodifiable(lines),
-      deliveryRegionKey: deliveryRegionKey,
+      customerAddressId: customerAddressId,
       reportCurrency: reportCurrency,
       optionalCustomerFeeAccepted: optionalCustomerFeeAccepted,
       couponCode: couponCode as String?,

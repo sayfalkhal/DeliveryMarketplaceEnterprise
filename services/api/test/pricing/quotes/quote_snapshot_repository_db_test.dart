@@ -54,7 +54,7 @@ void main() {
               quantity: 2,
             ),
           ],
-          deliveryRegionKey: 'fixture-region',
+          customerAddressId: 101,
           reportCurrency: FxCurrency.USD,
           optionalCustomerFeeAccepted: false,
         );

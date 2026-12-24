@@ -1143,4 +1143,129 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pricingLoadVersions => 'Load versions';
+
+  @override
+  String get customerAddressesTitle => 'My delivery addresses';
+
+  @override
+  String get customerAddressesNavigation => 'Addresses';
+
+  @override
+  String get customerAddressesEmpty => 'You have no saved addresses.';
+
+  @override
+  String get customerAddressAdd => 'Add address';
+
+  @override
+  String get customerAddressEdit => 'Edit address';
+
+  @override
+  String get customerAddressDelete => 'Delete address';
+
+  @override
+  String get customerAddressSelect => 'Choose this address';
+
+  @override
+  String get customerAddressSelected => 'Selected for this session';
+
+  @override
+  String get customerAddressLabel => 'Address label';
+
+  @override
+  String get customerAddressText => 'Delivery address details';
+
+  @override
+  String get customerAddressLatitude => 'Latitude (optional)';
+
+  @override
+  String get customerAddressLongitude => 'Longitude (optional)';
+
+  @override
+  String get customerAddressHome => 'Home';
+
+  @override
+  String get customerAddressWork => 'Work';
+
+  @override
+  String get customerAddressOther => 'Other';
+
+  @override
+  String get customerAddressUseDevice => 'Use device location';
+
+  @override
+  String get customerAddressDeviceLocated =>
+      'Device coordinates added. Enter the address details before saving.';
+
+  @override
+  String get customerAddressPermissionDenied =>
+      'Location permission was denied. You can still enter the address manually.';
+
+  @override
+  String get customerAddressPermissionDeniedForever =>
+      'Location permission is blocked in device settings. You can still enter the address manually.';
+
+  @override
+  String get customerAddressServiceDisabled =>
+      'Device location is turned off. You can still enter the address manually.';
+
+  @override
+  String get customerAddressLocationUnavailable =>
+      'Device location is unavailable. You can still enter the address manually.';
+
+  @override
+  String get customerAddressFetchingLocation => 'Getting device location…';
+
+  @override
+  String get customerAddressSave => 'Save address';
+
+  @override
+  String get customerAddressCancel => 'Cancel';
+
+  @override
+  String get customerAddressLoadFailed =>
+      'Could not load addresses. Try again.';
+
+  @override
+  String get customerAddressSaveFailed =>
+      'Could not save this address. Try again.';
+
+  @override
+  String get customerAddressDeleteFailed =>
+      'Could not delete this address. Try again.';
+
+  @override
+  String get customerAddressDeleteConfirm => 'Delete this saved address?';
+
+  @override
+  String get customerAddressSaved => 'Address saved.';
+
+  @override
+  String get customerAddressDeleted => 'Address deleted.';
+
+  @override
+  String get customerAddressInvalid =>
+      'Enter a label and address. Coordinates must be valid and provided together.';
+
+  @override
+  String get customerAddressLocationSourceDevice => 'Device location';
+
+  @override
+  String get customerAddressLocationSourceManual => 'Manual location';
+
+  @override
+  String get customerAddressDeliveryRegion => 'Delivery region';
+
+  @override
+  String get customerAddressChooseRegion => 'Choose a delivery region';
+
+  @override
+  String get customerAddressRegionsFailed =>
+      'Could not load delivery regions. Try again.';
+
+  @override
+  String get customerAddressRegionRequired =>
+      'Choose an available delivery region before saving.';
+
+  @override
+  String get customerAddressRegion => 'Region';
 }
