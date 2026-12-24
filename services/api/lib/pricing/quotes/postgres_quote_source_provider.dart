@@ -127,6 +127,7 @@ final class PostgresQuoteSourceProvider implements QuoteSourceProvider {
           WHERE store.store_id = @storeId AND branch.branch_id = @branchId
             AND item.product_id = @productId AND store.status = 'open'
             AND store.is_visible AND branch.is_visible AND item.is_available
+            AND product.is_visible
           ORDER BY price.currency
         '''),
         parameters: {
@@ -248,7 +249,7 @@ final class PostgresQuoteSourceProvider implements QuoteSourceProvider {
     QuoteRequest request,
     List<PromotionDefinitionVersion> promotions,
   ) async {
-    final result = <PromotionEvaluationBonusPriceInput>[];
+    final result = <(int, int, int), PromotionEvaluationBonusPriceInput>{};
     final scopes = request.lines
         .map((line) => (line.storeId, line.branchId))
         .toSet();
@@ -279,11 +280,13 @@ final class PostgresQuoteSourceProvider implements QuoteSourceProvider {
             FROM stores store
             JOIN store_branches branch ON branch.store_id = store.store_id
             JOIN branch_items item ON item.branch_id = branch.branch_id
+            JOIN catalog_products product ON product.product_id = item.product_id
             JOIN branch_item_prices price
               ON price.branch_id = item.branch_id AND price.product_id = item.product_id
             WHERE store.store_id = @storeId AND branch.branch_id = @branchId
               AND item.product_id = @productId AND store.status = 'open'
               AND store.is_visible AND branch.is_visible AND item.is_available
+              AND product.is_visible
             ORDER BY price.currency
           '''),
           parameters: {
@@ -302,8 +305,10 @@ final class PostgresQuoteSourceProvider implements QuoteSourceProvider {
             ? rows.single
             : null;
         if (chosen == null) continue;
-        result.add(
-          PromotionEvaluationBonusPriceInput(
+        final key = (promotion.getProductId!, scope.$1, scope.$2);
+        result.putIfAbsent(
+          key,
+          () => PromotionEvaluationBonusPriceInput(
             productId: promotion.getProductId!,
             storeId: scope.$1,
             branchId: scope.$2,
@@ -313,7 +318,7 @@ final class PostgresQuoteSourceProvider implements QuoteSourceProvider {
         );
       }
     }
-    return result;
+    return result.values.toList(growable: false);
   }
 
   Future<
