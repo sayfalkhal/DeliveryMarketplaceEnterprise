@@ -277,167 +277,172 @@ void main() {
     },
   );
 
-  test('applies customer cart and custom lines after existing 0031 without data loss', () async {
-    final settings = _connectionSettingsFromEnvironment({
-      ...Platform.environment,
-      'PGSSLMODE': 'disable',
-    });
-    final connection = await _connectOrFail(settings);
-    final schema =
-        't055_late_cart_${pid}_${DateTime.now().microsecondsSinceEpoch}';
-    final temporaryMigrations = await Directory.systemTemp.createTemp(
-      't055-migrations-',
-    );
-    var schemaCreated = false;
+  test(
+    'applies 0030 then 0032 after existing 0031 without data loss',
+    () async {
+      final settings = _connectionSettingsFromEnvironment({
+        ...Platform.environment,
+        'PGSSLMODE': 'disable',
+      });
+      final connection = await _connectOrFail(settings);
+      final schema =
+          't055_late_cart_${pid}_${DateTime.now().microsecondsSinceEpoch}';
+      final temporaryMigrations = await Directory.systemTemp.createTemp(
+        't055-migrations-',
+      );
+      var schemaCreated = false;
 
-    try {
-      await connection.execute('CREATE SCHEMA "$schema"');
-      schemaCreated = true;
-      await connection.execute('SET search_path TO "$schema"');
-      final sourceMigrations = Directory('lib/database/migrations');
-      await for (final entity in sourceMigrations.list()) {
-        if (entity is! File ||
-            !entity.path.endsWith('.sql') ||
-            const {
-              '0030_customer_cart.sql',
-              '0032_customer_custom_cart_items.sql',
-            }.contains(entity.uri.pathSegments.last)) {
-          continue;
+      try {
+        await connection.execute('CREATE SCHEMA "$schema"');
+        schemaCreated = true;
+        await connection.execute('SET search_path TO "$schema"');
+        final sourceMigrations = Directory('lib/database/migrations');
+        await for (final entity in sourceMigrations.list()) {
+          if (entity is! File ||
+              !entity.path.endsWith('.sql') ||
+              const {
+                '0030_customer_cart.sql',
+                '0032_customer_custom_cart_items.sql',
+              }.contains(entity.uri.pathSegments.last)) {
+            continue;
+          }
+          await entity.copy(
+            '${temporaryMigrations.path}/${entity.uri.pathSegments.last}',
+          );
         }
-        await entity.copy(
-          '${temporaryMigrations.path}/${entity.uri.pathSegments.last}',
+
+        await applyMigrations(
+          connection: connection,
+          migrationsDirectory: temporaryMigrations,
         );
-      }
+        expect(
+          await _readVersions(connection),
+          contains('0031_customer_offer_segments.sql'),
+        );
+        expect(
+          await _readVersions(connection),
+          isNot(contains('0030_customer_cart.sql')),
+        );
+        expect(
+          await _readVersions(connection),
+          isNot(contains('0032_customer_custom_cart_items.sql')),
+        );
 
-      await applyMigrations(
-        connection: connection,
-        migrationsDirectory: temporaryMigrations,
-      );
-      expect(
-        await _readVersions(connection),
-        contains('0031_customer_offer_segments.sql'),
-      );
-      expect(
-        await _readVersions(connection),
-        isNot(contains('0030_customer_cart.sql')),
-      );
-      expect(
-        await _readVersions(connection),
-        isNot(contains('0032_customer_custom_cart_items.sql')),
-      );
-
-      final customerRole = await connection.execute(
-        "SELECT role_id FROM roles WHERE role_key='customer'",
-      );
-      final adminRole = await connection.execute(
-        "SELECT role_id FROM roles WHERE role_key='admin'",
-      );
-      final customerRows = await connection.execute(
-        Sql.named(
-          'INSERT INTO accounts(role_id,status) VALUES (@roleId,\'active\') RETURNING account_id',
-        ),
-        parameters: {'roleId': customerRole.single[0]},
-      );
-      final actorRows = await connection.execute(
-        Sql.named(
-          'INSERT INTO accounts(role_id,status) VALUES (@roleId,\'active\') RETURNING account_id',
-        ),
-        parameters: {'roleId': adminRole.single[0]},
-      );
-      final customerAccountId = customerRows.single[0] as int;
-      final actorAccountId = actorRows.single[0] as int;
-      await connection.execute(
-        Sql.named('''
+        final customerRole = await connection.execute(
+          "SELECT role_id FROM roles WHERE role_key='customer'",
+        );
+        final adminRole = await connection.execute(
+          "SELECT role_id FROM roles WHERE role_key='admin'",
+        );
+        final customerRows = await connection.execute(
+          Sql.named(
+            'INSERT INTO accounts(role_id,status) VALUES (@roleId,\'active\') RETURNING account_id',
+          ),
+          parameters: {'roleId': customerRole.single[0]},
+        );
+        final actorRows = await connection.execute(
+          Sql.named(
+            'INSERT INTO accounts(role_id,status) VALUES (@roleId,\'active\') RETURNING account_id',
+          ),
+          parameters: {'roleId': adminRole.single[0]},
+        );
+        final customerAccountId = customerRows.single[0] as int;
+        final actorAccountId = actorRows.single[0] as int;
+        await connection.execute(
+          Sql.named('''
           INSERT INTO customer_promotion_segments(segment_key,created_by_account_id)
           VALUES ('fixture-upgrade',@actorAccountId)
         '''),
-        parameters: {'actorAccountId': actorAccountId},
-      );
-      await connection.execute(
-        Sql.named('''
+          parameters: {'actorAccountId': actorAccountId},
+        );
+        await connection.execute(
+          Sql.named('''
           INSERT INTO customer_promotion_segment_memberships
             (segment_key,customer_account_id,assigned_by_account_id)
           VALUES ('fixture-upgrade',@customerAccountId,@actorAccountId)
         '''),
-        parameters: {
-          'customerAccountId': customerAccountId,
-          'actorAccountId': actorAccountId,
-        },
-      );
+          parameters: {
+            'customerAccountId': customerAccountId,
+            'actorAccountId': actorAccountId,
+          },
+        );
 
-      await File('lib/database/migrations/0030_customer_cart.sql')
-          .copy('${temporaryMigrations.path}/0030_customer_cart.sql');
-      await File(
-        'lib/database/migrations/0032_customer_custom_cart_items.sql',
-      ).copy('${temporaryMigrations.path}/0032_customer_custom_cart_items.sql');
-      await applyMigrations(
-        connection: connection,
-        migrationsDirectory: temporaryMigrations,
-      );
-      expect(
-        await _readVersions(connection),
-        contains('0030_customer_cart.sql'),
-      );
-      expect(
-        await _readVersions(connection),
-        contains('0031_customer_offer_segments.sql'),
-      );
-      expect(
-        await _readVersions(connection),
-        contains('0032_customer_custom_cart_items.sql'),
-      );
-      expect(
-        (await connection.execute('''
+        await File('lib/database/migrations/0030_customer_cart.sql')
+            .copy('${temporaryMigrations.path}/0030_customer_cart.sql');
+        await File(
+          'lib/database/migrations/0032_customer_custom_cart_items.sql',
+        ).copy(
+          '${temporaryMigrations.path}/0032_customer_custom_cart_items.sql',
+        );
+        await applyMigrations(
+          connection: connection,
+          migrationsDirectory: temporaryMigrations,
+        );
+        expect(
+          await _readVersions(connection),
+          contains('0030_customer_cart.sql'),
+        );
+        expect(
+          await _readVersions(connection),
+          contains('0031_customer_offer_segments.sql'),
+        );
+        expect(
+          await _readVersions(connection),
+          contains('0032_customer_custom_cart_items.sql'),
+        );
+        expect(
+          (await connection.execute('''
           SELECT COUNT(*) FROM customer_promotion_segment_memberships
           WHERE segment_key='fixture-upgrade'
         ''')).single[0],
-        1,
-      );
-      expect(
-        (await connection.execute("SELECT to_regclass('customer_carts')"))
-            .single[0],
-        isNotNull,
-      );
-      expect(
-        (await connection.execute(
-          "SELECT to_regclass('customer_cart_custom_lines')",
-        )).single[0],
-        isNotNull,
-      );
+          1,
+        );
+        expect(
+          (await connection.execute("SELECT to_regclass('customer_carts')"))
+              .single[0],
+          isNotNull,
+        );
+        expect(
+          (await connection.execute(
+            "SELECT to_regclass('customer_cart_custom_lines')",
+          )).single[0],
+          isNotNull,
+        );
 
-      await applyMigrations(
-        connection: connection,
-        migrationsDirectory: temporaryMigrations,
-      );
-      final cartVersionRows = await connection.execute(
-        Sql.named('''
+        await applyMigrations(
+          connection: connection,
+          migrationsDirectory: temporaryMigrations,
+        );
+        final cartVersionRows = await connection.execute(
+          Sql.named('''
           SELECT COUNT(*) FROM schema_migrations
           WHERE version='0030_customer_cart.sql'
         '''),
-      );
-      expect(cartVersionRows.single[0], 1);
-      final customCartVersionRows = await connection.execute(
-        Sql.named('''
+        );
+        expect(cartVersionRows.single[0], 1);
+        final customCartVersionRows = await connection.execute(
+          Sql.named('''
           SELECT COUNT(*) FROM schema_migrations
           WHERE version='0032_customer_custom_cart_items.sql'
         '''),
-      );
-      expect(customCartVersionRows.single[0], 1);
-      expect(
-        (await connection.execute('''
+        );
+        expect(customCartVersionRows.single[0], 1);
+        expect(
+          (await connection.execute('''
           SELECT COUNT(*) FROM customer_promotion_segment_memberships
           WHERE segment_key='fixture-upgrade'
         ''')).single[0],
-        1,
-      );
-    } finally {
-      if (schemaCreated) {
-        await connection.execute('DROP SCHEMA "$schema" CASCADE');
+          1,
+        );
+      } finally {
+        if (schemaCreated) {
+          await connection.execute('DROP SCHEMA "$schema" CASCADE');
+        }
+        await closePostgresConnection(connection);
+        await temporaryMigrations.delete(recursive: true);
       }
-      await closePostgresConnection(connection);
-      await temporaryMigrations.delete(recursive: true);
-    }
-  });
+    },
+  );
 }
 
 class _ConnectionSettings {
