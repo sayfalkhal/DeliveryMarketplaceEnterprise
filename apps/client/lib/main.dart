@@ -175,6 +175,7 @@ final class _CustomerShellState extends State<_CustomerShell> {
           CustomerCatalogScreen(
             key: const ValueKey('active-customer-catalog-screen'),
             service: CustomerCatalogService(widget.apiClient),
+            addressesService: CustomerAddressesService(widget.apiClient),
             tokenStore: widget.tokenStore,
             onSignedOut: widget.onSignedOut,
           ),

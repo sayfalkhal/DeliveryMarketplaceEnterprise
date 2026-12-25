@@ -2645,6 +2645,240 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Price unavailable'**
   String get customerPriceUnavailable;
+
+  /// No description provided for @customerFavoritesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites and offers'**
+  String get customerFavoritesTitle;
+
+  /// No description provided for @customerFavoritesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'My favorites'**
+  String get customerFavoritesSection;
+
+  /// No description provided for @customerFavoritesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'You have no favorites yet.'**
+  String get customerFavoritesEmpty;
+
+  /// No description provided for @customerFavoritesUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites are unavailable. Try again.'**
+  String get customerFavoritesUnavailable;
+
+  /// No description provided for @customerFavoriteStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Store'**
+  String get customerFavoriteStore;
+
+  /// No description provided for @customerFavoriteProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Product'**
+  String get customerFavoriteProduct;
+
+  /// No description provided for @customerFavoriteAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to favorites'**
+  String get customerFavoriteAdd;
+
+  /// No description provided for @customerFavoriteRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from favorites'**
+  String get customerFavoriteRemove;
+
+  /// No description provided for @customerAddFavoriteStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorite a visible store'**
+  String get customerAddFavoriteStore;
+
+  /// No description provided for @customerAddFavoriteProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorite a visible product'**
+  String get customerAddFavoriteProduct;
+
+  /// No description provided for @customerOffersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers'**
+  String get customerOffersTitle;
+
+  /// No description provided for @customerOffersUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer offer eligibility is currently unavailable. No offers are shown.'**
+  String get customerOffersUnavailable;
+
+  /// No description provided for @customerOffersSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers are not applied here. Cart conditions are checked when the cart is priced.'**
+  String get customerOffersSubtitle;
+
+  /// No description provided for @customerOffersAddressLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a saved delivery address'**
+  String get customerOffersAddressLabel;
+
+  /// No description provided for @customerOffersNoAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Save a delivery address to view offers for its delivery area.'**
+  String get customerOffersNoAddress;
+
+  /// No description provided for @customerOffersEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No eligible offers are available for this address right now.'**
+  String get customerOffersEmpty;
+
+  /// No description provided for @customerOfferAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Available for this delivery area'**
+  String get customerOfferAvailable;
+
+  /// No description provided for @customerOfferCheckAtQuote.
+  ///
+  /// In en, this message translates to:
+  /// **'Cart conditions must be checked when pricing the cart; a discount is not guaranteed.'**
+  String get customerOfferCheckAtQuote;
+
+  /// No description provided for @customerOfferMinimumOrderCondition.
+  ///
+  /// In en, this message translates to:
+  /// **'Cart subtotal must reach {amount} {currency}.'**
+  String customerOfferMinimumOrderCondition(Object amount, Object currency);
+
+  /// No description provided for @customerOfferBuyXGetYCondition.
+  ///
+  /// In en, this message translates to:
+  /// **'Buy {buyQuantity}, get {getQuantity} additional item(s), subject to quote confirmation.'**
+  String customerOfferBuyXGetYCondition(Object buyQuantity, Object getQuantity);
+
+  /// No description provided for @customerOfferFreeDeliveryCondition.
+  ///
+  /// In en, this message translates to:
+  /// **'Free delivery is subject to quote confirmation.'**
+  String get customerOfferFreeDeliveryCondition;
+
+  /// No description provided for @customerOfferDiscountedDeliveryCondition.
+  ///
+  /// In en, this message translates to:
+  /// **'A delivery discount is subject to quote confirmation.'**
+  String get customerOfferDiscountedDeliveryCondition;
+
+  /// No description provided for @customerOfferPercentageBenefit.
+  ///
+  /// In en, this message translates to:
+  /// **'Potential {percent}% discount, subject to quote confirmation.'**
+  String customerOfferPercentageBenefit(Object percent);
+
+  /// No description provided for @customerOfferFixedBenefit.
+  ///
+  /// In en, this message translates to:
+  /// **'Potential fixed discount of {amount} {currency}, subject to quote confirmation.'**
+  String customerOfferFixedBenefit(Object amount, Object currency);
+
+  /// No description provided for @customerOfferBuyXGetYFreeBenefit.
+  ///
+  /// In en, this message translates to:
+  /// **'Buy {buyQuantity} of {buyProduct}; get {getQuantity} additional {getProduct}, subject to quote confirmation.'**
+  String customerOfferBuyXGetYFreeBenefit(
+    Object buyProduct,
+    Object buyQuantity,
+    Object getProduct,
+    Object getQuantity,
+  );
+
+  /// No description provided for @customerOfferBuyXGetYPercentageBenefit.
+  ///
+  /// In en, this message translates to:
+  /// **'Buy {buyQuantity} of {buyProduct} to qualify for {getQuantity} additional {getProduct} with a potential {percent}% benefit.'**
+  String customerOfferBuyXGetYPercentageBenefit(
+    Object buyProduct,
+    Object buyQuantity,
+    Object getProduct,
+    Object getQuantity,
+    Object percent,
+  );
+
+  /// No description provided for @customerOfferBuyXGetYFixedBenefit.
+  ///
+  /// In en, this message translates to:
+  /// **'Buy {buyQuantity} of {buyProduct} to qualify for {getQuantity} additional {getProduct} with a potential benefit of {amount} {currency} per item.'**
+  String customerOfferBuyXGetYFixedBenefit(
+    Object amount,
+    Object buyProduct,
+    Object buyQuantity,
+    Object currency,
+    Object getProduct,
+    Object getQuantity,
+  );
+
+  /// No description provided for @customerOfferFreeDeliveryBenefit.
+  ///
+  /// In en, this message translates to:
+  /// **'Free delivery may apply after quote confirmation.'**
+  String get customerOfferFreeDeliveryBenefit;
+
+  /// No description provided for @customerOfferDeliveryPercentageBenefit.
+  ///
+  /// In en, this message translates to:
+  /// **'Potential {percent}% delivery discount, subject to quote confirmation.'**
+  String customerOfferDeliveryPercentageBenefit(Object percent);
+
+  /// No description provided for @customerOfferDeliveryFixedBenefit.
+  ///
+  /// In en, this message translates to:
+  /// **'Potential delivery discount of {amount} {currency}, subject to quote confirmation.'**
+  String customerOfferDeliveryFixedBenefit(Object amount, Object currency);
+
+  /// No description provided for @customerOfferTargetProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Product: {name}'**
+  String customerOfferTargetProduct(Object name);
+
+  /// No description provided for @customerOfferTargetStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Store: {name}'**
+  String customerOfferTargetStore(Object name);
+
+  /// No description provided for @customerOfferTargetBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch: {name}'**
+  String customerOfferTargetBranch(Object name);
+
+  /// No description provided for @customerOfferTargetAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Location: {address}'**
+  String customerOfferTargetAddress(Object address);
+
+  /// No description provided for @customerOfferFixedPerCart.
+  ///
+  /// In en, this message translates to:
+  /// **'Fixed benefit is counted once per cart.'**
+  String get customerOfferFixedPerCart;
+
+  /// No description provided for @customerOfferFixedPerEligibleUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'Fixed benefit is counted per eligible unit.'**
+  String get customerOfferFixedPerEligibleUnit;
 }
 
 class _AppLocalizationsDelegate
