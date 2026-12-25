@@ -1,0 +1,302 @@
+import 'dart:convert';
+
+import 'package:delivery_marketplace_client/core/network/api_client.dart';
+import 'package:delivery_marketplace_client/core/session/session_token_store.dart';
+import 'package:delivery_marketplace_client/features/customer_addresses/customer_addresses_service.dart';
+import 'package:delivery_marketplace_client/features/customer_catalog/customer_cart_service.dart';
+import 'package:delivery_marketplace_client/features/customer_checkout/customer_checkout_screen.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../fake_api_http_client.dart';
+
+void main() {
+  testWidgets('checkout has no default payment, schedule, or confirmation', (
+    tester,
+  ) async {
+    final backend = _CheckoutScreenBackend();
+    final api = _api(backend);
+    await _pump(tester, api, _AddressFixture());
+
+    expect(find.text('Payment options are unavailable.'), findsOneWidget);
+    expect(find.text('Delivery scheduling is unavailable.'), findsOneWidget);
+    final confirm = tester.widget<FilledButton>(
+      find.byKey(const Key('customer-checkout-confirm-disabled')),
+    );
+    expect(confirm.onPressed, isNull);
+    final quoteButton = tester.widget<FilledButton>(
+      find.byKey(const Key('customer-checkout-request-quote')),
+    );
+    expect(quoteButton.onPressed, isNull);
+    expect(backend.quoteRequestCount, 0);
+    api.close(force: true);
+  });
+
+  testWidgets('unknown custom item is visible but cannot request a quote', (
+    tester,
+  ) async {
+    final backend = _CheckoutScreenBackend()..includeUnknownCustomLine = true;
+    final api = _api(backend);
+    await _pump(tester, api, _AddressFixture());
+
+    expect(
+      find.byKey(const Key('customer-checkout-custom-pricing-blocked')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('customer-checkout-custom-line-901')),
+      findsOneWidget,
+    );
+    final quoteButton = tester.widget<FilledButton>(
+      find.byKey(const Key('customer-checkout-request-quote')),
+    );
+    expect(quoteButton.onPressed, isNull);
+    expect(backend.quoteRequestCount, 0);
+    api.close(force: true);
+  });
+
+  testWidgets(
+    'server quote shows its breakdown and stale quote requires reprice',
+    (tester) async {
+      final backend = _CheckoutScreenBackend()..returnStaleValidation = true;
+      final api = _api(backend);
+      await _pump(tester, api, _AddressFixture());
+
+      await tester.tap(find.byKey(const Key('customer-checkout-address')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Home: Fixture address').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('customer-checkout-currency')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('USD').last);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const Key('customer-checkout-request-quote')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(backend.quoteRequestCount, 1);
+      expect(backend.lastQuoteRequest, {
+        'expectedCartVersion': 3,
+        'customerAddressId': 44,
+        'reportCurrency': 'USD',
+        'optionalCustomerFeeAccepted': false,
+      });
+      expect(
+        find.byKey(const Key('customer-checkout-quote-review')),
+        findsOneWidget,
+      );
+      expect(find.text('USD 15.00'), findsNWidgets(2));
+      expect(find.text('USD 5.00'), findsOneWidget);
+      expect(find.text('USD 20.00'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('customer-checkout-validate-quote')),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(
+        find.byKey(const Key('customer-checkout-validate-quote')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Quote is stale. Request a new quote before proceeding.'),
+        findsOneWidget,
+      );
+      expect(backend.validateRequest, {
+        'expectedCartVersion': 3,
+        'customerAddressId': 44,
+      });
+      api.close(force: true);
+    },
+  );
+}
+
+Future<void> _pump(
+  WidgetTester tester,
+  ApiClient api,
+  CustomerAddressesGateway addresses,
+) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: CustomerCheckoutScreen(
+        apiClient: api,
+        addresses: addresses,
+        cartService: CustomerCartService(api),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+ApiClient _api(_CheckoutScreenBackend backend) => ApiClient(
+  baseUri: Uri.parse('https://fixture.invalid/'),
+  tokenStore: const _TokenStore(),
+  httpClient: FakeApiHttpClient(backend.handle),
+);
+
+final class _CheckoutScreenBackend {
+  bool includeUnknownCustomLine = false;
+  int quoteRequestCount = 0;
+  Map<String, dynamic>? lastQuoteRequest;
+  Map<String, dynamic>? validateRequest;
+  bool returnStaleValidation = false;
+
+  FakeApiResponse handle(
+    String method,
+    Uri uri,
+    Map<String, String> headers,
+    String body,
+  ) {
+    if (method == 'GET' && uri.path == '/api/customer/checkout/options') {
+      return (
+        statusCode: 200,
+        body: {
+          'supportedReportCurrencies': ['USD', 'LBP'],
+          'paymentMethods': [],
+          'deliveryTimingModes': [],
+          'confirmationAvailable': false,
+        },
+      );
+    }
+    if (method == 'GET' && uri.path == '/api/customer/cart') {
+      return (
+        statusCode: 200,
+        body: {
+          'version': 3,
+          'lines': [
+            {
+              'cartLineId': 8,
+              'storeId': 5,
+              'storeNameAr': 'متجر',
+              'storeNameEn': 'Fixture store',
+              'branchId': 4,
+              'branchAddress': 'Fixture branch',
+              'productId': 2,
+              'productNameAr': 'صنف',
+              'productNameEn': 'Fixture item',
+              'quantity': 1,
+              'customerNote': '',
+              'available': true,
+              'prices': [],
+            },
+          ],
+          'customLines': includeUnknownCustomLine
+              ? [
+                  {
+                    'customLineId': 901,
+                    'sourceStoreName': 'Unlisted shop',
+                    'description': 'Price is unknown',
+                    'imageId': null,
+                    'quantity': 1,
+                    'customerNote': '',
+                    'pricingStatus': 'unknown',
+                  },
+                ]
+              : [],
+        },
+      );
+    }
+    if (method == 'POST' && uri.path == '/api/customer/checkout/quote') {
+      quoteRequestCount++;
+      lastQuoteRequest = jsonDecode(body) as Map<String, dynamic>;
+      return (
+        statusCode: 201,
+        body: {
+          'quote': {
+            'quoteId': 501,
+            'createdAtUtc': '2026-12-25T10:00:00Z',
+            'quote': {
+              'currency': 'USD',
+              'itemLines': [
+                {
+                  'nameAr': 'صنف',
+                  'nameEn': 'Fixture item',
+                  'quantity': 1,
+                  'lineSubtotalMinor': '1500',
+                  'currency': 'USD',
+                },
+              ],
+              'itemSubtotalMinor': '1500',
+              'deliveryFeeMinor': '500',
+              'discountMinor': '0',
+              'totalMinor': '2000',
+            },
+          },
+        },
+      );
+    }
+    if (method == 'POST' &&
+        uri.path == '/api/customer/checkout/quote/501/validate') {
+      validateRequest = jsonDecode(body) as Map<String, dynamic>;
+      return (
+        statusCode: 200,
+        body: {
+          'validation': {
+            'status': returnStaleValidation ? 'stale' : 'current',
+            'repriceRequired': returnStaleValidation,
+            'changedPublicVersionRefs': returnStaleValidation
+                ? ['quotePricing']
+                : [],
+          },
+        },
+      );
+    }
+    return (statusCode: 404, body: {'error': 'not_found'});
+  }
+}
+
+final class _AddressFixture implements CustomerAddressesGateway {
+  @override
+  Future<List<String>> listDeliveryRegions() async => ['fixture-region'];
+  @override
+  Future<List<CustomerAddress>> listOwnAddresses() async => [
+    CustomerAddress(
+      addressId: 44,
+      label: 'Home',
+      addressText: 'Fixture address',
+      latitude: null,
+      longitude: null,
+      locationSource: 'manual',
+      deliveryRegionKey: 'fixture-region',
+      createdAt: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+    ),
+  ];
+  @override
+  Future<CustomerAddress> createAddress({
+    required String label,
+    required String addressText,
+    required double? latitude,
+    required double? longitude,
+    required String locationSource,
+    required String deliveryRegionKey,
+  }) => throw UnimplementedError();
+  @override
+  Future<CustomerAddress> updateAddress(
+    int addressId, {
+    required String label,
+    required String addressText,
+    required double? latitude,
+    required double? longitude,
+    required String locationSource,
+    required String deliveryRegionKey,
+  }) => throw UnimplementedError();
+  @override
+  Future<void> deleteAddress(int addressId) => throw UnimplementedError();
+}
+
+final class _TokenStore implements SessionTokenStore {
+  const _TokenStore();
+  @override
+  Future<StoredSessionToken?> read() async => StoredSessionToken(
+    token: 'fixture-customer-token',
+    sessionId: 1,
+    expiresAt: DateTime.utc(2030),
+    principalKind: SessionPrincipalKind.customer,
+  );
+  @override
+  Future<void> write(StoredSessionToken session) async {}
+  @override
+  Future<void> clear() async {}
+}

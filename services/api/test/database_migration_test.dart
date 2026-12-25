@@ -120,6 +120,7 @@ void main() {
           '0030_customer_cart.sql',
           '0031_customer_offer_segments.sql',
           '0032_customer_custom_cart_items.sql',
+          '0033_customer_checkout_quote_context.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -143,6 +144,7 @@ void main() {
           'customer_cart_custom_lines',
           'customer_cart_lines',
           'customer_carts',
+          'customer_checkout_quote_context',
           'customer_favorites',
           'customer_otp_challenges',
           'customer_promotion_segment_membership_events',
@@ -213,6 +215,7 @@ void main() {
           '0030_customer_cart.sql',
           '0031_customer_offer_segments.sql',
           '0032_customer_custom_cart_items.sql',
+          '0033_customer_checkout_quote_context.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -232,6 +235,7 @@ void main() {
           'customer_cart_custom_lines',
           'customer_cart_lines',
           'customer_carts',
+          'customer_checkout_quote_context',
           'customer_favorites',
           'customer_otp_challenges',
           'customer_promotion_segment_membership_events',

@@ -42,11 +42,14 @@ import 'package:delivery_marketplace_api/http/customer_addresses/customer_addres
 import 'package:delivery_marketplace_api/http/customer_discovery/customer_nearby_stores_routes.dart';
 import 'package:delivery_marketplace_api/http/cart/customer_cart_routes.dart';
 import 'package:delivery_marketplace_api/http/cart/customer_custom_cart_routes.dart';
+import 'package:delivery_marketplace_api/http/customer_checkout/customer_checkout_routes.dart';
 import 'package:delivery_marketplace_api/cart/customer_cart_repository.dart';
 import 'package:delivery_marketplace_api/cart/customer_cart_service.dart';
 import 'package:delivery_marketplace_api/cart/customer_custom_cart_image_repository.dart';
 import 'package:delivery_marketplace_api/cart/customer_custom_cart_image_service.dart';
 import 'package:delivery_marketplace_api/cart/customer_custom_cart_service.dart';
+import 'package:delivery_marketplace_api/checkout/customer_checkout_repository.dart';
+import 'package:delivery_marketplace_api/checkout/customer_checkout_quote_service.dart';
 import 'package:delivery_marketplace_api/http/favorites/customer_favorites_routes.dart';
 import 'package:delivery_marketplace_api/http/promotions/customer_offers_routes.dart';
 import 'package:delivery_marketplace_api/http/promotions/customer_promotion_segment_routes.dart';
@@ -305,6 +308,14 @@ Future<void> main(List<String> args) async {
     final customerCart = CustomerCartService(
       CustomerCartRepository(connection),
     );
+    final customerCheckout = CustomerCheckoutQuoteService(
+      repository: CustomerCheckoutRepository(
+        connection: connection,
+        cartRepository: CustomerCartRepository(connection),
+        addressRepository: CustomerAddressRepository(connection),
+      ),
+      quoteService: quotes,
+    );
     final customerCustomCart = CustomerCustomCartService(
       repository: CustomerCartRepository(connection),
     );
@@ -362,6 +373,7 @@ Future<void> main(List<String> args) async {
         customCart: customerCustomCart,
         images: customerCustomCartImages,
       ),
+      customerCheckoutRoutes: CustomerCheckoutRoutes(customerCheckout),
       customerFavoritesRoutes: CustomerFavoritesRoutes(
         FavoriteService(FavoriteRepository(connection)),
       ),
