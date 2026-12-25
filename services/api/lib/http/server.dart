@@ -35,6 +35,7 @@ import 'loyalty/loyalty_routes.dart';
 import 'pricing/quotes/quote_routes.dart';
 import 'customer_addresses/customer_addresses_routes.dart';
 import 'customer_discovery/customer_nearby_stores_routes.dart';
+import 'cart/customer_cart_routes.dart';
 
 Future<HttpServer> startApiServer({
   required CustomerOtpService customerOtpService,
@@ -63,6 +64,7 @@ Future<HttpServer> startApiServer({
   QuoteRoutes? quoteRoutes,
   CustomerAddressesRoutes? customerAddressesRoutes,
   CustomerNearbyStoresRoutes? customerNearbyStoresRoutes,
+  CustomerCartRoutes? customerCartRoutes,
   ApiServerTlsConfig? tlsConfig,
   bool allowInsecureHttpForTests = false,
   int port = 8080,
@@ -124,6 +126,7 @@ Future<HttpServer> startApiServer({
         quoteRoutes,
         customerAddressesRoutes,
         customerNearbyStoresRoutes,
+        customerCartRoutes,
         suspiciousEventsApi,
         approvalRoutes,
         authentication,
@@ -159,6 +162,7 @@ Future<void> _handleRequest(
   QuoteRoutes? quoteRoutes,
   CustomerAddressesRoutes? customerAddressesRoutes,
   CustomerNearbyStoresRoutes? customerNearbyStoresRoutes,
+  CustomerCartRoutes? customerCartRoutes,
   SuspiciousEventsApi? suspiciousEventsApi,
   SensitiveApprovalRoutes? approvalRoutes,
   BearerTokenMiddleware authentication,
@@ -298,6 +302,10 @@ Future<void> _handleRequest(
     final isCustomerNearbyStoresRoute =
         activeCustomerNearbyStoresRoutes != null &&
         activeCustomerNearbyStoresRoutes.matches(request);
+    final activeCustomerCartRoutes = customerCartRoutes;
+    final isCustomerCartRoute =
+        activeCustomerCartRoutes != null &&
+        activeCustomerCartRoutes.matches(request);
     final activeApprovalRoutes = approvalRoutes;
     final isSensitiveApprovalRoute =
         activeApprovalRoutes != null && activeApprovalRoutes.matches(request);
@@ -327,6 +335,7 @@ Future<void> _handleRequest(
         isQuoteRoute ||
         isCustomerAddressesRoute ||
         isCustomerNearbyStoresRoute ||
+        isCustomerCartRoute ||
         isSuspiciousEventsRoute ||
         isSensitiveApprovalRoute ||
         (request.method == 'GET' &&
@@ -542,6 +551,11 @@ Future<void> _handleRequest(
 
     if (isCustomerNearbyStoresRoute) {
       await activeCustomerNearbyStoresRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isCustomerCartRoute) {
+      await activeCustomerCartRoutes.handle(request, claims: claims);
       return;
     }
 

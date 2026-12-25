@@ -38,6 +38,9 @@ import 'package:delivery_marketplace_api/http/loyalty/loyalty_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/quotes/quote_routes.dart';
 import 'package:delivery_marketplace_api/http/customer_addresses/customer_addresses_routes.dart';
 import 'package:delivery_marketplace_api/http/customer_discovery/customer_nearby_stores_routes.dart';
+import 'package:delivery_marketplace_api/http/cart/customer_cart_routes.dart';
+import 'package:delivery_marketplace_api/cart/customer_cart_repository.dart';
+import 'package:delivery_marketplace_api/cart/customer_cart_service.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_event_policy.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
 import 'package:delivery_marketplace_api/pricing/fx/fx_rate_repository.dart';
@@ -280,6 +283,9 @@ Future<void> main(List<String> args) async {
     final customerNearbyStores = CustomerNearbyStoresService(
       CustomerNearbyStoresRepository(connection),
     );
+    final customerCart = CustomerCartService(
+      CustomerCartRepository(connection),
+    );
 
     final server = await startApiServer(
       customerOtpService: customerOtp,
@@ -311,6 +317,7 @@ Future<void> main(List<String> args) async {
       customerNearbyStoresRoutes: CustomerNearbyStoresRoutes(
         customerNearbyStores,
       ),
+      customerCartRoutes: CustomerCartRoutes(customerCart),
       productVariantRoutes: ProductVariantRoutes(productVariants),
       productMediaRoutes: ProductMediaRoutes(productMedia),
       tlsConfig: tlsConfig,
