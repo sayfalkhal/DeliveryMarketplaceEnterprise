@@ -1495,25 +1495,26 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get checkoutSettingsConfirmationUnavailable =>
-      'تتيح هذه الإعدادات خيارات للزبون فقط. يبقى تأكيد الطلب غير متاح حتى تنفيذ مسار الطلب.';
+      'تعرض هذه الإعدادات خيارات الزبون فقط. يظل تأكيد الطلب غير متاح حتى تنفيذ تدفق الطلب.';
 
   @override
-  String checkoutSettingsRevision(Object revision) =>
-      'إصدار الإعدادات: $revision';
+  String checkoutSettingsRevision(int revision) {
+    return 'إصدار الإعدادات: $revision';
+  }
 
   @override
-  String get checkoutSettingsPayment => 'الدفع النقدي عند التسليم';
+  String get checkoutSettingsPayment => 'الدفع عند التسليم';
 
   @override
   String get checkoutSettingsPaymentHelp =>
-      'اختر العملات التي يمكن للزبون تحديدها للدفع النقدي عند التسليم. لا يجمع التطبيق دفعات إلكترونية.';
+      'اختر العملات التي يمكن للزبون تحديدها للدفع عند التسليم. لا يُحصّل أي دفع إلكتروني.';
 
   @override
   String get checkoutSettingsDelivery => 'وقت التوصيل';
 
   @override
   String get checkoutSettingsDeliveryHelp =>
-      'الفوري والمجدول خياران مستقلان. يبقى الخيار المعطّل أو غير المكتمل غير متاح.';
+      'التوصيل الفوري والمجدول خياران مستقلان. تبقى الخيارات المعطلة أو غير المكتملة غير متاحة.';
 
   @override
   String get checkoutSettingsImmediate => 'السماح بالتوصيل الفوري';
@@ -1525,11 +1526,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get checkoutSettingsTimezone => 'المنطقة الزمنية: Asia/Beirut';
 
   @override
-  String get checkoutSettingsWindows => 'نوافذ الوقت المحلي المتاحة';
+  String get checkoutSettingsWindows => 'نوافذ الوقت المحلية المتاحة';
 
   @override
   String get checkoutSettingsWindowHelp =>
-      'استخدم صيغة 24 ساعة HH:mm. أضف كل نافذة يمكن للزبون اختيارها.';
+      'استخدم تنسيق 24 ساعة HH:mm وأضف كل نافذة يمكن للزبون اختيارها.';
 
   @override
   String get checkoutSettingsAddWindow => 'إضافة نافذة وقت';
@@ -1538,13 +1539,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get checkoutSettingsMinimumLead => 'أقل مهلة مسبقة';
 
   @override
-  String get checkoutSettingsMinutes => 'دقائق';
+  String get checkoutSettingsMinutes => 'دقيقة';
 
   @override
   String get checkoutSettingsMaximumDays => 'أقصى أفق للحجز';
 
   @override
-  String get checkoutSettingsDays => 'أيام مسبقاً';
+  String get checkoutSettingsDays => 'يوماً من الآن';
 
   @override
   String get checkoutSettingsWeekday => 'يوم الأسبوع';
@@ -1556,14 +1557,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get checkoutSettingsEnd => 'النهاية';
 
   @override
-  String get checkoutSettingsRemoveWindow => 'حذف النافذة';
+  String get checkoutSettingsRemoveWindow => 'إزالة النافذة';
 
   @override
-  String get checkoutSettingsUnknownPrice => 'أصناف مخصصة دون سعر';
+  String get checkoutSettingsUnknownPrice => 'عناصر مخصصة بلا سعر';
 
   @override
   String get checkoutSettingsUnknownPriceHelp =>
-      'لا يُعامل الصنف المخصص كسعره صفر. يبقى التأكيد ممنوعاً حتى اعتماد السعر وموافقة الزبون على التسعير النهائي.';
+      'لا يُعامل الصنف المخصص كسعر صفر. يبقى التأكيد ممنوعاً حتى اعتماد سعره وموافقة الزبون على التسعير النهائي.';
 
   @override
   String get checkoutSettingsBlockConfirmation =>

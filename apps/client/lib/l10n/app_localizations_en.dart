@@ -1517,8 +1517,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'These settings expose customer choices only. Order confirmation remains unavailable until its order flow is implemented.';
 
   @override
-  String checkoutSettingsRevision(Object revision) =>
-      'Settings revision: $revision';
+  String checkoutSettingsRevision(int revision) {
+    return 'Settings revision: $revision';
+  }
 
   @override
   String get checkoutSettingsPayment => 'Cash on delivery';
