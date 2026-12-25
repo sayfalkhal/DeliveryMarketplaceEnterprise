@@ -117,7 +117,7 @@ void main() {
           '0027_quote_snapshots.sql',
           '0028_customer_addresses.sql',
           '0029_customer_favorites.sql',
-          '0030_customer_offer_segments.sql',
+          '0031_customer_offer_segments.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -203,7 +203,7 @@ void main() {
           '0027_quote_snapshots.sql',
           '0028_customer_addresses.sql',
           '0029_customer_favorites.sql',
-          '0030_customer_offer_segments.sql',
+          '0031_customer_offer_segments.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
