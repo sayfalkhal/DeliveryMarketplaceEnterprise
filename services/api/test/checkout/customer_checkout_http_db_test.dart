@@ -186,8 +186,15 @@ void main() {
       expect(options.statusCode, HttpStatus.ok);
       expect(options.body, {
         'supportedReportCurrencies': ['USD', 'LBP'],
+        'settingsRevision': 0,
         'paymentMethods': [],
+        'paymentCurrencies': [],
         'deliveryTimingModes': [],
+        'deliverySchedule': {
+          'timezone': 'Asia/Beirut',
+          'windows': <Object?>[],
+        },
+        'customItemPricingPolicy': 'block_confirmation',
         'confirmationAvailable': false,
       });
       final employeeOptions = await _send(

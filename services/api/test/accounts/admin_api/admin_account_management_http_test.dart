@@ -144,12 +144,30 @@ void main() {
         AuthorizationAction.edit.name,
       );
       await _grant(connection, adminRoleId, accountEditId);
+      final accountAddId = await _insertPermission(
+        connection,
+        _accountScreen,
+        AuthorizationAction.add.name,
+      );
+      await _grant(connection, adminRoleId, accountAddId);
       final accountViewId = await _insertPermission(
         connection,
         _accountScreen,
         AuthorizationAction.view.name,
       );
       await _grant(connection, adminRoleId, accountViewId);
+      final checkoutSettingsViewId = await _insertPermission(
+        connection,
+        'admin.checkout.settings',
+        AuthorizationAction.view.name,
+      );
+      final checkoutSettingsEditId = await _insertPermission(
+        connection,
+        'admin.checkout.settings',
+        AuthorizationAction.edit.name,
+      );
+      await _grant(connection, adminRoleId, checkoutSettingsViewId);
+      await _grant(connection, adminRoleId, checkoutSettingsEditId);
       final approvalPermissionId = await _insertPermission(
         connection,
         DatabaseApprovalPolicy.approvalScreenKey,
@@ -304,6 +322,90 @@ void main() {
         accountScreenKey: _accountScreen,
         accountResourceKey: _accountResource,
         sensitiveApprovalService: sensitiveApprovals,
+      );
+      // Checkout settings record scope follows explicit settings permissions
+      // through staff-account creation, role grant replacement/revocation,
+      // and account role reassignment.
+      final settingsRoleId = await adminManagement.createRole(
+        actorAccountId: admin.accountId,
+        roleKey: 't025.checkout-settings-enabled',
+        displayName: 'T025 Checkout Settings Enabled',
+      );
+      await adminManagement.replaceRolePermissions(
+        actorAccountId: admin.accountId,
+        roleId: settingsRoleId,
+        permissionIds: [checkoutSettingsViewId],
+      );
+      final createdWithCheckoutPermission = await adminManagement
+          .createStaffAccount(
+            actorAccountId: admin.accountId,
+            roleId: settingsRoleId,
+            status: 'test-staff-active',
+          );
+      expect(
+        await _hasCheckoutSettingsScope(
+          connection,
+          createdWithCheckoutPermission.accountId,
+        ),
+        isTrue,
+      );
+
+      final noSettingsRoleId = await adminManagement.createRole(
+        actorAccountId: admin.accountId,
+        roleKey: 't025.checkout-settings-disabled',
+        displayName: 'T025 Checkout Settings Disabled',
+      );
+      final createdWithoutCheckoutPermission = await adminManagement
+          .createStaffAccount(
+            actorAccountId: admin.accountId,
+            roleId: noSettingsRoleId,
+            status: 'test-staff-active',
+          );
+      expect(
+        await _hasCheckoutSettingsScope(
+          connection,
+          createdWithoutCheckoutPermission.accountId,
+        ),
+        isFalse,
+      );
+      expect(
+        await adminManagement.assignAccountRole(
+          actorAccountId: admin.accountId,
+          targetAccountId: createdWithoutCheckoutPermission.accountId,
+          roleId: settingsRoleId,
+        ),
+        isTrue,
+      );
+      expect(
+        await _hasCheckoutSettingsScope(
+          connection,
+          createdWithoutCheckoutPermission.accountId,
+        ),
+        isTrue,
+      );
+      await adminManagement.replaceRolePermissions(
+        actorAccountId: admin.accountId,
+        roleId: settingsRoleId,
+        permissionIds: const [],
+      );
+      expect(
+        await _hasCheckoutSettingsScope(
+          connection,
+          createdWithCheckoutPermission.accountId,
+        ),
+        isFalse,
+      );
+      await adminManagement.replaceRolePermissions(
+        actorAccountId: admin.accountId,
+        roleId: settingsRoleId,
+        permissionIds: [],
+      );
+      expect(
+        await _hasCheckoutSettingsScope(
+          connection,
+          createdWithCheckoutPermission.accountId,
+        ),
+        isFalse,
       );
       server = await startApiServer(
         customerOtpService: customerOtp,
@@ -1061,6 +1163,22 @@ Future<int> _roleIdForAccount(Connection connection, int accountId) async {
   return rows.single[0] as int;
 }
 
+Future<bool> _hasCheckoutSettingsScope(
+  Connection connection,
+  int accountId,
+) async {
+  final rows = await connection.execute(
+    Sql.named('''
+      SELECT 1 FROM account_resource_scopes
+      WHERE account_id = @accountId
+        AND resource_key = 'checkout.policy.settings'
+        AND record_key = 'global'
+    '''),
+    parameters: {'accountId': accountId},
+  );
+  return rows.isNotEmpty;
+}
+
 Future<int> _insertPermission(
   Connection connection,
   String screenKey,
@@ -1440,6 +1558,7 @@ Future<_CredentialSecurityFixture> _createCredentialSecurityFixture({
       accountScreenKey: _accountScreen,
       accountResourceKey: _accountResource,
     );
+
     server = await startApiServer(
       customerOtpService: customerOtp,
       sessionService: sessions,

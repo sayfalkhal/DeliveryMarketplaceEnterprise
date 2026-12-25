@@ -35,6 +35,10 @@ final class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
   CustomerCheckoutValidation? _validation;
   int? _addressId;
   String? _currency;
+  String? _paymentMethod;
+  String? _paymentCurrency;
+  String? _deliveryTimingMode;
+  int? _scheduleWindowIndex;
   bool _loading = true;
   bool _working = false;
   bool _failed = false;
@@ -62,6 +66,9 @@ final class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
       final options = results[0] as CustomerCheckoutOptions;
       final addresses = results[1] as List<CustomerAddress>;
       final cart = results[2] as CustomerCart;
+      final settingsChanged =
+          _options != null &&
+          _options!.settingsRevision != options.settingsRevision;
       setState(() {
         _options = options;
         _addresses = addresses;
@@ -71,6 +78,22 @@ final class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
         }
         if (!options.reportCurrencies.contains(_currency)) {
           _currency = null;
+        }
+        if (settingsChanged ||
+            !options.paymentMethods.contains(_paymentMethod)) {
+          _paymentMethod = null;
+        }
+        if (settingsChanged ||
+            !options.paymentCurrencies.contains(_paymentCurrency)) {
+          _paymentCurrency = null;
+        }
+        if (settingsChanged ||
+            !options.deliveryTimingModes.contains(_deliveryTimingMode)) {
+          _deliveryTimingMode = null;
+          _scheduleWindowIndex = null;
+        } else if (_scheduleWindowIndex != null &&
+            _scheduleWindowIndex! >= options.windows.length) {
+          _scheduleWindowIndex = null;
         }
         _quote = null;
         _validation = null;
@@ -243,6 +266,8 @@ final class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
                         }),
                 ),
                 const SizedBox(height: 16),
+                _checkoutChoices(options),
+                const SizedBox(height: 16),
                 Text(
                   featureCopy(context, 'Cart contents', 'محتويات السلة'),
                   style: Theme.of(context).textTheme.titleMedium,
@@ -312,30 +337,6 @@ final class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
                     ),
                 ],
                 const SizedBox(height: 12),
-                _notice(
-                  'customer-checkout-payment-unavailable',
-                  featureCopy(
-                    context,
-                    options.paymentMethods.isEmpty
-                        ? 'Payment options are unavailable.'
-                        : 'Payment is not available for confirmation here.',
-                    options.paymentMethods.isEmpty
-                        ? 'خيارات الدفع غير متاحة.'
-                        : 'تأكيد الدفع غير متاح هنا.',
-                  ),
-                ),
-                _notice(
-                  'customer-checkout-schedule-unavailable',
-                  featureCopy(
-                    context,
-                    options.deliveryTimingModes.isEmpty
-                        ? 'Delivery scheduling is unavailable.'
-                        : 'Delivery scheduling is not available for confirmation here.',
-                    options.deliveryTimingModes.isEmpty
-                        ? 'جدولة التوصيل غير متاحة.'
-                        : 'تأكيد جدولة التوصيل غير متاح هنا.',
-                  ),
-                ),
                 const SizedBox(height: 12),
                 FilledButton(
                   key: const Key('customer-checkout-request-quote'),
@@ -371,6 +372,151 @@ final class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
                 ),
               ],
             ),
+    );
+  }
+
+  Widget _checkoutChoices(CustomerCheckoutOptions options) {
+    final hasPayment =
+        options.paymentMethods.isNotEmpty &&
+        options.paymentCurrencies.isNotEmpty;
+    final hasTiming = options.deliveryTimingModes.isNotEmpty;
+    final showWindows = _deliveryTimingMode == 'scheduled';
+    final windowChoices = options.windows;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!hasPayment)
+          _notice(
+            'customer-checkout-payment-unavailable',
+            featureCopy(
+              context,
+              'No payment option is enabled for this checkout.',
+              'لا توجد طريقة دفع مفعّلة لهذا الطلب.',
+            ),
+          )
+        else ...[
+          DropdownButtonFormField<String>(
+            key: const Key('customer-checkout-payment-method'),
+            initialValue: _paymentMethod,
+            decoration: InputDecoration(
+              labelText: featureCopy(context, 'Payment method', 'طريقة الدفع'),
+            ),
+            items: [
+              for (final method in options.paymentMethods)
+                DropdownMenuItem(
+                  value: method,
+                  child: Text(
+                    method == 'cash_on_delivery'
+                        ? featureCopy(
+                            context,
+                            'Cash on delivery',
+                            'الدفع النقدي عند التسليم',
+                          )
+                        : method,
+                  ),
+                ),
+            ],
+            onChanged: _working
+                ? null
+                : (value) => setState(() {
+                    _paymentMethod = value;
+                    _quote = null;
+                    _validation = null;
+                  }),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            key: const Key('customer-checkout-payment-currency'),
+            initialValue: _paymentCurrency,
+            decoration: InputDecoration(
+              labelText: featureCopy(context, 'Payment currency', 'عملة الدفع'),
+            ),
+            items: [
+              for (final currency in options.paymentCurrencies)
+                DropdownMenuItem(value: currency, child: Text(currency)),
+            ],
+            onChanged: _working
+                ? null
+                : (value) => setState(() {
+                    _paymentCurrency = value;
+                    _quote = null;
+                    _validation = null;
+                  }),
+          ),
+        ],
+        const SizedBox(height: 12),
+        if (!hasTiming)
+          _notice(
+            'customer-checkout-schedule-unavailable',
+            featureCopy(
+              context,
+              'No delivery timing option is enabled for this checkout.',
+              'لا يوجد خيار وقت توصيل مفعّل لهذا الطلب.',
+            ),
+          )
+        else
+          DropdownButtonFormField<String>(
+            key: const Key('customer-checkout-delivery-timing'),
+            initialValue: _deliveryTimingMode,
+            decoration: InputDecoration(
+              labelText: featureCopy(context, 'Delivery timing', 'وقت التوصيل'),
+            ),
+            items: [
+              for (final mode in options.deliveryTimingModes)
+                DropdownMenuItem(
+                  value: mode,
+                  child: Text(
+                    mode == 'immediate'
+                        ? featureCopy(context, 'Immediate', 'فوري')
+                        : featureCopy(context, 'Scheduled', 'مجدول'),
+                  ),
+                ),
+            ],
+            onChanged: _working
+                ? null
+                : (value) => setState(() {
+                    _deliveryTimingMode = value;
+                    _scheduleWindowIndex = null;
+                    _quote = null;
+                    _validation = null;
+                  }),
+          ),
+        if (showWindows) ...[
+          const SizedBox(height: 8),
+          DropdownButtonFormField<int>(
+            key: const Key('customer-checkout-scheduled-window'),
+            initialValue: _scheduleWindowIndex,
+            decoration: InputDecoration(
+              labelText: featureCopy(
+                context,
+                'Available delivery window',
+                'نافذة التوصيل المتاحة',
+              ),
+              helperText: featureCopy(
+                context,
+                'Times use ${options.timezone}; minimum notice ${options.minimumLeadMinutes} minutes; book up to ${options.maximumBookingDays} days ahead. The server validates the selected date at confirmation.',
+                'الأوقات وفق ${options.timezone}؛ أقل مهلة ${options.minimumLeadMinutes} دقيقة والحجز حتى ${options.maximumBookingDays} يوماً مسبقاً. يتحقق الخادم من التاريخ عند التأكيد.',
+              ),
+            ),
+            items: [
+              for (var index = 0; index < windowChoices.length; index++)
+                DropdownMenuItem(
+                  value: index,
+                  child: Text(
+                    '${featureCopy(context, 'Weekday', 'يوم')} ${windowChoices[index].weekday}: ${windowChoices[index].startLocal}–${windowChoices[index].endLocal}',
+                  ),
+                ),
+            ],
+            onChanged: _working
+                ? null
+                : (value) => setState(() {
+                    _scheduleWindowIndex = value;
+                    _quote = null;
+                    _validation = null;
+                  }),
+          ),
+        ],
+      ],
     );
   }
 

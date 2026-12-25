@@ -75,6 +75,26 @@ void main() {
         final calls = <String>[];
         final http = FakeApiHttpClient((method, uri, headers, body) {
           calls.add('${method.toUpperCase()} ${uri.path}');
+          if (uri.path == '/api/admin/checkout/settings') {
+            return (
+              statusCode: HttpStatus.ok,
+              body: {
+                'settings': {
+                  'revision': 0,
+                  'payment': {'cashOnDeliveryCurrencies': <String>[]},
+                  'delivery': {
+                    'immediateEnabled': false,
+                    'scheduledEnabled': false,
+                    'timezone': 'Asia/Beirut',
+                    'windows': <Object?>[],
+                    'minimumLeadMinutes': null,
+                    'maximumBookingDays': null,
+                  },
+                  'customItemPricingPolicy': 'block_confirmation',
+                },
+              },
+            );
+          }
           if (uri.path == endpoint) {
             final rowsKey = screenKey == 'admin.promotions.definitions'
                 ? 'versions'
@@ -128,6 +148,17 @@ void main() {
             await tester.pumpAndSettle();
             expect(find.byKey(Key(routeKey)), findsOneWidget);
             expect(calls, ['GET $endpoint']);
+            if (screenKey == 'admin.checkout.settings' && actionKey == 'view') {
+              expect(
+                find.byKey(const Key('checkout-settings-save')),
+                findsNothing,
+                reason: 'A view grant must not expose an edit action.',
+              );
+              expect(
+                find.byKey(const Key('checkout-payment-USD')),
+                findsOneWidget,
+              );
+            }
           }
         } finally {
           api.close(force: true);
@@ -160,6 +191,12 @@ void main() {
           route: 'admin-loyalty-programs-route',
           endpoint: '/api/admin/loyalty/programs',
         ),
+        (
+          key: 'admin.checkout.settings',
+          nav: 'admin-nav-checkoutSettings',
+          route: 'admin-checkout-settings-route',
+          endpoint: '/api/admin/checkout/settings',
+        ),
       ]) {
         await check(
           screenKey: entry.key,
@@ -177,6 +214,16 @@ void main() {
           actionKey: 'view',
           visible: true,
         );
+        if (entry.key == 'admin.checkout.settings') {
+          await check(
+            screenKey: entry.key,
+            navKey: entry.nav,
+            routeKey: entry.route,
+            endpoint: entry.endpoint,
+            actionKey: 'edit',
+            visible: false,
+          );
+        }
       }
     },
   );

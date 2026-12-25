@@ -2879,6 +2879,240 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Fixed benefit is counted per eligible unit.'**
   String get customerOfferFixedPerEligibleUnit;
+
+  /// No description provided for @checkoutSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Checkout settings'**
+  String get checkoutSettingsTitle;
+
+  /// No description provided for @checkoutSettingsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load checkout settings.'**
+  String get checkoutSettingsLoadFailed;
+
+  /// No description provided for @checkoutSettingsConfirmationUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'These settings expose customer choices only. Order confirmation remains unavailable until its order flow is implemented.'**
+  String get checkoutSettingsConfirmationUnavailable;
+
+  /// No description provided for @checkoutSettingsRevision.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings revision: {revision}'**
+  String checkoutSettingsRevision(int revision);
+
+  /// No description provided for @checkoutSettingsPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash on delivery'**
+  String get checkoutSettingsPayment;
+
+  /// No description provided for @checkoutSettingsPaymentHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose which currencies customers may select for cash on delivery. No payment is collected electronically.'**
+  String get checkoutSettingsPaymentHelp;
+
+  /// No description provided for @checkoutSettingsDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery timing'**
+  String get checkoutSettingsDelivery;
+
+  /// No description provided for @checkoutSettingsDeliveryHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Immediate and scheduled delivery are independent options. Disabled or incomplete options stay unavailable.'**
+  String get checkoutSettingsDeliveryHelp;
+
+  /// No description provided for @checkoutSettingsImmediate.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow immediate delivery'**
+  String get checkoutSettingsImmediate;
+
+  /// No description provided for @checkoutSettingsScheduled.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow scheduled delivery'**
+  String get checkoutSettingsScheduled;
+
+  /// No description provided for @checkoutSettingsTimezone.
+  ///
+  /// In en, this message translates to:
+  /// **'Timezone: Asia/Beirut'**
+  String get checkoutSettingsTimezone;
+
+  /// No description provided for @checkoutSettingsWindows.
+  ///
+  /// In en, this message translates to:
+  /// **'Available local time windows'**
+  String get checkoutSettingsWindows;
+
+  /// No description provided for @checkoutSettingsWindowHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use 24-hour HH:mm times. Add every window customers may choose.'**
+  String get checkoutSettingsWindowHelp;
+
+  /// No description provided for @checkoutSettingsAddWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Add time window'**
+  String get checkoutSettingsAddWindow;
+
+  /// No description provided for @checkoutSettingsMinimumLead.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimum advance notice'**
+  String get checkoutSettingsMinimumLead;
+
+  /// No description provided for @checkoutSettingsMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Minutes'**
+  String get checkoutSettingsMinutes;
+
+  /// No description provided for @checkoutSettingsMaximumDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum booking horizon'**
+  String get checkoutSettingsMaximumDays;
+
+  /// No description provided for @checkoutSettingsDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Days ahead'**
+  String get checkoutSettingsDays;
+
+  /// No description provided for @checkoutSettingsWeekday.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekday'**
+  String get checkoutSettingsWeekday;
+
+  /// No description provided for @checkoutSettingsStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get checkoutSettingsStart;
+
+  /// No description provided for @checkoutSettingsEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'End'**
+  String get checkoutSettingsEnd;
+
+  /// No description provided for @checkoutSettingsRemoveWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove window'**
+  String get checkoutSettingsRemoveWindow;
+
+  /// No description provided for @checkoutSettingsUnknownPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom items without a price'**
+  String get checkoutSettingsUnknownPrice;
+
+  /// No description provided for @checkoutSettingsUnknownPriceHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'A custom item is never treated as zero. Confirmation remains blocked until its price is trusted and the customer approves the final quote.'**
+  String get checkoutSettingsUnknownPriceHelp;
+
+  /// No description provided for @checkoutSettingsBlockConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Block confirmation until a trusted price is available'**
+  String get checkoutSettingsBlockConfirmation;
+
+  /// No description provided for @checkoutSettingsPendingPricing.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow a pending price request'**
+  String get checkoutSettingsPendingPricing;
+
+  /// No description provided for @checkoutSettingsPendingPricingHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'A scoped staff member must set a trusted price; the customer must review and approve the complete updated quote before confirmation.'**
+  String get checkoutSettingsPendingPricingHelp;
+
+  /// No description provided for @checkoutSettingsSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save settings'**
+  String get checkoutSettingsSave;
+
+  /// No description provided for @checkoutSettingsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings saved.'**
+  String get checkoutSettingsSaved;
+
+  /// No description provided for @checkoutSettingsInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter valid windows, a minimum lead time, and a booking horizon before enabling scheduled delivery.'**
+  String get checkoutSettingsInvalid;
+
+  /// No description provided for @checkoutSettingsChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings changed elsewhere. Reload before saving again.'**
+  String get checkoutSettingsChanged;
+
+  /// No description provided for @checkoutSettingsSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save checkout settings.'**
+  String get checkoutSettingsSaveFailed;
+
+  /// No description provided for @checkoutSettingsMonday.
+  ///
+  /// In en, this message translates to:
+  /// **'Monday'**
+  String get checkoutSettingsMonday;
+
+  /// No description provided for @checkoutSettingsTuesday.
+  ///
+  /// In en, this message translates to:
+  /// **'Tuesday'**
+  String get checkoutSettingsTuesday;
+
+  /// No description provided for @checkoutSettingsWednesday.
+  ///
+  /// In en, this message translates to:
+  /// **'Wednesday'**
+  String get checkoutSettingsWednesday;
+
+  /// No description provided for @checkoutSettingsThursday.
+  ///
+  /// In en, this message translates to:
+  /// **'Thursday'**
+  String get checkoutSettingsThursday;
+
+  /// No description provided for @checkoutSettingsFriday.
+  ///
+  /// In en, this message translates to:
+  /// **'Friday'**
+  String get checkoutSettingsFriday;
+
+  /// No description provided for @checkoutSettingsSaturday.
+  ///
+  /// In en, this message translates to:
+  /// **'Saturday'**
+  String get checkoutSettingsSaturday;
+
+  /// No description provided for @checkoutSettingsSunday.
+  ///
+  /// In en, this message translates to:
+  /// **'Sunday'**
+  String get checkoutSettingsSunday;
 }
 
 class _AppLocalizationsDelegate

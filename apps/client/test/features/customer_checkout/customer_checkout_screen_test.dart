@@ -19,8 +19,14 @@ void main() {
     final api = _api(backend);
     await _pump(tester, api, _AddressFixture());
 
-    expect(find.text('Payment options are unavailable.'), findsOneWidget);
-    expect(find.text('Delivery scheduling is unavailable.'), findsOneWidget);
+    expect(
+      find.text('No payment option is enabled for this checkout.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('No delivery timing option is enabled for this checkout.'),
+      findsOneWidget,
+    );
     final confirm = tester.widget<FilledButton>(
       find.byKey(const Key('customer-checkout-confirm-disabled')),
     );
@@ -40,6 +46,10 @@ void main() {
     final api = _api(backend);
     await _pump(tester, api, _AddressFixture());
 
+    await _scrollTo(
+      tester,
+      find.byKey(const Key('customer-checkout-custom-pricing-blocked')),
+    );
     expect(
       find.byKey(const Key('customer-checkout-custom-pricing-blocked')),
       findsOneWidget,
@@ -52,6 +62,64 @@ void main() {
       find.byKey(const Key('customer-checkout-request-quote')),
     );
     expect(quoteButton.onPressed, isNull);
+    expect(backend.quoteRequestCount, 0);
+    api.close(force: true);
+  });
+
+  testWidgets('configured choices still leave confirmation disabled', (
+    tester,
+  ) async {
+    final backend = _CheckoutScreenBackend()..enableConfiguredOptions = true;
+    final api = _api(backend);
+    await _pump(tester, api, _AddressFixture());
+
+    await _scrollTo(
+      tester,
+      find.byKey(const Key('customer-checkout-payment-method')),
+    );
+    expect(
+      find.byKey(const Key('customer-checkout-payment-method')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('customer-checkout-payment-currency')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('customer-checkout-delivery-timing')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('customer-checkout-payment-method')));
+    await tester.pumpAndSettle();
+    expect(find.text('Cash on delivery'), findsOneWidget);
+    await tester.tap(find.text('Cash on delivery'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const Key('customer-checkout-delivery-timing')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Scheduled'), findsOneWidget);
+    await tester.tap(find.text('Scheduled'));
+    await tester.pumpAndSettle();
+    await _scrollTo(
+      tester,
+      find.byKey(const Key('customer-checkout-scheduled-window')),
+    );
+    expect(
+      find.byKey(const Key('customer-checkout-scheduled-window')),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining(
+        'The server validates the selected date at confirmation.',
+      ),
+      findsOneWidget,
+    );
+    final confirmation = tester.widget<FilledButton>(
+      find.byKey(const Key('customer-checkout-confirm-disabled')),
+    );
+    expect(confirmation.onPressed, isNull);
     expect(backend.quoteRequestCount, 0);
     api.close(force: true);
   });
@@ -112,6 +180,16 @@ void main() {
   );
 }
 
+Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
+  await tester.scrollUntilVisible(
+    finder,
+    240,
+    scrollable: find.byType(Scrollable).first,
+    maxScrolls: 20,
+  );
+  await tester.pumpAndSettle();
+}
+
 Future<void> _pump(
   WidgetTester tester,
   ApiClient api,
@@ -137,6 +215,7 @@ ApiClient _api(_CheckoutScreenBackend backend) => ApiClient(
 
 final class _CheckoutScreenBackend {
   bool includeUnknownCustomLine = false;
+  bool enableConfiguredOptions = false;
   int quoteRequestCount = 0;
   Map<String, dynamic>? lastQuoteRequest;
   Map<String, dynamic>? validateRequest;
@@ -153,9 +232,30 @@ final class _CheckoutScreenBackend {
         statusCode: 200,
         body: {
           'supportedReportCurrencies': ['USD', 'LBP'],
-          'paymentMethods': [],
-          'deliveryTimingModes': [],
+          'paymentMethods': enableConfiguredOptions
+              ? ['cash_on_delivery']
+              : <String>[],
+          'paymentCurrencies': enableConfiguredOptions
+              ? ['USD', 'LBP']
+              : <String>[],
+          'deliveryTimingModes': enableConfiguredOptions
+              ? ['immediate', 'scheduled']
+              : <String>[],
           'confirmationAvailable': false,
+          'settingsRevision': enableConfiguredOptions ? 4 : 0,
+          'deliverySchedule': {
+            'timezone': 'Asia/Beirut',
+            'windows': enableConfiguredOptions
+                ? [
+                    {'weekday': 1, 'startLocal': '09:00', 'endLocal': '12:00'},
+                  ]
+                : <Map<String, Object?>>[],
+            'minimumLeadMinutes': enableConfiguredOptions ? 45 : null,
+            'maximumBookingDays': enableConfiguredOptions ? 14 : null,
+          },
+          'customItemPricingPolicy': enableConfiguredOptions
+              ? 'pending_pricing'
+              : 'block_confirmation',
         },
       );
     }

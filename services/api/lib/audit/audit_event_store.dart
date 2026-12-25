@@ -68,6 +68,8 @@ final class AuditEventStore {
     'admin.pricing.merchant_subscriptions.create',
     'admin.pricing.merchant_subscriptions.approval.request',
     'admin.pricing.merchant_subscriptions.activate',
+    'admin.checkout.settings.list',
+    'admin.checkout.settings.update',
     'admin.promotions.definitions.list',
     'admin.promotions.definitions.listEffective',
     'admin.promotions.definitions.get',

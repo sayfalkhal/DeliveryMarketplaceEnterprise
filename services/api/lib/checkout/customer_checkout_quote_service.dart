@@ -4,23 +4,40 @@ import 'package:delivery_marketplace_api/pricing/quotes/quote_models.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_service.dart';
 
 import 'customer_checkout_repository.dart';
+import 'checkout_policy_settings.dart';
 
 final class CustomerCheckoutQuoteService {
   CustomerCheckoutQuoteService({
     required CustomerCheckoutRepository repository,
     required QuoteService quoteService,
+    CheckoutPolicySettingsReader? policySettings,
   }) : _repository = repository,
-       _quoteService = quoteService;
+       _quoteService = quoteService,
+       _policySettings = policySettings;
 
   final CustomerCheckoutRepository _repository;
   final QuoteService _quoteService;
+  final CheckoutPolicySettingsReader? _policySettings;
 
-  Map<String, Object?> get options => const {
-    'supportedReportCurrencies': ['USD', 'LBP'],
-    'paymentMethods': <String>[],
-    'deliveryTimingModes': <String>[],
-    'confirmationAvailable': false,
-  };
+  Future<Map<String, Object?>> readOptions() async {
+    final policyOptions = await _policySettings?.readCustomerOptions();
+    return {
+      'supportedReportCurrencies': ['USD', 'LBP'],
+      ...?policyOptions?.toJson(),
+      if (policyOptions == null) ...{
+        'settingsRevision': 0,
+        'paymentMethods': <String>[],
+        'paymentCurrencies': <String>[],
+        'deliveryTimingModes': <String>[],
+        'deliverySchedule': const {
+          'timezone': 'Asia/Beirut',
+          'windows': <Object?>[],
+        },
+        'customItemPricingPolicy': 'block_confirmation',
+        'confirmationAvailable': false,
+      },
+    };
+  }
 
   Future<QuoteSnapshot> createQuote({
     required int customerAccountId,
