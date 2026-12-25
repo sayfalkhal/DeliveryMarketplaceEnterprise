@@ -72,7 +72,10 @@ final class CheckoutPolicySettingsService implements CheckoutPolicySettingsReade
             ? settings.maximumBookingDays
             : null,
       },
-      customItemPricingPolicy: settings.customItemPricingPolicy,
+      // The admin selection is persisted for T058, but pending pricing must
+      // remain unavailable to customers until its full workflow is live.
+      customItemPricingPolicy:
+          CheckoutCustomItemPricingPolicy.block_confirmation,
     );
   }
 

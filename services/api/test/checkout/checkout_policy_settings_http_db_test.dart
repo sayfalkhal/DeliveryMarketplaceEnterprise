@@ -219,7 +219,13 @@ void main() {
       expect(scheduledOptions.deliverySchedule['timezone'], 'Asia/Beirut');
       expect(
         scheduledOptions.customItemPricingPolicy,
+        CheckoutCustomItemPricingPolicy.block_confirmation,
+      );
+      expect(
+        (await service.list(actorAccountId: allowedAdmin.accountId))
+            .customItemPricingPolicy,
         CheckoutCustomItemPricingPolicy.pending_pricing,
+        reason: 'The admin setting is stored without activating an unavailable workflow.',
       );
 
       final invalidBodies = [
@@ -299,6 +305,10 @@ void main() {
       final combinedOptions = await service.readCustomerOptions();
       expect(combinedOptions.paymentCurrencies, ['USD', 'LBP']);
       expect(combinedOptions.deliveryTimingModes, ['immediate', 'scheduled']);
+      expect(
+        combinedOptions.customItemPricingPolicy,
+        CheckoutCustomItemPricingPolicy.block_confirmation,
+      );
       expect(combinedOptions.toJson()['confirmationAvailable'], isFalse);
 
       final auditRows = await connection.execute(

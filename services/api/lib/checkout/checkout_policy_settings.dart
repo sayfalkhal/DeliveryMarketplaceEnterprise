@@ -129,7 +129,11 @@ final class CheckoutPolicySettings {
           ? maximumBookingDays
           : null,
     },
-    'customItemPricingPolicy': customItemPricingPolicy.name,
+    // Until T058 ships the audited employee pricing and customer reapproval
+    // flow, a stored pending-pricing selection must not look active to clients.
+    'customItemPricingPolicy': CheckoutCustomItemPricingPolicy
+        .block_confirmation
+        .name,
     'confirmationAvailable': false,
   };
 
