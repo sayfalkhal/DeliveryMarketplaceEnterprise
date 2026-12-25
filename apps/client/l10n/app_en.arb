@@ -466,10 +466,16 @@
   "customerOfferDiscountedDeliveryCondition": "A delivery discount is subject to quote confirmation.",
   "customerOfferPercentageBenefit": "Potential {percent}% discount, subject to quote confirmation.",
   "customerOfferFixedBenefit": "Potential fixed discount of {amount} {currency}, subject to quote confirmation.",
-  "customerOfferBuyXGetYFreeBenefit": "Buy {buyQuantity} and get {getQuantity} additional item(s), subject to quote confirmation.",
-  "customerOfferBuyXGetYPercentageBenefit": "Buy {buyQuantity} to qualify for {getQuantity} additional item(s) with a potential {percent}% benefit.",
-  "customerOfferBuyXGetYFixedBenefit": "Buy {buyQuantity} to qualify for {getQuantity} additional item(s) with a potential benefit of {amount} {currency} per item.",
+  "customerOfferBuyXGetYFreeBenefit": "Buy {buyQuantity} of {buyProduct}; get {getQuantity} additional {getProduct}, subject to quote confirmation.",
+  "customerOfferBuyXGetYPercentageBenefit": "Buy {buyQuantity} of {buyProduct} to qualify for {getQuantity} additional {getProduct} with a potential {percent}% benefit.",
+  "customerOfferBuyXGetYFixedBenefit": "Buy {buyQuantity} of {buyProduct} to qualify for {getQuantity} additional {getProduct} with a potential benefit of {amount} {currency} per item.",
   "customerOfferFreeDeliveryBenefit": "Free delivery may apply after quote confirmation.",
   "customerOfferDeliveryPercentageBenefit": "Potential {percent}% delivery discount, subject to quote confirmation.",
-  "customerOfferDeliveryFixedBenefit": "Potential delivery discount of {amount} {currency}, subject to quote confirmation."
+  "customerOfferDeliveryFixedBenefit": "Potential delivery discount of {amount} {currency}, subject to quote confirmation.",
+  "customerOfferTargetProduct": "Product: {name}",
+  "customerOfferTargetStore": "Store: {name}",
+  "customerOfferTargetBranch": "Branch: {name}",
+  "customerOfferTargetAddress": "Location: {address}",
+  "customerOfferFixedPerCart": "Fixed benefit is counted once per cart.",
+  "customerOfferFixedPerEligibleUnit": "Fixed benefit is counted per eligible unit."
 }

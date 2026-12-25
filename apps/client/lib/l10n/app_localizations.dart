@@ -2793,18 +2793,22 @@ abstract class AppLocalizations {
   /// No description provided for @customerOfferBuyXGetYFreeBenefit.
   ///
   /// In en, this message translates to:
-  /// **'Buy {buyQuantity} and get {getQuantity} additional item(s), subject to quote confirmation.'**
+  /// **'Buy {buyQuantity} of {buyProduct}; get {getQuantity} additional {getProduct}, subject to quote confirmation.'**
   String customerOfferBuyXGetYFreeBenefit(
+    Object buyProduct,
     Object buyQuantity,
+    Object getProduct,
     Object getQuantity,
   );
 
   /// No description provided for @customerOfferBuyXGetYPercentageBenefit.
   ///
   /// In en, this message translates to:
-  /// **'Buy {buyQuantity} to qualify for {getQuantity} additional item(s) with a potential {percent}% benefit.'**
+  /// **'Buy {buyQuantity} of {buyProduct} to qualify for {getQuantity} additional {getProduct} with a potential {percent}% benefit.'**
   String customerOfferBuyXGetYPercentageBenefit(
+    Object buyProduct,
     Object buyQuantity,
+    Object getProduct,
     Object getQuantity,
     Object percent,
   );
@@ -2812,11 +2816,13 @@ abstract class AppLocalizations {
   /// No description provided for @customerOfferBuyXGetYFixedBenefit.
   ///
   /// In en, this message translates to:
-  /// **'Buy {buyQuantity} to qualify for {getQuantity} additional item(s) with a potential benefit of {amount} {currency} per item.'**
+  /// **'Buy {buyQuantity} of {buyProduct} to qualify for {getQuantity} additional {getProduct} with a potential benefit of {amount} {currency} per item.'**
   String customerOfferBuyXGetYFixedBenefit(
     Object amount,
+    Object buyProduct,
     Object buyQuantity,
     Object currency,
+    Object getProduct,
     Object getQuantity,
   );
 
@@ -2837,6 +2843,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Potential delivery discount of {amount} {currency}, subject to quote confirmation.'**
   String customerOfferDeliveryFixedBenefit(Object amount, Object currency);
+
+  /// No description provided for @customerOfferTargetProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Product: {name}'**
+  String customerOfferTargetProduct(Object name);
+
+  /// No description provided for @customerOfferTargetStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Store: {name}'**
+  String customerOfferTargetStore(Object name);
+
+  /// No description provided for @customerOfferTargetBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch: {name}'**
+  String customerOfferTargetBranch(Object name);
+
+  /// No description provided for @customerOfferTargetAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Location: {address}'**
+  String customerOfferTargetAddress(Object address);
+
+  /// No description provided for @customerOfferFixedPerCart.
+  ///
+  /// In en, this message translates to:
+  /// **'Fixed benefit is counted once per cart.'**
+  String get customerOfferFixedPerCart;
+
+  /// No description provided for @customerOfferFixedPerEligibleUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'Fixed benefit is counted per eligible unit.'**
+  String get customerOfferFixedPerEligibleUnit;
 }
 
 class _AppLocalizationsDelegate

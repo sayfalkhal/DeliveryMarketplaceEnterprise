@@ -54,7 +54,20 @@ final class CustomerOfferService {
           null) {
         continue;
       }
-      if (!await _repository.hasVisibleCatalogScope(version, region)) continue;
+      final scopeTarget = await _repository.visibleCatalogScope(
+        version,
+        region,
+      );
+      if (scopeTarget == null) continue;
+      final buyXGetYTargets = version.kind == PromotionKind.buyXGetY
+          ? await _repository.visibleBuyXGetYTargets(
+              version: version,
+              regionKey: region,
+            )
+          : null;
+      if (version.kind == PromotionKind.buyXGetY && buyXGetYTargets == null) {
+        continue;
+      }
       final requiresQuoteCheck =
           version.minimumOrderMinor != null ||
           version.kind == PromotionKind.buyXGetY ||
@@ -89,6 +102,13 @@ final class CustomerOfferService {
           promotionVersionId: version.promotionVersionId,
           name: version.name,
           scopeKind: version.scopeKind.name,
+          scopeTarget: scopeTarget,
+          buyXGetYTargets: buyXGetYTargets,
+          fixedDiscountMultiplicity:
+              version.kind == PromotionKind.discount &&
+                  version.valueKind == PromotionValueKind.fixed
+              ? version.fixedDiscountMultiplicity.name
+              : null,
           startsAt: version.startsAtUtc,
           endsAt: version.endsAtUtc,
           applicability: requiresQuoteCheck ? 'check_at_quote' : 'available',

@@ -14,6 +14,8 @@ final class CustomerPromotionSegmentService {
   static const screenKey = 'admin.customer-promotion-segments';
   static const resourceKey = CustomerOfferRepository.resourceKey;
 
+  String get targetAccountResourceKey => _repository.targetAccountResourceKey;
+
   final CustomerOfferRepository _repository;
   final AuthorizationService _authorization;
 
@@ -62,7 +64,7 @@ final class CustomerPromotionSegmentService {
     required String segmentKey,
     required int customerAccountId,
   }) async {
-    await _requireScope(actorAccountId, segmentKey);
+    await _requireScope(actorAccountId, segmentKey, customerAccountId);
     if (customerAccountId <= 0) throw const CustomerOfferValidationException();
     if (!await _repository.addMember(
       actorAccountId: actorAccountId,
@@ -78,7 +80,7 @@ final class CustomerPromotionSegmentService {
     required String segmentKey,
     required int customerAccountId,
   }) async {
-    await _requireScope(actorAccountId, segmentKey);
+    await _requireScope(actorAccountId, segmentKey, customerAccountId);
     if (customerAccountId <= 0) throw const CustomerOfferValidationException();
     if (!await _repository.removeMember(
       actorAccountId: actorAccountId,
@@ -89,17 +91,29 @@ final class CustomerPromotionSegmentService {
     }
   }
 
-  Future<void> _requireScope(int actorAccountId, String segmentKey) async {
+  Future<void> _requireScope(
+    int actorAccountId,
+    String segmentKey,
+    int customerAccountId,
+  ) async {
     if (actorAccountId <= 0 || !_validKey(segmentKey)) {
       throw const CustomerOfferValidationException();
     }
-    if (!await _authorization.allowsRecordAction(
+    final hasSegmentScope = await _authorization.allowsRecordAction(
       accountId: actorAccountId,
       screenKey: screenKey,
       action: AuthorizationAction.edit,
       resourceKey: resourceKey,
       recordKey: segmentKey,
-    )) {
+    );
+    final hasTargetAccountScope = await _authorization.allowsRecordAction(
+      accountId: actorAccountId,
+      screenKey: screenKey,
+      action: AuthorizationAction.edit,
+      resourceKey: targetAccountResourceKey,
+      recordKey: customerAccountId.toString(),
+    );
+    if (!hasSegmentScope || !hasTargetAccountScope) {
       throw const CustomerPromotionSegmentAuthorizationException();
     }
   }

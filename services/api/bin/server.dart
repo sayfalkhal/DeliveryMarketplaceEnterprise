@@ -295,7 +295,10 @@ Future<void> main(List<String> args) async {
     final customerNearbyStores = CustomerNearbyStoresService(
       CustomerNearbyStoresRepository(connection),
     );
-    final customerOfferRepository = CustomerOfferRepository(connection);
+    final customerOfferRepository = CustomerOfferRepository(
+      connection,
+      targetAccountResourceKey: resourceKeys.account,
+    );
     final customerOffers = CustomerOfferService(
       repository: customerOfferRepository,
       promotionContextProvider: customerPromotionContext,

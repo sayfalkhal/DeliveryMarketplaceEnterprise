@@ -463,10 +463,16 @@
   "customerOfferDiscountedDeliveryCondition": "خصم التوصيل مشروط بتأكيد التسعير.",
   "customerOfferPercentageBenefit": "خصم محتمل بنسبة {percent}٪، رهناً بتأكيد التسعير.",
   "customerOfferFixedBenefit": "خصم ثابت محتمل بقيمة {amount} {currency}، رهناً بتأكيد التسعير.",
-  "customerOfferBuyXGetYFreeBenefit": "اشترِ {buyQuantity} واحصل على {getQuantity} صنف إضافي، رهناً بتأكيد التسعير.",
-  "customerOfferBuyXGetYPercentageBenefit": "اشترِ {buyQuantity} للتأهل إلى {getQuantity} صنف إضافي مع منفعة محتملة بنسبة {percent}٪.",
-  "customerOfferBuyXGetYFixedBenefit": "اشترِ {buyQuantity} للتأهل إلى {getQuantity} صنف إضافي مع منفعة محتملة بقيمة {amount} {currency} لكل صنف.",
+  "customerOfferBuyXGetYFreeBenefit": "اشترِ {buyQuantity} من {buyProduct} واحصل على {getQuantity} إضافي من {getProduct}، رهناً بتأكيد التسعير.",
+  "customerOfferBuyXGetYPercentageBenefit": "اشترِ {buyQuantity} من {buyProduct} للتأهل إلى {getQuantity} إضافي من {getProduct} مع منفعة محتملة بنسبة {percent}٪.",
+  "customerOfferBuyXGetYFixedBenefit": "اشترِ {buyQuantity} من {buyProduct} للتأهل إلى {getQuantity} إضافي من {getProduct} مع منفعة محتملة بقيمة {amount} {currency} لكل صنف.",
   "customerOfferFreeDeliveryBenefit": "قد ينطبق التوصيل المجاني بعد تأكيد التسعير.",
   "customerOfferDeliveryPercentageBenefit": "خصم محتمل على التوصيل بنسبة {percent}٪، رهناً بتأكيد التسعير.",
-  "customerOfferDeliveryFixedBenefit": "خصم محتمل على التوصيل بقيمة {amount} {currency}، رهناً بتأكيد التسعير."
+  "customerOfferDeliveryFixedBenefit": "خصم محتمل على التوصيل بقيمة {amount} {currency}، رهناً بتأكيد التسعير.",
+  "customerOfferTargetProduct": "الصنف: {name}",
+  "customerOfferTargetStore": "المتجر: {name}",
+  "customerOfferTargetBranch": "الفرع: {name}",
+  "customerOfferTargetAddress": "الموقع: {address}",
+  "customerOfferFixedPerCart": "يُحتسب الخصم الثابت مرة لكل سلة.",
+  "customerOfferFixedPerEligibleUnit": "يُحتسب الخصم الثابت لكل وحدة مؤهلة."
 }

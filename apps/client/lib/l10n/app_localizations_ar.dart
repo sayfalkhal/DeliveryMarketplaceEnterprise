@@ -1415,29 +1415,35 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String customerOfferBuyXGetYFreeBenefit(
+    Object buyProduct,
     Object buyQuantity,
+    Object getProduct,
     Object getQuantity,
   ) {
-    return 'اشترِ $buyQuantity واحصل على $getQuantity صنف إضافي، رهناً بتأكيد التسعير.';
+    return 'اشترِ $buyQuantity من $buyProduct واحصل على $getQuantity إضافي من $getProduct، رهناً بتأكيد التسعير.';
   }
 
   @override
   String customerOfferBuyXGetYPercentageBenefit(
+    Object buyProduct,
     Object buyQuantity,
+    Object getProduct,
     Object getQuantity,
     Object percent,
   ) {
-    return 'اشترِ $buyQuantity للتأهل إلى $getQuantity صنف إضافي مع منفعة محتملة بنسبة $percent٪.';
+    return 'اشترِ $buyQuantity من $buyProduct للتأهل إلى $getQuantity إضافي من $getProduct مع منفعة محتملة بنسبة $percent٪.';
   }
 
   @override
   String customerOfferBuyXGetYFixedBenefit(
     Object amount,
+    Object buyProduct,
     Object buyQuantity,
     Object currency,
+    Object getProduct,
     Object getQuantity,
   ) {
-    return 'اشترِ $buyQuantity للتأهل إلى $getQuantity صنف إضافي مع منفعة محتملة بقيمة $amount $currency لكل صنف.';
+    return 'اشترِ $buyQuantity من $buyProduct للتأهل إلى $getQuantity إضافي من $getProduct مع منفعة محتملة بقيمة $amount $currency لكل صنف.';
   }
 
   @override
@@ -1453,4 +1459,31 @@ class AppLocalizationsAr extends AppLocalizations {
   String customerOfferDeliveryFixedBenefit(Object amount, Object currency) {
     return 'خصم محتمل على التوصيل بقيمة $amount $currency، رهناً بتأكيد التسعير.';
   }
+
+  @override
+  String customerOfferTargetProduct(Object name) {
+    return 'الصنف: $name';
+  }
+
+  @override
+  String customerOfferTargetStore(Object name) {
+    return 'المتجر: $name';
+  }
+
+  @override
+  String customerOfferTargetBranch(Object name) {
+    return 'الفرع: $name';
+  }
+
+  @override
+  String customerOfferTargetAddress(Object address) {
+    return 'الموقع: $address';
+  }
+
+  @override
+  String get customerOfferFixedPerCart => 'يُحتسب الخصم الثابت مرة لكل سلة.';
+
+  @override
+  String get customerOfferFixedPerEligibleUnit =>
+      'يُحتسب الخصم الثابت لكل وحدة مؤهلة.';
 }

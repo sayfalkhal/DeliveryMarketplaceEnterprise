@@ -1433,29 +1433,35 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String customerOfferBuyXGetYFreeBenefit(
+    Object buyProduct,
     Object buyQuantity,
+    Object getProduct,
     Object getQuantity,
   ) {
-    return 'Buy $buyQuantity and get $getQuantity additional item(s), subject to quote confirmation.';
+    return 'Buy $buyQuantity of $buyProduct; get $getQuantity additional $getProduct, subject to quote confirmation.';
   }
 
   @override
   String customerOfferBuyXGetYPercentageBenefit(
+    Object buyProduct,
     Object buyQuantity,
+    Object getProduct,
     Object getQuantity,
     Object percent,
   ) {
-    return 'Buy $buyQuantity to qualify for $getQuantity additional item(s) with a potential $percent% benefit.';
+    return 'Buy $buyQuantity of $buyProduct to qualify for $getQuantity additional $getProduct with a potential $percent% benefit.';
   }
 
   @override
   String customerOfferBuyXGetYFixedBenefit(
     Object amount,
+    Object buyProduct,
     Object buyQuantity,
     Object currency,
+    Object getProduct,
     Object getQuantity,
   ) {
-    return 'Buy $buyQuantity to qualify for $getQuantity additional item(s) with a potential benefit of $amount $currency per item.';
+    return 'Buy $buyQuantity of $buyProduct to qualify for $getQuantity additional $getProduct with a potential benefit of $amount $currency per item.';
   }
 
   @override
@@ -1471,4 +1477,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String customerOfferDeliveryFixedBenefit(Object amount, Object currency) {
     return 'Potential delivery discount of $amount $currency, subject to quote confirmation.';
   }
+
+  @override
+  String customerOfferTargetProduct(Object name) {
+    return 'Product: $name';
+  }
+
+  @override
+  String customerOfferTargetStore(Object name) {
+    return 'Store: $name';
+  }
+
+  @override
+  String customerOfferTargetBranch(Object name) {
+    return 'Branch: $name';
+  }
+
+  @override
+  String customerOfferTargetAddress(Object address) {
+    return 'Location: $address';
+  }
+
+  @override
+  String get customerOfferFixedPerCart =>
+      'Fixed benefit is counted once per cart.';
+
+  @override
+  String get customerOfferFixedPerEligibleUnit =>
+      'Fixed benefit is counted per eligible unit.';
 }

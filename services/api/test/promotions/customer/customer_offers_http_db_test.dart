@@ -16,6 +16,8 @@ import 'package:delivery_marketplace_api/promotions/customer/customer_promotion_
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
+const _customerAccountResourceKey = 'fixture.t054.account-resource';
+
 void main() {
   test('customer offer list is scoped to owned address, live catalog and trusted segments', () async {
     final connection = await _connect(Platform.environment);
@@ -39,6 +41,14 @@ void main() {
       final otherEmployee = await _account(connection, 'admin');
       final delivery = await _account(connection, 'delivery');
       final target = await _target(connection, zone: 'fixture-north');
+      final secondTarget = await _target(connection, zone: 'fixture-north');
+      await connection.execute(
+        Sql.named(
+          '''UPDATE stores SET name_ar='متجر ثانٍ',name_en='Second store'
+          WHERE store_id=@storeId''',
+        ),
+        parameters: {'storeId': secondTarget.storeId},
+      );
       final otherBranchProduct = await _addBranchProduct(
         connection,
         target.storeId,
@@ -56,6 +66,22 @@ void main() {
         actorId: employee,
         reviewerId: otherEmployee,
         storeId: target.storeId,
+        name: 'Public conditional discount',
+        minimumMinor: '1500',
+      );
+      final fixedPerUnitVersion = await _createPromotion(
+        connection,
+        actorId: employee,
+        reviewerId: otherEmployee,
+        storeId: target.storeId,
+        name: 'Fixed amount per unit',
+        fixedDiscountMultiplicity: 'perEligibleUnit',
+      );
+      final sameNameOtherTargetVersion = await _createPromotion(
+        connection,
+        actorId: employee,
+        reviewerId: otherEmployee,
+        storeId: secondTarget.storeId,
         name: 'Public conditional discount',
         minimumMinor: '1500',
       );
@@ -106,6 +132,21 @@ void main() {
         zone: 'fixture-south',
         visible: false,
       );
+      await _addExistingProductToBranch(
+        connection,
+        branchId: target.branchId,
+        productId: hiddenTarget.productId,
+      );
+      final hiddenGetVersion = await _createPromotion(
+        connection,
+        actorId: employee,
+        reviewerId: otherEmployee,
+        storeId: target.storeId,
+        name: 'Buy visible get hidden',
+        buyXGetY: true,
+        buyProductId: target.productId,
+        getProductId: hiddenTarget.productId,
+      );
       final hiddenVersion = await _createPromotion(
         connection,
         actorId: employee,
@@ -119,7 +160,10 @@ void main() {
       final authorization = AuthorizationService(
         AuthorizationRepository(connection),
       );
-      final offerRepository = CustomerOfferRepository(connection);
+      final offerRepository = CustomerOfferRepository(
+        connection,
+        targetAccountResourceKey: _customerAccountResourceKey,
+      );
       final segmentService = CustomerPromotionSegmentService(
         repository: offerRepository,
         authorization: authorization,
@@ -128,12 +172,44 @@ void main() {
         actorAccountId: employee,
         segmentKey: 'fixture-member-group',
       );
+      await _insertAccountScope(
+        connection,
+        employee,
+        _customerAccountResourceKey,
+        customer.toString(),
+      );
       await segmentService.addMember(
         actorAccountId: employee,
         segmentKey: 'fixture-member-group',
         customerAccountId: customer,
       );
+      await connection.execute(
+        Sql.named('''
+          DELETE FROM account_resource_scopes
+          WHERE account_id=@employee AND resource_key=@resourceKey
+            AND record_key=@customerKey
+        '''),
+        parameters: {
+          'employee': employee,
+          'resourceKey': _customerAccountResourceKey,
+          'customerKey': customer.toString(),
+        },
+      );
       expect(
+        await offerRepository.removeMember(
+          actorAccountId: employee,
+          segmentKey: 'fixture-member-group',
+          customerAccountId: customer,
+        ),
+        isFalse,
+      );
+      await _insertAccountScope(
+        connection,
+        employee,
+        _customerAccountResourceKey,
+        customer.toString(),
+      );
+      await expectLater(
         () => segmentService.addMember(
           actorAccountId: otherEmployee,
           segmentKey: 'fixture-member-group',
@@ -141,13 +217,110 @@ void main() {
         ),
         throwsA(isA<CustomerPromotionSegmentAuthorizationException>()),
       );
-      expect(
+      await _insertAccountScope(
+        connection,
+        otherEmployee,
+        CustomerPromotionSegmentService.resourceKey,
+        'fixture-member-group',
+      );
+      await expectLater(
+        () => segmentService.addMember(
+          actorAccountId: otherEmployee,
+          segmentKey: 'fixture-member-group',
+          customerAccountId: otherCustomer,
+        ),
+        throwsA(isA<CustomerPromotionSegmentAuthorizationException>()),
+      );
+      await _insertAccountScope(
+        connection,
+        otherEmployee,
+        _customerAccountResourceKey,
+        otherCustomer.toString(),
+      );
+      await connection.execute(
+        Sql.named('''
+          DELETE FROM account_resource_scopes
+          WHERE account_id=@employee AND resource_key=@resourceKey
+            AND record_key=@segmentKey
+        '''),
+        parameters: {
+          'employee': otherEmployee,
+          'resourceKey': CustomerPromotionSegmentService.resourceKey,
+          'segmentKey': 'fixture-member-group',
+        },
+      );
+      await expectLater(
+        () => segmentService.addMember(
+          actorAccountId: otherEmployee,
+          segmentKey: 'fixture-member-group',
+          customerAccountId: otherCustomer,
+        ),
+        throwsA(isA<CustomerPromotionSegmentAuthorizationException>()),
+      );
+      await _insertAccountScope(
+        connection,
+        otherEmployee,
+        CustomerPromotionSegmentService.resourceKey,
+        'fixture-member-group',
+      );
+      await segmentService.addMember(
+        actorAccountId: otherEmployee,
+        segmentKey: 'fixture-member-group',
+        customerAccountId: otherCustomer,
+      );
+      await segmentService.removeMember(
+        actorAccountId: otherEmployee,
+        segmentKey: 'fixture-member-group',
+        customerAccountId: otherCustomer,
+      );
+      await connection.execute(
+        Sql.named('''
+          DELETE FROM account_resource_scopes
+          WHERE account_id=@employee AND resource_key = ANY(@resourceKeys)
+        '''),
+        parameters: {
+          'employee': otherEmployee,
+          'resourceKeys': [
+            CustomerPromotionSegmentService.resourceKey,
+            _customerAccountResourceKey,
+          ],
+        },
+      );
+      await expectLater(
+        () => segmentService.addMember(
+          actorAccountId: employee,
+          segmentKey: 'fixture-member-group',
+          customerAccountId: delivery,
+        ),
+        throwsA(isA<CustomerPromotionSegmentAuthorizationException>()),
+      );
+      await _insertAccountScope(
+        connection,
+        employee,
+        _customerAccountResourceKey,
+        delivery.toString(),
+      );
+      await expectLater(
         () => segmentService.addMember(
           actorAccountId: employee,
           segmentKey: 'fixture-member-group',
           customerAccountId: delivery,
         ),
         throwsA(isA<CustomerPromotionSegmentNotFoundException>()),
+      );
+      await segmentService.create(
+        actorAccountId: employee,
+        segmentKey: 'fixture-second-group',
+      );
+      await segmentService.addMember(
+        actorAccountId: employee,
+        segmentKey: 'fixture-second-group',
+        customerAccountId: customer,
+      );
+      await segmentService.removeMember(
+        actorAccountId: employee,
+        segmentKey: 'fixture-second-group',
+        customerAccountId: customer,
       );
 
       final context = PostgresCustomerPromotionContextProvider(connection);
@@ -187,6 +360,8 @@ void main() {
           .cast<Map<String, dynamic>>();
       expect(offers.map((offer) => offer['promotionVersionId']).toSet(), {
         publicVersion,
+        fixedPerUnitVersion,
+        sameNameOtherTargetVersion,
         targetedVersion,
       });
       final noAddress = await _getRaw(
@@ -207,6 +382,22 @@ void main() {
         (offer) => offer['promotionVersionId'] == publicVersion,
       );
       expect(publicOffer['name'], 'Public conditional discount');
+      expect(publicOffer['scopeTarget'], {
+        'kind': 'store',
+        'refId': target.storeId,
+        'nameAr': 'متجر تجريبي',
+        'nameEn': 'Fixture store',
+      });
+      final sameNameOtherTarget = offers.singleWhere(
+        (item) => item['promotionVersionId'] == sameNameOtherTargetVersion,
+      );
+      expect(sameNameOtherTarget['name'], publicOffer['name']);
+      expect(sameNameOtherTarget['scopeTarget'], {
+        'kind': 'store',
+        'refId': secondTarget.storeId,
+        'nameAr': 'متجر ثانٍ',
+        'nameEn': 'Second store',
+      });
       expect(publicOffer['applicability'], 'check_at_quote');
       expect(publicOffer['benefit'], {
         'type': 'percentage_discount',
@@ -224,6 +415,9 @@ void main() {
         'promotionVersionId',
         'name',
         'scopeKind',
+        'scopeTarget',
+        'buyXGetYTargets',
+        'fixedDiscountMultiplicity',
         'startsAt',
         'endsAt',
         'applicability',
@@ -251,7 +445,7 @@ void main() {
         ((anotherCustomer.body['offers'] as List).cast<Map<String, dynamic>>())
             .map((offer) => offer['promotionVersionId'])
             .toSet(),
-        {publicVersion},
+        {publicVersion, fixedPerUnitVersion, sameNameOtherTargetVersion},
       );
       final employeeRequest = await _get(
         client,
@@ -287,6 +481,10 @@ void main() {
       );
       expect(
         offers.map((item) => item['promotionVersionId']),
+        isNot(contains(hiddenGetVersion)),
+      );
+      expect(
+        offers.map((item) => item['promotionVersionId']),
         isNot(contains(offWindowVersion)),
       );
       expect(
@@ -317,6 +515,23 @@ void main() {
         'getQuantity': 1,
         'benefitKind': 'free',
       });
+      expect(buyXGetY['buyXGetYTargets'], {
+        'buyProduct': {
+          'id': target.productId,
+          'nameAr': 'عنصر',
+          'nameEn': 'Item',
+        },
+        'getProduct': {
+          'id': otherBranchProduct.productId,
+          'nameAr': 'صنف آخر',
+          'nameEn': 'Other item',
+        },
+      });
+      final fixedPerUnit = offers.singleWhere(
+        (item) => item['promotionVersionId'] == fixedPerUnitVersion,
+      );
+      expect(fixedPerUnit['fixedDiscountMultiplicity'], 'perEligibleUnit');
+      expect(fixedPerUnit['scopeTarget']['refId'], target.storeId);
 
       final membershipRows = await connection.execute(
         Sql.named('''
@@ -329,7 +544,38 @@ void main() {
         '''),
         parameters: {'employee': employee},
       );
-      expect(membershipRows.single[0], 2);
+      expect(membershipRows.single[0], 4);
+      final membershipEvents = await connection.execute(
+        Sql.named('''
+          SELECT segment_key, customer_account_id, action_key, audit_event_id
+          FROM customer_promotion_segment_membership_events
+          WHERE customer_account_id = @customer
+          ORDER BY membership_event_id
+        '''),
+        parameters: {'customer': customer},
+      );
+      expect(membershipEvents, hasLength(3));
+      expect(membershipEvents.map((row) => row[0]), [
+        'fixture-member-group',
+        'fixture-second-group',
+        'fixture-second-group',
+      ]);
+      expect(membershipEvents.map((row) => row[2]), ['add', 'add', 'remove']);
+      expect(
+        membershipEvents.map((row) => row[3]).toSet().length,
+        membershipEvents.length,
+      );
+      await expectLater(
+        () => connection.execute(
+          Sql.named('''
+            UPDATE customer_promotion_segment_membership_events
+            SET action_key='remove'
+            WHERE audit_event_id=@auditEventId
+          '''),
+          parameters: {'auditEventId': membershipEvents.first[3]},
+        ),
+        throwsA(isA<ServerException>()),
+      );
     } finally {
       client?.close(force: true);
       if (server != null) await server.close(force: true);
@@ -491,6 +737,7 @@ Future<int> _createPromotion(
   bool expired = false,
   bool enabled = true,
   bool buyXGetY = false,
+  String? fixedDiscountMultiplicity,
   int? buyProductId,
   int? getProductId,
 }) async {
@@ -503,7 +750,8 @@ Future<int> _createPromotion(
   final versions = await connection.execute(
     Sql.named('''INSERT INTO promotion_definition_versions (
       promotion_definition_id,version_number,name,kind,scope_kind,scope_ref_id,
-      value_kind,value_numerator,value_denominator,value_rounding_mode,
+      value_kind,value_numerator,value_denominator,value_currency,value_rounding_mode,
+      fixed_discount_multiplicity,
       buy_product_id,buy_quantity,get_product_id,get_quantity,benefit_kind,enabled,
       first_order_eligibility_key,region_key,customer_segment_keys,
       minimum_order_minor,minimum_order_currency,starts_at,include_start,
@@ -511,7 +759,8 @@ Future<int> _createPromotion(
       created_by_account_id
     ) VALUES (
       @definitionId,1,@name,@kind,'store',@storeId,@valueKind,@valueNumerator,
-      @valueDenominator,@valueRounding,@buyProductId,@buyQuantity,@getProductId,
+      @valueDenominator,@valueCurrency,@valueRounding,@fixedMultiplicity,
+      @buyProductId,@buyQuantity,@getProductId,
       @getQuantity,@benefitKind,@enabled,@firstOrderKey,NULL,@segmentKeys::jsonb,
       @minimumMinor,@minimumCurrency,@startsAt,TRUE,@endsAt,@includeEnd,'platform',
       'combinable','draft',@actorId
@@ -521,10 +770,20 @@ Future<int> _createPromotion(
       'name': name,
       'kind': buyXGetY ? 'buyXGetY' : 'discount',
       'storeId': storeId,
-      'valueKind': buyXGetY ? null : 'percentage',
-      'valueNumerator': buyXGetY ? null : '10',
-      'valueDenominator': buyXGetY ? null : '100',
+      'valueKind': buyXGetY
+          ? null
+          : (fixedDiscountMultiplicity == null ? 'percentage' : 'fixed'),
+      'valueNumerator': buyXGetY
+          ? null
+          : (fixedDiscountMultiplicity == null ? '10' : '250'),
+      'valueDenominator': buyXGetY
+          ? null
+          : (fixedDiscountMultiplicity == null ? '100' : '1'),
+      'valueCurrency': buyXGetY || fixedDiscountMultiplicity == null
+          ? null
+          : 'USD',
       'valueRounding': buyXGetY ? null : 'halfUp',
+      'fixedMultiplicity': fixedDiscountMultiplicity ?? 'perCart',
       'buyProductId': buyProductId,
       'buyQuantity': buyXGetY ? 2 : null,
       'getProductId': getProductId,
@@ -625,6 +884,26 @@ Future<void> _grantSegmentPermissions(
       parameters: {'roleId': roleId, 'permissionId': permission[0]},
     );
   }
+}
+
+Future<void> _insertAccountScope(
+  Connection connection,
+  int accountId,
+  String resourceKey,
+  String recordKey,
+) async {
+  await connection.execute(
+    Sql.named('''
+      INSERT INTO account_resource_scopes(account_id, resource_key, record_key)
+      VALUES (@accountId, @resourceKey, @recordKey)
+      ON CONFLICT DO NOTHING
+    '''),
+    parameters: {
+      'accountId': accountId,
+      'resourceKey': resourceKey,
+      'recordKey': recordKey,
+    },
+  );
 }
 
 Future<_OfferResponse> _get(

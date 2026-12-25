@@ -119,7 +119,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('customer-offer-row-12')), findsOneWidget);
-      expect(find.text('Fixture public offer'), findsOneWidget);
+      expect(find.text('Fixture shared offer'), findsNWidgets(2));
+      expect(find.text('Product: Fixture catalog product'), findsOneWidget);
       expect(
         find.byKey(const Key('customer-offer-applicability-12')),
         findsOneWidget,
@@ -127,16 +128,29 @@ void main() {
       expect(find.text('Cart subtotal must reach 0.00 USD.'), findsOneWidget);
       expect(
         find.text(
-          'Buy 2 and get 1 additional item(s), subject to quote confirmation.',
+          'Buy 2 of Fixture buy product; get 1 additional Fixture get product, subject to quote confirmation.',
         ),
         findsOneWidget,
       );
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('customer-offer-row-13')),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('customer-offer-row-13')), findsOneWidget);
+      expect(find.text('Fixture shared offer'), findsNWidgets(2));
       expect(
         find.text(
           'Potential fixed discount of 0.00 USD, subject to quote confirmation.',
         ),
         findsOneWidget,
       );
+      expect(
+        find.text('Fixed benefit is counted per eligible unit.'),
+        findsOneWidget,
+      );
+      expect(find.text('Branch: Fixture branch north'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.byKey(const Key('customer-offer-row-14')),
         180,
@@ -153,6 +167,16 @@ void main() {
             .data,
         'Potential 0% discount, subject to quote confirmation.',
       );
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('customer-offer-row-15')),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Fixed benefit is counted once per cart.'),
+        findsOneWidget,
+      );
       expect(
         backend.requests,
         contains('GET /api/customer/offers?addressId=7'),
@@ -160,6 +184,31 @@ void main() {
       api.close(force: true);
     },
   );
+
+  testWidgets('offer targets and X/Y names use the current locale', (
+    tester,
+  ) async {
+    final backend = _FavoriteBackend(includeOffers: true);
+    final api = _api(
+      backend,
+      const _FixtureTokenStore('customer-a-session-one'),
+    );
+    await tester.pumpWidget(_app(_screen(api), locale: const Locale('ar')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('customer-offers-address-selector')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fixture home').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('الصنف: منتج المتجر'), findsOneWidget);
+    expect(
+      find.text(
+        'اشترِ 2 من الصنف المطلوب واحصل على 1 إضافي من الصنف الإضافي، رهناً بتأكيد التسعير.',
+      ),
+      findsOneWidget,
+    );
+    api.close(force: true);
+  });
 }
 
 CustomerFavoritesOffersScreen _screen(ApiClient api) =>
@@ -178,8 +227,8 @@ ApiClient _api(_FavoriteBackend backend, SessionTokenStore tokenStore) =>
       httpClient: FakeApiHttpClient(backend.handle),
     );
 
-Widget _app(Widget child) => MaterialApp(
-  locale: const Locale('en'),
+Widget _app(Widget child, {Locale locale = const Locale('en')}) => MaterialApp(
+  locale: locale,
   localizationsDelegates: AppLocalizations.localizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
   home: child,
@@ -266,8 +315,27 @@ final class _FavoriteBackend {
           'offers': [
             {
               'promotionVersionId': 12,
-              'name': 'Fixture public offer',
-              'scopeKind': 'store',
+              'name': 'Fixture shared offer',
+              'scopeKind': 'product',
+              'scopeTarget': {
+                'kind': 'product',
+                'refId': 5,
+                'nameAr': 'منتج المتجر',
+                'nameEn': 'Fixture catalog product',
+              },
+              'buyXGetYTargets': {
+                'buyProduct': {
+                  'id': 5,
+                  'nameAr': 'الصنف المطلوب',
+                  'nameEn': 'Fixture buy product',
+                },
+                'getProduct': {
+                  'id': 6,
+                  'nameAr': 'الصنف الإضافي',
+                  'nameEn': 'Fixture get product',
+                },
+              },
+              'fixedDiscountMultiplicity': null,
               'startsAt': '2026-01-01T00:00:00Z',
               'endsAt': null,
               'applicability': 'check_at_quote',
@@ -288,8 +356,17 @@ final class _FavoriteBackend {
             },
             {
               'promotionVersionId': 13,
-              'name': 'Fixture fixed benefit',
-              'scopeKind': 'store',
+              'name': 'Fixture shared offer',
+              'scopeKind': 'branch',
+              'scopeTarget': {
+                'kind': 'branch',
+                'refId': 10,
+                'nameAr': 'الفرع الشمالي',
+                'nameEn': 'Fixture branch north',
+                'address': 'Fixture Main Road',
+              },
+              'buyXGetYTargets': null,
+              'fixedDiscountMultiplicity': 'perEligibleUnit',
               'startsAt': '2026-01-01T00:00:00Z',
               'endsAt': null,
               'applicability': 'check_at_quote',
@@ -304,6 +381,14 @@ final class _FavoriteBackend {
               'promotionVersionId': 14,
               'name': 'Fixture percentage benefit',
               'scopeKind': 'store',
+              'scopeTarget': {
+                'kind': 'store',
+                'refId': 3,
+                'nameAr': 'متجر العرض',
+                'nameEn': 'Fixture offer store',
+              },
+              'buyXGetYTargets': null,
+              'fixedDiscountMultiplicity': null,
               'startsAt': '2026-01-01T00:00:00Z',
               'endsAt': null,
               'applicability': 'check_at_quote',
@@ -311,6 +396,28 @@ final class _FavoriteBackend {
                 'type': 'percentage_discount',
                 'numerator': '0',
                 'denominator': '100',
+              },
+              'conditions': [],
+            },
+            {
+              'promotionVersionId': 15,
+              'name': 'Fixture per-cart discount',
+              'scopeKind': 'store',
+              'scopeTarget': {
+                'kind': 'store',
+                'refId': 4,
+                'nameAr': 'متجر آخر',
+                'nameEn': 'Fixture other store',
+              },
+              'buyXGetYTargets': null,
+              'fixedDiscountMultiplicity': 'perCart',
+              'startsAt': '2026-01-01T00:00:00Z',
+              'endsAt': null,
+              'applicability': 'check_at_quote',
+              'benefit': {
+                'type': 'fixed_discount',
+                'amountMinor': '500',
+                'currency': 'LBP',
               },
               'conditions': [],
             },

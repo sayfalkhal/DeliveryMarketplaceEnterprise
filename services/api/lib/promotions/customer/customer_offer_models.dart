@@ -3,6 +3,9 @@ final class CustomerOffer {
     required this.promotionVersionId,
     required this.name,
     required this.scopeKind,
+    required this.scopeTarget,
+    required this.buyXGetYTargets,
+    required this.fixedDiscountMultiplicity,
     required this.startsAt,
     required this.endsAt,
     required this.applicability,
@@ -13,6 +16,9 @@ final class CustomerOffer {
   final int promotionVersionId;
   final String name;
   final String scopeKind;
+  final CustomerOfferCatalogTarget scopeTarget;
+  final CustomerOfferBuyXGetYTargets? buyXGetYTargets;
+  final String? fixedDiscountMultiplicity;
   final DateTime startsAt;
   final DateTime? endsAt;
   final String applicability;
@@ -23,11 +29,59 @@ final class CustomerOffer {
     'promotionVersionId': promotionVersionId,
     'name': name,
     'scopeKind': scopeKind,
+    'scopeTarget': scopeTarget.toJson(),
+    'buyXGetYTargets': buyXGetYTargets?.toJson(),
+    'fixedDiscountMultiplicity': fixedDiscountMultiplicity,
     'startsAt': startsAt.toUtc().toIso8601String(),
     'endsAt': endsAt?.toUtc().toIso8601String(),
     'applicability': applicability,
     'conditions': [for (final condition in conditions) condition.toJson()],
     'benefit': benefit.toJson(),
+  };
+}
+
+final class CustomerOfferCatalogTarget {
+  const CustomerOfferCatalogTarget({
+    required this.kind,
+    required this.refId,
+    required this.nameAr,
+    required this.nameEn,
+    this.address,
+  });
+
+  final String kind;
+  final int refId;
+  final String nameAr;
+  final String nameEn;
+  final String? address;
+
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'refId': refId,
+    'nameAr': nameAr,
+    'nameEn': nameEn,
+    if (address != null) 'address': address,
+  };
+
+  Map<String, Object?> toProductJson() => {
+    'id': refId,
+    'nameAr': nameAr,
+    'nameEn': nameEn,
+  };
+}
+
+final class CustomerOfferBuyXGetYTargets {
+  const CustomerOfferBuyXGetYTargets({
+    required this.buyProduct,
+    required this.getProduct,
+  });
+
+  final CustomerOfferCatalogTarget buyProduct;
+  final CustomerOfferCatalogTarget getProduct;
+
+  Map<String, Object?> toJson() => {
+    'buyProduct': buyProduct.toProductJson(),
+    'getProduct': getProduct.toProductJson(),
   };
 }
 

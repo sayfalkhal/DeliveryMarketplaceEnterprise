@@ -10,6 +10,9 @@ final class CustomerEligibleOffer {
     required this.applicability,
     required this.conditions,
     required this.benefit,
+    required this.scopeTarget,
+    required this.buyXGetYTargets,
+    required this.fixedDiscountMultiplicity,
   });
 
   final int promotionVersionId;
@@ -20,6 +23,9 @@ final class CustomerEligibleOffer {
   final String applicability;
   final List<CustomerOfferCondition> conditions;
   final CustomerOfferBenefit benefit;
+  final CustomerOfferScopeTarget scopeTarget;
+  final CustomerOfferBuyXGetYTargets? buyXGetYTargets;
+  final String? fixedDiscountMultiplicity;
 
   bool get requiresCartQuote => applicability == 'check_at_quote';
 
@@ -35,7 +41,20 @@ final class CustomerEligibleOffer {
           'check_at_quote',
         }.contains(value['applicability']) ||
         value['conditions'] is! List ||
-        value['benefit'] == null) {
+        value['benefit'] == null ||
+        !value.containsKey('scopeTarget') ||
+        !value.containsKey('buyXGetYTargets') ||
+        !value.containsKey('fixedDiscountMultiplicity') ||
+        (value['fixedDiscountMultiplicity'] != null &&
+            !const {
+              'perCart',
+              'perEligibleUnit',
+            }.contains(value['fixedDiscountMultiplicity'])) ||
+        (value['fixedDiscountMultiplicity'] != null &&
+            value['benefit'] is Map<String, dynamic> &&
+            (value['benefit'] as Map<String, dynamic>)['type'] !=
+                'fixed_discount') ||
+        value['scopeTarget'] is! Map<String, dynamic>) {
       throw const ApiProtocolException();
     }
     final startsAt = DateTime.tryParse(value['startsAt'] as String);
@@ -58,6 +77,18 @@ final class CustomerEligibleOffer {
       throw const ApiProtocolException();
     }
     final benefit = CustomerOfferBenefit.fromJson(value['benefit']);
+    final scopeTarget = CustomerOfferScopeTarget.fromJson(value['scopeTarget']);
+    final buyXGetYTargets = value['buyXGetYTargets'] == null
+        ? null
+        : CustomerOfferBuyXGetYTargets.fromJson(value['buyXGetYTargets']);
+    final fixedDiscountMultiplicity =
+        value['fixedDiscountMultiplicity'] as String?;
+    if ((benefit.type == 'buy_x_get_y') != (buyXGetYTargets != null) ||
+        scopeTarget.kind != value['scopeKind'] ||
+        (benefit.type == 'fixed_discount') !=
+            (fixedDiscountMultiplicity != null)) {
+      throw const ApiProtocolException();
+    }
     return CustomerEligibleOffer(
       promotionVersionId: value['promotionVersionId'] as int,
       name: value['name'] as String,
@@ -67,6 +98,121 @@ final class CustomerEligibleOffer {
       applicability: value['applicability'] as String,
       conditions: conditions,
       benefit: benefit,
+      scopeTarget: scopeTarget,
+      buyXGetYTargets: buyXGetYTargets,
+      fixedDiscountMultiplicity: fixedDiscountMultiplicity,
+    );
+  }
+}
+
+final class CustomerOfferScopeTarget {
+  const CustomerOfferScopeTarget({
+    required this.kind,
+    required this.refId,
+    required this.nameAr,
+    required this.nameEn,
+    required this.address,
+  });
+
+  final String kind;
+  final int refId;
+  final String nameAr;
+  final String nameEn;
+  final String? address;
+
+  String localizedName(String languageCode) =>
+      languageCode == 'ar' ? nameAr : nameEn;
+
+  factory CustomerOfferScopeTarget.fromJson(Object? value) {
+    if (value is! Map<String, dynamic> ||
+        value.keys.toSet().difference(const {
+          'kind',
+          'refId',
+          'nameAr',
+          'nameEn',
+          'address',
+        }).isNotEmpty ||
+        !const {'product', 'store', 'branch'}.contains(value['kind']) ||
+        value['refId'] is! int ||
+        (value['refId'] as int) <= 0 ||
+        value['nameAr'] is! String ||
+        value['nameEn'] is! String ||
+        (value['address'] != null && value['address'] is! String) ||
+        (value['nameAr'] as String).trim().isEmpty ||
+        (value['nameEn'] as String).trim().isEmpty ||
+        (value['address'] is String &&
+            (value['address'] as String).trim().isEmpty)) {
+      throw const ApiProtocolException();
+    }
+    return CustomerOfferScopeTarget(
+      kind: value['kind'] as String,
+      refId: value['refId'] as int,
+      nameAr: value['nameAr'] as String,
+      nameEn: value['nameEn'] as String,
+      address: value['address'] as String?,
+    );
+  }
+}
+
+final class CustomerOfferBuyXGetYTargets {
+  const CustomerOfferBuyXGetYTargets({
+    required this.buyProduct,
+    required this.getProduct,
+  });
+
+  final CustomerOfferTargetProduct buyProduct;
+  final CustomerOfferTargetProduct getProduct;
+
+  factory CustomerOfferBuyXGetYTargets.fromJson(Object? value) {
+    if (value is! Map<String, dynamic> ||
+        value.keys.toSet().difference(const {
+          'buyProduct',
+          'getProduct',
+        }).isNotEmpty ||
+        !value.containsKey('buyProduct') ||
+        !value.containsKey('getProduct')) {
+      throw const ApiProtocolException();
+    }
+    return CustomerOfferBuyXGetYTargets(
+      buyProduct: CustomerOfferTargetProduct.fromJson(value['buyProduct']),
+      getProduct: CustomerOfferTargetProduct.fromJson(value['getProduct']),
+    );
+  }
+}
+
+final class CustomerOfferTargetProduct {
+  const CustomerOfferTargetProduct({
+    required this.id,
+    required this.nameAr,
+    required this.nameEn,
+  });
+
+  final int id;
+  final String nameAr;
+  final String nameEn;
+
+  String localizedName(String languageCode) =>
+      languageCode == 'ar' ? nameAr : nameEn;
+
+  factory CustomerOfferTargetProduct.fromJson(Object? value) {
+    if (value is! Map<String, dynamic> ||
+        value.keys.toSet().difference(const {
+          'id',
+          'nameAr',
+          'nameEn',
+        }).isNotEmpty ||
+        value['id'] is! int ||
+        (value['id'] as int) <= 0 ||
+        value['nameAr'] is! String ||
+        value['nameEn'] is! String ||
+        (value['nameAr'] as String).trim().isEmpty ||
+        (value['nameEn'] as String).trim().isEmpty) {
+      throw const ApiProtocolException();
+    }
+    return CustomerOfferTargetProduct(
+      id: value['id'] as int,
+      nameAr: value['nameAr'] as String,
+      nameEn: value['nameEn'] as String,
     );
   }
 }

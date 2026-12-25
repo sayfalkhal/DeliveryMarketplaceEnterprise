@@ -59,7 +59,12 @@ final class _CustomerFavoritesOffersScreenState
     return fraction == '00' ? '$whole' : '$whole.$fraction';
   }
 
-  String _benefitText(CustomerOfferBenefit benefit, AppLocalizations l10n) {
+  String _benefitText(
+    CustomerEligibleOffer offer,
+    AppLocalizations l10n,
+    String locale,
+  ) {
+    final benefit = offer.benefit;
     switch (benefit.type) {
       case 'percentage_discount':
         return l10n.customerOfferPercentageBenefit(
@@ -74,21 +79,27 @@ final class _CustomerFavoritesOffersScreenState
         switch (benefit.benefitKind) {
           case 'free':
             return l10n.customerOfferBuyXGetYFreeBenefit(
+              offer.buyXGetYTargets!.buyProduct.localizedName(locale),
               benefit.buyQuantity!,
+              offer.buyXGetYTargets!.getProduct.localizedName(locale),
               benefit.getQuantity!,
             );
           case 'percentage':
             return l10n.customerOfferBuyXGetYPercentageBenefit(
+              offer.buyXGetYTargets!.buyProduct.localizedName(locale),
               benefit.buyQuantity!,
+              offer.buyXGetYTargets!.getProduct.localizedName(locale),
               benefit.getQuantity!,
               _percentage(benefit.numerator!, benefit.denominator!),
             );
           case 'fixed':
             return l10n.customerOfferBuyXGetYFixedBenefit(
-              benefit.buyQuantity!,
-              benefit.getQuantity!,
               _minorAmount(benefit.amountMinor!, benefit.currency!),
+              offer.buyXGetYTargets!.buyProduct.localizedName(locale),
+              benefit.buyQuantity!,
               benefit.currency!,
+              offer.buyXGetYTargets!.getProduct.localizedName(locale),
+              benefit.getQuantity!,
             );
         }
       case 'free_delivery':
@@ -105,6 +116,20 @@ final class _CustomerFavoritesOffersScreenState
         );
     }
     return l10n.customerOffersUnavailable;
+  }
+
+  String _scopeTargetText(
+    CustomerOfferScopeTarget target,
+    AppLocalizations l10n,
+    String locale,
+  ) {
+    final name = target.localizedName(locale);
+    return switch (target.kind) {
+      'product' => l10n.customerOfferTargetProduct(name),
+      'store' => l10n.customerOfferTargetStore(name),
+      'branch' => l10n.customerOfferTargetBranch(name),
+      _ => l10n.customerOffersUnavailable,
+    };
   }
 
   String _conditionText(
@@ -440,11 +465,28 @@ final class _CustomerFavoritesOffersScreenState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _benefitText(offer.benefit, l10n),
+                          _scopeTargetText(offer.scopeTarget, l10n, locale),
+                          key: Key(
+                            'customer-offer-target-${offer.promotionVersionId}',
+                          ),
+                        ),
+                        if (offer.scopeTarget.address != null)
+                          Text(
+                            l10n.customerOfferTargetAddress(
+                              offer.scopeTarget.address!,
+                            ),
+                          ),
+                        Text(
+                          _benefitText(offer, l10n, locale),
                           key: Key(
                             'customer-offer-benefit-${offer.promotionVersionId}',
                           ),
                         ),
+                        if (offer.fixedDiscountMultiplicity == 'perCart')
+                          Text(l10n.customerOfferFixedPerCart),
+                        if (offer.fixedDiscountMultiplicity ==
+                            'perEligibleUnit')
+                          Text(l10n.customerOfferFixedPerEligibleUnit),
                         for (final condition in offer.conditions)
                           if (!(condition.type == 'buy_x_get_y' &&
                                   offer.benefit.type == 'buy_x_get_y') &&
