@@ -40,6 +40,9 @@ import 'package:delivery_marketplace_api/http/loyalty/loyalty_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/quotes/quote_routes.dart';
 import 'package:delivery_marketplace_api/http/customer_addresses/customer_addresses_routes.dart';
 import 'package:delivery_marketplace_api/http/customer_discovery/customer_nearby_stores_routes.dart';
+import 'package:delivery_marketplace_api/http/cart/customer_cart_routes.dart';
+import 'package:delivery_marketplace_api/cart/customer_cart_repository.dart';
+import 'package:delivery_marketplace_api/cart/customer_cart_service.dart';
 import 'package:delivery_marketplace_api/http/favorites/customer_favorites_routes.dart';
 import 'package:delivery_marketplace_api/http/promotions/customer_offers_routes.dart';
 import 'package:delivery_marketplace_api/http/promotions/customer_promotion_segment_routes.dart';
@@ -295,6 +298,9 @@ Future<void> main(List<String> args) async {
     final customerNearbyStores = CustomerNearbyStoresService(
       CustomerNearbyStoresRepository(connection),
     );
+    final customerCart = CustomerCartService(
+      CustomerCartRepository(connection),
+    );
     final customerOfferRepository = CustomerOfferRepository(
       connection,
       targetAccountResourceKey: resourceKeys.account,
@@ -338,6 +344,7 @@ Future<void> main(List<String> args) async {
       customerNearbyStoresRoutes: CustomerNearbyStoresRoutes(
         customerNearbyStores,
       ),
+      customerCartRoutes: CustomerCartRoutes(customerCart),
       customerFavoritesRoutes: CustomerFavoritesRoutes(
         FavoriteService(FavoriteRepository(connection)),
       ),

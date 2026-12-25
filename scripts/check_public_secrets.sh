@@ -82,10 +82,10 @@ source_reference_value = (
 )
 source_reference_assignment = re.compile(
     rf"(?im)\b{credential_key}\b\s*(?::|=(?![=>]))\s*"
-    rf"{source_reference_value}!?\s*(?=[,;)}}\]\r\n]|$)"
+    rf"(?:const\s+)?{source_reference_value}!?\s*(?=[,;)}}\]\r\n]|$)"
 )
 source_expression_assignment = re.compile(
-    rf"(?im)\b{credential_key}\b\s*(?::|=(?![=>]))\s*(?:await\s+)?"
+    rf"(?im)\b{credential_key}\b\s*(?::|=(?![=>]))\s*(?:(?:await|const)\s+)?"
     rf"{identifier}(?:\.{identifier})*\s*\("
 )
 environment_key_assignment = re.compile(
@@ -210,6 +210,7 @@ def run_self_tests() -> None:
         ('typed row field', 'passwordHash: row[2] as String,'),
         ('SQL bind', 's.token_hash = @tokenHash'),
         ('fallback constructor', '_tokenStore = widget.tokenStore ?? SecureSessionTokenStore();'),
+        ('const fixture constructor', 'tokenStore: const _TokenStore(),'),
         ('environment lookup', 'final privateKey = environment[privateKeyEnvironmentKey]?.trim();'),
         ('typed JSON lookup', "final adminToken = login.jsonBody['token'] as String;"),
         ('environment key name', "const privateKeyEnvironmentKey = 'API_TLS_PRIVATE_KEY_FILE';"),
