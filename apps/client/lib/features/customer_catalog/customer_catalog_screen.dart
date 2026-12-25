@@ -1,9 +1,12 @@
 import 'dart:typed_data';
 
 import 'package:delivery_marketplace_client/core/session/session_token_store.dart';
+import 'package:delivery_marketplace_client/features/customer_addresses/customer_addresses_service.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_catalog_service.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_cart_service.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_cart_screen.dart';
+import 'package:delivery_marketplace_client/features/customer_catalog/customer_favorites_offers_screen.dart';
+import 'package:delivery_marketplace_client/features/customer_catalog/customer_favorites_service.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_search_screen.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_search_service.dart';
 import 'package:delivery_marketplace_client/features/sessions/session_screen.dart';
@@ -19,11 +22,13 @@ final class CustomerCatalogScreen extends StatefulWidget {
   const CustomerCatalogScreen({
     super.key,
     required this.service,
+    this.addressesService,
     required this.tokenStore,
     required this.onSignedOut,
   });
 
   final CustomerCatalogService service;
+  final CustomerAddressesGateway? addressesService;
   final SessionTokenStore tokenStore;
   final ValueChanged<StoredSessionToken> onSignedOut;
 
@@ -84,6 +89,27 @@ final class _CustomerCatalogScreenState extends State<CustomerCatalogScreen> {
               ),
             ),
             icon: const Icon(Icons.manage_search),
+          ),
+          IconButton(
+            key: const Key('customer-catalog-favorites'),
+            tooltip: l10n.customerFavoritesTitle,
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => CustomerFavoritesOffersScreen(
+                  catalogService: widget.service,
+                  favoritesService: CustomerFavoritesService(
+                    widget.service.apiClient,
+                  ),
+                  addressesService:
+                      widget.addressesService ??
+                      CustomerAddressesService(widget.service.apiClient),
+                  searchService: CustomerSearchService(
+                    widget.service.apiClient,
+                  ),
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.favorite_border),
           ),
           IconButton(
             key: const Key('customer-catalog-loyalty'),

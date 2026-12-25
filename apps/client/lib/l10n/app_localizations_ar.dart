@@ -1323,4 +1323,167 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get customerPriceUnavailable => 'السعر غير متوفر';
+
+  @override
+  String get customerFavoritesTitle => 'المفضلة والعروض';
+
+  @override
+  String get customerFavoritesSection => 'مفضلتي';
+
+  @override
+  String get customerFavoritesEmpty => 'ليس لديك عناصر مفضلة بعد.';
+
+  @override
+  String get customerFavoritesUnavailable => 'المفضلة غير متاحة. حاول مجدداً.';
+
+  @override
+  String get customerFavoriteStore => 'متجر';
+
+  @override
+  String get customerFavoriteProduct => 'صنف';
+
+  @override
+  String get customerFavoriteAdd => 'إضافة إلى المفضلة';
+
+  @override
+  String get customerFavoriteRemove => 'إزالة من المفضلة';
+
+  @override
+  String get customerAddFavoriteStore => 'أضف متجراً ظاهراً إلى المفضلة';
+
+  @override
+  String get customerAddFavoriteProduct => 'أضف صنفاً ظاهراً إلى المفضلة';
+
+  @override
+  String get customerOffersTitle => 'العروض';
+
+  @override
+  String get customerOffersUnavailable =>
+      'أهلية عروض الزبائن غير متاحة حالياً. لا تظهر أي عروض.';
+
+  @override
+  String get customerOffersSubtitle =>
+      'لا تُطبّق العروض هنا. تُفحص شروط السلة عند تسعيرها.';
+
+  @override
+  String get customerOffersAddressLabel => 'اختر عنوان توصيل محفوظاً';
+
+  @override
+  String get customerOffersNoAddress =>
+      'احفظ عنوان توصيل لعرض العروض المتاحة لمنطقة توصيله.';
+
+  @override
+  String get customerOffersEmpty => 'لا توجد عروض مؤهلة لهذا العنوان حالياً.';
+
+  @override
+  String get customerOfferAvailable => 'متاح لمنطقة التوصيل هذه';
+
+  @override
+  String get customerOfferCheckAtQuote =>
+      'يجب فحص شروط السلة عند تسعيرها؛ الخصم غير مضمون.';
+
+  @override
+  String customerOfferMinimumOrderCondition(Object amount, Object currency) {
+    return 'يجب أن يصل مجموع السلة إلى $amount $currency.';
+  }
+
+  @override
+  String customerOfferBuyXGetYCondition(
+    Object buyQuantity,
+    Object getQuantity,
+  ) {
+    return 'اشترِ $buyQuantity واحصل على $getQuantity صنف إضافي، وفق تأكيد التسعير.';
+  }
+
+  @override
+  String get customerOfferFreeDeliveryCondition =>
+      'التوصيل المجاني مشروط بتأكيد التسعير.';
+
+  @override
+  String get customerOfferDiscountedDeliveryCondition =>
+      'خصم التوصيل مشروط بتأكيد التسعير.';
+
+  @override
+  String customerOfferPercentageBenefit(Object percent) {
+    return 'خصم محتمل بنسبة $percent٪، رهناً بتأكيد التسعير.';
+  }
+
+  @override
+  String customerOfferFixedBenefit(Object amount, Object currency) {
+    return 'خصم ثابت محتمل بقيمة $amount $currency، رهناً بتأكيد التسعير.';
+  }
+
+  @override
+  String customerOfferBuyXGetYFreeBenefit(
+    Object buyProduct,
+    Object buyQuantity,
+    Object getProduct,
+    Object getQuantity,
+  ) {
+    return 'اشترِ $buyQuantity من $buyProduct واحصل على $getQuantity إضافي من $getProduct، رهناً بتأكيد التسعير.';
+  }
+
+  @override
+  String customerOfferBuyXGetYPercentageBenefit(
+    Object buyProduct,
+    Object buyQuantity,
+    Object getProduct,
+    Object getQuantity,
+    Object percent,
+  ) {
+    return 'اشترِ $buyQuantity من $buyProduct للتأهل إلى $getQuantity إضافي من $getProduct مع منفعة محتملة بنسبة $percent٪.';
+  }
+
+  @override
+  String customerOfferBuyXGetYFixedBenefit(
+    Object amount,
+    Object buyProduct,
+    Object buyQuantity,
+    Object currency,
+    Object getProduct,
+    Object getQuantity,
+  ) {
+    return 'اشترِ $buyQuantity من $buyProduct للتأهل إلى $getQuantity إضافي من $getProduct مع منفعة محتملة بقيمة $amount $currency لكل صنف.';
+  }
+
+  @override
+  String get customerOfferFreeDeliveryBenefit =>
+      'قد ينطبق التوصيل المجاني بعد تأكيد التسعير.';
+
+  @override
+  String customerOfferDeliveryPercentageBenefit(Object percent) {
+    return 'خصم محتمل على التوصيل بنسبة $percent٪، رهناً بتأكيد التسعير.';
+  }
+
+  @override
+  String customerOfferDeliveryFixedBenefit(Object amount, Object currency) {
+    return 'خصم محتمل على التوصيل بقيمة $amount $currency، رهناً بتأكيد التسعير.';
+  }
+
+  @override
+  String customerOfferTargetProduct(Object name) {
+    return 'الصنف: $name';
+  }
+
+  @override
+  String customerOfferTargetStore(Object name) {
+    return 'المتجر: $name';
+  }
+
+  @override
+  String customerOfferTargetBranch(Object name) {
+    return 'الفرع: $name';
+  }
+
+  @override
+  String customerOfferTargetAddress(Object address) {
+    return 'الموقع: $address';
+  }
+
+  @override
+  String get customerOfferFixedPerCart => 'يُحتسب الخصم الثابت مرة لكل سلة.';
+
+  @override
+  String get customerOfferFixedPerEligibleUnit =>
+      'يُحتسب الخصم الثابت لكل وحدة مؤهلة.';
 }

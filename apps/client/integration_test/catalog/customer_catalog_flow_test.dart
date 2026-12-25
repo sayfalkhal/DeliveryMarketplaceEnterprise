@@ -3,9 +3,11 @@ import 'dart:io';
 
 import 'package:delivery_marketplace_client/core/network/api_client.dart';
 import 'package:delivery_marketplace_client/core/session/session_token_store.dart';
+import 'package:delivery_marketplace_client/features/customer_addresses/customer_addresses_service.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_catalog_screen.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_catalog_service.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -155,6 +157,7 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: CustomerCatalogScreen(
           service: CustomerCatalogService(apiClient),
+          addressesService: CustomerAddressesService(apiClient),
           tokenStore: _MemoryTokenStore(),
           onSignedOut: (_) {},
         ),
@@ -252,6 +255,7 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: CustomerCatalogScreen(
           service: CustomerCatalogService(apiClient),
+          addressesService: CustomerAddressesService(apiClient),
           tokenStore: _MemoryTokenStore(),
           onSignedOut: (_) {},
         ),

@@ -116,7 +116,9 @@ void main() {
           '0026_loyalty_points.sql',
           '0027_quote_snapshots.sql',
           '0028_customer_addresses.sql',
+          '0029_customer_favorites.sql',
           '0030_customer_cart.sql',
+          '0031_customer_offer_segments.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -138,7 +140,11 @@ void main() {
           'customer_addresses',
           'customer_cart_lines',
           'customer_carts',
+          'customer_favorites',
           'customer_otp_challenges',
+          'customer_promotion_segment_membership_events',
+          'customer_promotion_segment_memberships',
+          'customer_promotion_segments',
           'delivery_fee_rules',
           'delivery_fee_versions',
           'fx_rate_versions',
@@ -200,7 +206,9 @@ void main() {
           '0026_loyalty_points.sql',
           '0027_quote_snapshots.sql',
           '0028_customer_addresses.sql',
+          '0029_customer_favorites.sql',
           '0030_customer_cart.sql',
+          '0031_customer_offer_segments.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -218,7 +226,11 @@ void main() {
           'customer_addresses',
           'customer_cart_lines',
           'customer_carts',
+          'customer_favorites',
           'customer_otp_challenges',
+          'customer_promotion_segment_membership_events',
+          'customer_promotion_segment_memberships',
+          'customer_promotion_segments',
           'delivery_fee_rules',
           'delivery_fee_versions',
           'fx_rate_versions',
@@ -255,6 +267,144 @@ void main() {
             await closePostgresConnection(secondConnection);
           }
         }
+      }
+    },
+  );
+
+  test(
+    'applies customer cart after an existing 0031 schema without data loss',
+    () async {
+      final settings = _connectionSettingsFromEnvironment({
+        ...Platform.environment,
+        'PGSSLMODE': 'disable',
+      });
+      final connection = await _connectOrFail(settings);
+      final schema =
+          't055_late_cart_${pid}_${DateTime.now().microsecondsSinceEpoch}';
+      final temporaryMigrations = await Directory.systemTemp.createTemp(
+        't055-migrations-',
+      );
+      var schemaCreated = false;
+
+      try {
+        await connection.execute('CREATE SCHEMA "$schema"');
+        schemaCreated = true;
+        await connection.execute('SET search_path TO "$schema"');
+        final sourceMigrations = Directory('lib/database/migrations');
+        await for (final entity in sourceMigrations.list()) {
+          if (entity is! File ||
+              !entity.path.endsWith('.sql') ||
+              entity.uri.pathSegments.last == '0030_customer_cart.sql') {
+            continue;
+          }
+          await entity.copy(
+            '${temporaryMigrations.path}/${entity.uri.pathSegments.last}',
+          );
+        }
+
+        await applyMigrations(
+          connection: connection,
+          migrationsDirectory: temporaryMigrations,
+        );
+        expect(
+          await _readVersions(connection),
+          contains('0031_customer_offer_segments.sql'),
+        );
+        expect(
+          await _readVersions(connection),
+          isNot(contains('0030_customer_cart.sql')),
+        );
+
+        final customerRole = await connection.execute(
+          "SELECT role_id FROM roles WHERE role_key='customer'",
+        );
+        final adminRole = await connection.execute(
+          "SELECT role_id FROM roles WHERE role_key='admin'",
+        );
+        final customerRows = await connection.execute(
+          Sql.named(
+            'INSERT INTO accounts(role_id,status) VALUES (@roleId,\'active\') RETURNING account_id',
+          ),
+          parameters: {'roleId': customerRole.single[0]},
+        );
+        final actorRows = await connection.execute(
+          Sql.named(
+            'INSERT INTO accounts(role_id,status) VALUES (@roleId,\'active\') RETURNING account_id',
+          ),
+          parameters: {'roleId': adminRole.single[0]},
+        );
+        final customerAccountId = customerRows.single[0] as int;
+        final actorAccountId = actorRows.single[0] as int;
+        await connection.execute(
+          Sql.named('''
+          INSERT INTO customer_promotion_segments(segment_key,created_by_account_id)
+          VALUES ('fixture-upgrade',@actorAccountId)
+        '''),
+          parameters: {'actorAccountId': actorAccountId},
+        );
+        await connection.execute(
+          Sql.named('''
+          INSERT INTO customer_promotion_segment_memberships
+            (segment_key,customer_account_id,assigned_by_account_id)
+          VALUES ('fixture-upgrade',@customerAccountId,@actorAccountId)
+        '''),
+          parameters: {
+            'customerAccountId': customerAccountId,
+            'actorAccountId': actorAccountId,
+          },
+        );
+
+        await File('lib/database/migrations/0030_customer_cart.sql')
+            .copy('${temporaryMigrations.path}/0030_customer_cart.sql');
+        await applyMigrations(
+          connection: connection,
+          migrationsDirectory: temporaryMigrations,
+        );
+        expect(
+          await _readVersions(connection),
+          contains('0030_customer_cart.sql'),
+        );
+        expect(
+          await _readVersions(connection),
+          contains('0031_customer_offer_segments.sql'),
+        );
+        expect(
+          (await connection.execute('''
+          SELECT COUNT(*) FROM customer_promotion_segment_memberships
+          WHERE segment_key='fixture-upgrade'
+        ''')).single[0],
+          1,
+        );
+        expect(
+          (await connection.execute("SELECT to_regclass('customer_carts')"))
+              .single[0],
+          isNotNull,
+        );
+
+        await applyMigrations(
+          connection: connection,
+          migrationsDirectory: temporaryMigrations,
+        );
+        final cartVersionRows = await connection.execute(
+          Sql.named('''
+          SELECT COUNT(*) FROM schema_migrations
+          WHERE version='0030_customer_cart.sql'
+        '''),
+        );
+        expect(cartVersionRows.single[0], 1);
+        expect(
+          (await connection.execute('''
+          SELECT COUNT(*) FROM customer_promotion_segment_memberships
+          WHERE segment_key='fixture-upgrade'
+        ''')).single[0],
+          1,
+        );
+      } finally {
+        if (schemaCreated) {
+          await connection.execute('DROP SCHEMA "$schema" CASCADE');
+        }
+        await closePostgresConnection(connection);
+        await temporaryMigrations.delete(recursive: true);
       }
     },
   );

@@ -1339,4 +1339,170 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get customerPriceUnavailable => 'Price unavailable';
+
+  @override
+  String get customerFavoritesTitle => 'Favorites and offers';
+
+  @override
+  String get customerFavoritesSection => 'My favorites';
+
+  @override
+  String get customerFavoritesEmpty => 'You have no favorites yet.';
+
+  @override
+  String get customerFavoritesUnavailable =>
+      'Favorites are unavailable. Try again.';
+
+  @override
+  String get customerFavoriteStore => 'Store';
+
+  @override
+  String get customerFavoriteProduct => 'Product';
+
+  @override
+  String get customerFavoriteAdd => 'Add to favorites';
+
+  @override
+  String get customerFavoriteRemove => 'Remove from favorites';
+
+  @override
+  String get customerAddFavoriteStore => 'Favorite a visible store';
+
+  @override
+  String get customerAddFavoriteProduct => 'Favorite a visible product';
+
+  @override
+  String get customerOffersTitle => 'Offers';
+
+  @override
+  String get customerOffersUnavailable =>
+      'Customer offer eligibility is currently unavailable. No offers are shown.';
+
+  @override
+  String get customerOffersSubtitle =>
+      'Offers are not applied here. Cart conditions are checked when the cart is priced.';
+
+  @override
+  String get customerOffersAddressLabel => 'Choose a saved delivery address';
+
+  @override
+  String get customerOffersNoAddress =>
+      'Save a delivery address to view offers for its delivery area.';
+
+  @override
+  String get customerOffersEmpty =>
+      'No eligible offers are available for this address right now.';
+
+  @override
+  String get customerOfferAvailable => 'Available for this delivery area';
+
+  @override
+  String get customerOfferCheckAtQuote =>
+      'Cart conditions must be checked when pricing the cart; a discount is not guaranteed.';
+
+  @override
+  String customerOfferMinimumOrderCondition(Object amount, Object currency) {
+    return 'Cart subtotal must reach $amount $currency.';
+  }
+
+  @override
+  String customerOfferBuyXGetYCondition(
+    Object buyQuantity,
+    Object getQuantity,
+  ) {
+    return 'Buy $buyQuantity, get $getQuantity additional item(s), subject to quote confirmation.';
+  }
+
+  @override
+  String get customerOfferFreeDeliveryCondition =>
+      'Free delivery is subject to quote confirmation.';
+
+  @override
+  String get customerOfferDiscountedDeliveryCondition =>
+      'A delivery discount is subject to quote confirmation.';
+
+  @override
+  String customerOfferPercentageBenefit(Object percent) {
+    return 'Potential $percent% discount, subject to quote confirmation.';
+  }
+
+  @override
+  String customerOfferFixedBenefit(Object amount, Object currency) {
+    return 'Potential fixed discount of $amount $currency, subject to quote confirmation.';
+  }
+
+  @override
+  String customerOfferBuyXGetYFreeBenefit(
+    Object buyProduct,
+    Object buyQuantity,
+    Object getProduct,
+    Object getQuantity,
+  ) {
+    return 'Buy $buyQuantity of $buyProduct; get $getQuantity additional $getProduct, subject to quote confirmation.';
+  }
+
+  @override
+  String customerOfferBuyXGetYPercentageBenefit(
+    Object buyProduct,
+    Object buyQuantity,
+    Object getProduct,
+    Object getQuantity,
+    Object percent,
+  ) {
+    return 'Buy $buyQuantity of $buyProduct to qualify for $getQuantity additional $getProduct with a potential $percent% benefit.';
+  }
+
+  @override
+  String customerOfferBuyXGetYFixedBenefit(
+    Object amount,
+    Object buyProduct,
+    Object buyQuantity,
+    Object currency,
+    Object getProduct,
+    Object getQuantity,
+  ) {
+    return 'Buy $buyQuantity of $buyProduct to qualify for $getQuantity additional $getProduct with a potential benefit of $amount $currency per item.';
+  }
+
+  @override
+  String get customerOfferFreeDeliveryBenefit =>
+      'Free delivery may apply after quote confirmation.';
+
+  @override
+  String customerOfferDeliveryPercentageBenefit(Object percent) {
+    return 'Potential $percent% delivery discount, subject to quote confirmation.';
+  }
+
+  @override
+  String customerOfferDeliveryFixedBenefit(Object amount, Object currency) {
+    return 'Potential delivery discount of $amount $currency, subject to quote confirmation.';
+  }
+
+  @override
+  String customerOfferTargetProduct(Object name) {
+    return 'Product: $name';
+  }
+
+  @override
+  String customerOfferTargetStore(Object name) {
+    return 'Store: $name';
+  }
+
+  @override
+  String customerOfferTargetBranch(Object name) {
+    return 'Branch: $name';
+  }
+
+  @override
+  String customerOfferTargetAddress(Object address) {
+    return 'Location: $address';
+  }
+
+  @override
+  String get customerOfferFixedPerCart =>
+      'Fixed benefit is counted once per cart.';
+
+  @override
+  String get customerOfferFixedPerEligibleUnit =>
+      'Fixed benefit is counted per eligible unit.';
 }
