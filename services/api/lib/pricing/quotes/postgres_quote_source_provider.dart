@@ -10,6 +10,7 @@ import 'package:delivery_marketplace_api/pricing/quotes/quote_models.dart';
 import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_models.dart';
 import 'package:delivery_marketplace_api/promotions/evaluation/promotion_evaluator_models.dart';
 import 'package:delivery_marketplace_api/promotions/funding/promotion_funding_attributor.dart';
+import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_repository.dart';
 import 'package:postgres/postgres.dart';
 
 /// Loads only server-owned catalog and approved pricing records.
@@ -22,12 +23,14 @@ final class PostgresQuoteSourceProvider implements QuoteSourceProvider {
     : _connection = connection,
       _fees = DeliveryFeeRepository(connection),
       _fx = FxRateRepository(connection),
-      _agreements = MerchantAgreementRepository(connection);
+      _agreements = MerchantAgreementRepository(connection),
+      _promotionDefinitions = PromotionDefinitionRepository(connection);
 
   final Connection _connection;
   final DeliveryFeeRepository _fees;
   final FxRateRepository _fx;
   final MerchantAgreementRepository _agreements;
+  final PromotionDefinitionRepository _promotionDefinitions;
 
   @override
   Future<QuoteSourceBundle> load({
@@ -214,36 +217,8 @@ final class PostgresQuoteSourceProvider implements QuoteSourceProvider {
     return versions;
   }
 
-  Future<List<PromotionDefinitionVersion>> _loadPromotions(
-    DateTime atUtc,
-  ) async {
-    final rows = await _connection.execute(
-      Sql.named('''
-        SELECT promotion_definition_id, promotion_version_id, version_number,
-               name, kind, scope_kind, scope_ref_id, value_kind, value_numerator,
-               value_denominator, value_currency, value_rounding_mode,
-               buy_product_id, buy_quantity, get_product_id, get_quantity,
-               benefit_kind, benefit_numerator, benefit_denominator,
-               benefit_currency, benefit_rounding_mode, enabled,
-               first_order_eligibility_key, region_key, customer_segment_keys,
-               minimum_order_minor, minimum_order_currency, starts_at,
-               include_start, ends_at, include_end, funding_source,
-               funding_store_id, combination_rule, state, approval_id,
-               created_by_account_id, created_at, customer_segment_match_mode,
-               fixed_discount_multiplicity
-        FROM promotion_definition_versions
-        WHERE state = 'approved' AND enabled
-          AND (starts_at < @atUtc OR (starts_at = @atUtc AND include_start))
-          AND (ends_at IS NULL OR ends_at > @atUtc OR
-               (ends_at = @atUtc AND include_end))
-        ORDER BY promotion_definition_id, version_number
-      '''),
-      parameters: {'atUtc': atUtc},
-    );
-    return rows
-        .map((row) => PromotionDefinitionVersion.fromRow(row.toList()))
-        .toList(growable: false);
-  }
+  Future<List<PromotionDefinitionVersion>> _loadPromotions(DateTime atUtc) =>
+      _promotionDefinitions.listEffectiveApproved(atUtc: atUtc);
 
   Future<List<PromotionEvaluationBonusPriceInput>> _loadBonusPrices(
     QuoteRequest request,

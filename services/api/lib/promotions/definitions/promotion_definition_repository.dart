@@ -57,14 +57,41 @@ final class PromotionDefinitionRepository {
                (version.starts_at = @atUtc AND version.include_start))
           AND (version.ends_at IS NULL OR version.ends_at > @atUtc OR
                (version.ends_at = @atUtc AND version.include_end))
-        ORDER BY version.starts_at, version.promotion_definition_id,
-                 version.version_number
+        ORDER BY version.promotion_definition_id, version.version_number
       '''),
       parameters: {
         'resourceKey': resourceKey,
         'actorAccountId': actorAccountId,
         'atUtc': atUtc.toUtc(),
       },
+    );
+    return rows
+        .map((row) => PromotionDefinitionVersion.fromRow(row.toList()))
+        .toList(growable: false);
+  }
+
+  /// Shared effective server promotion read used by quote and offer services.
+  /// This intentionally has no staff record-scope join: callers must apply
+  /// their own customer context and catalog visibility before returning DTOs.
+  Future<List<PromotionDefinitionVersion>> listEffectiveApproved({
+    required DateTime atUtc,
+  }) async {
+    if (!atUtc.isUtc) {
+      throw ArgumentError.value(atUtc, 'atUtc', 'must be UTC');
+    }
+    final rows = await _connection.execute(
+      Sql.named('''
+        SELECT ${_columns('version')}
+        FROM promotion_definition_versions version
+        WHERE version.state = 'approved' AND version.enabled
+          AND (version.starts_at < @atUtc OR
+               (version.starts_at = @atUtc AND version.include_start))
+          AND (version.ends_at IS NULL OR version.ends_at > @atUtc OR
+               (version.ends_at = @atUtc AND version.include_end))
+        ORDER BY version.starts_at, version.promotion_definition_id,
+                 version.version_number
+      '''),
+      parameters: {'atUtc': atUtc},
     );
     return rows
         .map((row) => PromotionDefinitionVersion.fromRow(row.toList()))

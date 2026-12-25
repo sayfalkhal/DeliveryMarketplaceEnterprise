@@ -1377,4 +1377,98 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get customerOffersUnavailable =>
       'Customer offer eligibility is currently unavailable. No offers are shown.';
+
+  @override
+  String get customerOffersSubtitle =>
+      'Offers are not applied here. Cart conditions are checked when the cart is priced.';
+
+  @override
+  String get customerOffersAddressLabel => 'Choose a saved delivery address';
+
+  @override
+  String get customerOffersNoAddress =>
+      'Save a delivery address to view offers for its delivery area.';
+
+  @override
+  String get customerOffersEmpty =>
+      'No eligible offers are available for this address right now.';
+
+  @override
+  String get customerOfferAvailable => 'Available for this delivery area';
+
+  @override
+  String get customerOfferCheckAtQuote =>
+      'Cart conditions must be checked when pricing the cart; a discount is not guaranteed.';
+
+  @override
+  String customerOfferMinimumOrderCondition(Object amount, Object currency) {
+    return 'Cart subtotal must reach $amount $currency.';
+  }
+
+  @override
+  String customerOfferBuyXGetYCondition(
+    Object buyQuantity,
+    Object getQuantity,
+  ) {
+    return 'Buy $buyQuantity, get $getQuantity additional item(s), subject to quote confirmation.';
+  }
+
+  @override
+  String get customerOfferFreeDeliveryCondition =>
+      'Free delivery is subject to quote confirmation.';
+
+  @override
+  String get customerOfferDiscountedDeliveryCondition =>
+      'A delivery discount is subject to quote confirmation.';
+
+  @override
+  String customerOfferPercentageBenefit(Object percent) {
+    return 'Potential $percent% discount, subject to quote confirmation.';
+  }
+
+  @override
+  String customerOfferFixedBenefit(Object amount, Object currency) {
+    return 'Potential fixed discount of $amount $currency, subject to quote confirmation.';
+  }
+
+  @override
+  String customerOfferBuyXGetYFreeBenefit(
+    Object buyQuantity,
+    Object getQuantity,
+  ) {
+    return 'Buy $buyQuantity and get $getQuantity additional item(s), subject to quote confirmation.';
+  }
+
+  @override
+  String customerOfferBuyXGetYPercentageBenefit(
+    Object buyQuantity,
+    Object getQuantity,
+    Object percent,
+  ) {
+    return 'Buy $buyQuantity to qualify for $getQuantity additional item(s) with a potential $percent% benefit.';
+  }
+
+  @override
+  String customerOfferBuyXGetYFixedBenefit(
+    Object amount,
+    Object buyQuantity,
+    Object currency,
+    Object getQuantity,
+  ) {
+    return 'Buy $buyQuantity to qualify for $getQuantity additional item(s) with a potential benefit of $amount $currency per item.';
+  }
+
+  @override
+  String get customerOfferFreeDeliveryBenefit =>
+      'Free delivery may apply after quote confirmation.';
+
+  @override
+  String customerOfferDeliveryPercentageBenefit(Object percent) {
+    return 'Potential $percent% delivery discount, subject to quote confirmation.';
+  }
+
+  @override
+  String customerOfferDeliveryFixedBenefit(Object amount, Object currency) {
+    return 'Potential delivery discount of $amount $currency, subject to quote confirmation.';
+  }
 }

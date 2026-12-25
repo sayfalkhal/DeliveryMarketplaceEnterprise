@@ -41,6 +41,8 @@ import 'package:delivery_marketplace_api/http/pricing/quotes/quote_routes.dart';
 import 'package:delivery_marketplace_api/http/customer_addresses/customer_addresses_routes.dart';
 import 'package:delivery_marketplace_api/http/customer_discovery/customer_nearby_stores_routes.dart';
 import 'package:delivery_marketplace_api/http/favorites/customer_favorites_routes.dart';
+import 'package:delivery_marketplace_api/http/promotions/customer_offers_routes.dart';
+import 'package:delivery_marketplace_api/http/promotions/customer_promotion_segment_routes.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_event_policy.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
 import 'package:delivery_marketplace_api/pricing/fx/fx_rate_repository.dart';
@@ -51,6 +53,10 @@ import 'package:delivery_marketplace_api/pricing/merchant_agreements/merchant_ag
 import 'package:delivery_marketplace_api/pricing/merchant_agreements/merchant_agreement_service.dart';
 import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_repository.dart';
 import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_service.dart';
+import 'package:delivery_marketplace_api/promotions/customer/customer_offer_repository.dart';
+import 'package:delivery_marketplace_api/promotions/customer/customer_offer_service.dart';
+import 'package:delivery_marketplace_api/promotions/customer/customer_promotion_context.dart';
+import 'package:delivery_marketplace_api/promotions/customer/customer_promotion_segment_service.dart';
 import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_repository.dart';
 import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_service.dart';
 import 'package:delivery_marketplace_api/loyalty/loyalty_repository.dart';
@@ -204,9 +210,15 @@ Future<void> main(List<String> args) async {
       authorization: authorization,
       auditEvents: auditEvents,
     );
+    final customerPromotionContext = PostgresCustomerPromotionContextProvider(
+      connection,
+    );
     final quotes = QuoteService(
       repository: QuoteRepository(connection),
-      contextProvider: PostgresQuoteContextProvider(connection),
+      contextProvider: PostgresQuoteContextProvider(
+        connection,
+        promotionContextProvider: customerPromotionContext,
+      ),
       sourceProvider: PostgresQuoteSourceProvider(connection),
       pointsBalanceProvider: PostgresQuotePointsBalanceProvider(connection),
     );
@@ -283,6 +295,15 @@ Future<void> main(List<String> args) async {
     final customerNearbyStores = CustomerNearbyStoresService(
       CustomerNearbyStoresRepository(connection),
     );
+    final customerOfferRepository = CustomerOfferRepository(connection);
+    final customerOffers = CustomerOfferService(
+      repository: customerOfferRepository,
+      promotionContextProvider: customerPromotionContext,
+    );
+    final customerPromotionSegments = CustomerPromotionSegmentService(
+      repository: customerOfferRepository,
+      authorization: authorization,
+    );
 
     final server = await startApiServer(
       customerOtpService: customerOtp,
@@ -316,6 +337,10 @@ Future<void> main(List<String> args) async {
       ),
       customerFavoritesRoutes: CustomerFavoritesRoutes(
         FavoriteService(FavoriteRepository(connection)),
+      ),
+      customerOffersRoutes: CustomerOffersRoutes(customerOffers),
+      customerPromotionSegmentRoutes: CustomerPromotionSegmentRoutes(
+        customerPromotionSegments,
       ),
       productVariantRoutes: ProductVariantRoutes(productVariants),
       productMediaRoutes: ProductMediaRoutes(productMedia),

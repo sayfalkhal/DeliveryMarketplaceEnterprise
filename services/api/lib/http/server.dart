@@ -36,6 +36,8 @@ import 'pricing/quotes/quote_routes.dart';
 import 'customer_addresses/customer_addresses_routes.dart';
 import 'customer_discovery/customer_nearby_stores_routes.dart';
 import 'favorites/customer_favorites_routes.dart';
+import 'promotions/customer_offers_routes.dart';
+import 'promotions/customer_promotion_segment_routes.dart';
 
 Future<HttpServer> startApiServer({
   required CustomerOtpService customerOtpService,
@@ -65,6 +67,8 @@ Future<HttpServer> startApiServer({
   CustomerAddressesRoutes? customerAddressesRoutes,
   CustomerNearbyStoresRoutes? customerNearbyStoresRoutes,
   CustomerFavoritesRoutes? customerFavoritesRoutes,
+  CustomerOffersRoutes? customerOffersRoutes,
+  CustomerPromotionSegmentRoutes? customerPromotionSegmentRoutes,
   ApiServerTlsConfig? tlsConfig,
   bool allowInsecureHttpForTests = false,
   int port = 8080,
@@ -127,6 +131,8 @@ Future<HttpServer> startApiServer({
         customerAddressesRoutes,
         customerNearbyStoresRoutes,
         customerFavoritesRoutes,
+        customerOffersRoutes,
+        customerPromotionSegmentRoutes,
         suspiciousEventsApi,
         approvalRoutes,
         authentication,
@@ -163,6 +169,8 @@ Future<void> _handleRequest(
   CustomerAddressesRoutes? customerAddressesRoutes,
   CustomerNearbyStoresRoutes? customerNearbyStoresRoutes,
   CustomerFavoritesRoutes? customerFavoritesRoutes,
+  CustomerOffersRoutes? customerOffersRoutes,
+  CustomerPromotionSegmentRoutes? customerPromotionSegmentRoutes,
   SuspiciousEventsApi? suspiciousEventsApi,
   SensitiveApprovalRoutes? approvalRoutes,
   BearerTokenMiddleware authentication,
@@ -306,6 +314,14 @@ Future<void> _handleRequest(
     final isCustomerFavoritesRoute =
         activeCustomerFavoritesRoutes != null &&
         activeCustomerFavoritesRoutes.matches(request);
+    final activeCustomerOffersRoutes = customerOffersRoutes;
+    final isCustomerOffersRoute =
+        activeCustomerOffersRoutes != null &&
+        activeCustomerOffersRoutes.matches(request);
+    final activeCustomerPromotionSegmentRoutes = customerPromotionSegmentRoutes;
+    final isCustomerPromotionSegmentRoute =
+        activeCustomerPromotionSegmentRoutes != null &&
+        activeCustomerPromotionSegmentRoutes.matches(request);
     final activeApprovalRoutes = approvalRoutes;
     final isSensitiveApprovalRoute =
         activeApprovalRoutes != null && activeApprovalRoutes.matches(request);
@@ -336,6 +352,8 @@ Future<void> _handleRequest(
         isCustomerAddressesRoute ||
         isCustomerNearbyStoresRoute ||
         isCustomerFavoritesRoute ||
+        isCustomerOffersRoute ||
+        isCustomerPromotionSegmentRoute ||
         isSuspiciousEventsRoute ||
         isSensitiveApprovalRoute ||
         (request.method == 'GET' &&
@@ -558,6 +576,19 @@ Future<void> _handleRequest(
 
     if (isCustomerFavoritesRoute) {
       await activeCustomerFavoritesRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isCustomerOffersRoute) {
+      await activeCustomerOffersRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isCustomerPromotionSegmentRoute) {
+      await activeCustomerPromotionSegmentRoutes.handle(
+        request,
+        claims: claims,
+      );
       return;
     }
 

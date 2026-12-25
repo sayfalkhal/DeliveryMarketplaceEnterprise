@@ -1,16 +1,25 @@
 import 'package:delivery_marketplace_api/loyalty/loyalty_repository.dart';
 import 'package:delivery_marketplace_api/pricing/delivery_fees/delivery_fee_models.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_models.dart';
+import 'package:delivery_marketplace_api/promotions/customer/customer_promotion_context.dart';
 import 'package:postgres/postgres.dart';
 
 /// Resolves customer-selected destination regions against currently visible
 /// delivery zones. It never accepts a customer-supplied distance or segment.
 final class PostgresQuoteContextProvider implements QuoteContextProvider {
-  PostgresQuoteContextProvider(this._connection, {DateTime Function()? utcNow})
-    : _utcNow = utcNow ?? DateTime.now;
+  PostgresQuoteContextProvider(
+    Connection connection, {
+    DateTime Function()? utcNow,
+    CustomerPromotionContextProvider? promotionContextProvider,
+  }) : _connection = connection,
+       _utcNow = utcNow ?? DateTime.now,
+       _promotionContextProvider =
+           promotionContextProvider ??
+           PostgresCustomerPromotionContextProvider(connection);
 
   final Connection _connection;
   final DateTime Function() _utcNow;
+  final CustomerPromotionContextProvider _promotionContextProvider;
 
   @override
   Future<List<String>> listAvailableRegions() async {
@@ -72,11 +81,14 @@ final class PostgresQuoteContextProvider implements QuoteContextProvider {
       ),
     };
     final atUtc = _utcNow().toUtc();
+    final segmentKeys = await _promotionContextProvider.segmentKeysForCustomer(
+      customerAccountId,
+    );
     return QuoteTrustedContext(
       atUtc: atUtc,
       regionKey: region,
       feeQuantities: quantities,
-      customerSegmentKeys: const {},
+      customerSegmentKeys: segmentKeys,
       firstOrderEvidenceByKey: const {},
       invoiceBasisByStoreBranch: const {},
     );

@@ -7,6 +7,7 @@ import 'package:delivery_marketplace_client/features/customer_catalog/customer_c
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_favorites_offers_screen.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_favorites_service.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_search_service.dart';
+import 'package:delivery_marketplace_client/features/customer_addresses/customer_addresses_service.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -16,7 +17,7 @@ import '../fake_api_http_client.dart';
 
 void main() {
   testWidgets(
-    'favorites are isolated by customer, persist after re-login, and offers stay unavailable without B05 eligibility API',
+    'favorites remain isolated and usable when offers cannot be loaded',
     (tester) async {
       final backend = _FavoriteBackend();
       final firstToken = _FixtureTokenStore('customer-a-session-one');
@@ -93,6 +94,72 @@ void main() {
       api.close(force: true);
     },
   );
+
+  testWidgets(
+    'offers use an explicitly selected owned address and stay conditional',
+    (tester) async {
+      final backend = _FavoriteBackend(includeOffers: true);
+      final api = _api(
+        backend,
+        const _FixtureTokenStore('customer-a-session-one'),
+      );
+      await tester.pumpWidget(_app(_screen(api)));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('customer-offers-address-selector')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('customer-offer-row-12')), findsNothing);
+      await tester.tap(
+        find.byKey(const Key('customer-offers-address-selector')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fixture home').last);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('customer-offer-row-12')), findsOneWidget);
+      expect(find.text('Fixture public offer'), findsOneWidget);
+      expect(
+        find.byKey(const Key('customer-offer-applicability-12')),
+        findsOneWidget,
+      );
+      expect(find.text('Cart subtotal must reach 0.00 USD.'), findsOneWidget);
+      expect(
+        find.text(
+          'Buy 2 and get 1 additional item(s), subject to quote confirmation.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Potential fixed discount of 0.00 USD, subject to quote confirmation.',
+        ),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('customer-offer-row-14')),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('customer-offer-benefit-14')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('customer-offer-benefit-14')))
+            .data,
+        'Potential 0% discount, subject to quote confirmation.',
+      );
+      expect(
+        backend.requests,
+        contains('GET /api/customer/offers?addressId=7'),
+      );
+      api.close(force: true);
+    },
+  );
 }
 
 CustomerFavoritesOffersScreen _screen(ApiClient api) =>
@@ -101,6 +168,7 @@ CustomerFavoritesOffersScreen _screen(ApiClient api) =>
       catalogService: CustomerCatalogService(api),
       favoritesService: CustomerFavoritesService(api),
       searchService: CustomerSearchService(api),
+      addressesService: CustomerAddressesService(api),
     );
 
 ApiClient _api(_FavoriteBackend backend, SessionTokenStore tokenStore) =>
@@ -138,6 +206,9 @@ final class _FixtureTokenStore implements SessionTokenStore {
 }
 
 final class _FavoriteBackend {
+  _FavoriteBackend({this.includeOffers = false});
+
+  final bool includeOffers;
   final List<String> requests = [];
   final Map<String, List<Map<String, Object?>>> _favorites = {
     'customer-a': [],
@@ -160,6 +231,92 @@ final class _FavoriteBackend {
       requests.add('$method ${uri.path}');
       final favorites = _favorites[_customerFor(headers)]!;
       return (statusCode: HttpStatus.ok, body: {'favorites': favorites});
+    }
+    if (method == 'GET' && uri.path == '/api/customer/addresses') {
+      requests.add('$method ${uri.path}');
+      return (
+        statusCode: HttpStatus.ok,
+        body: {
+          'addresses': includeOffers
+              ? [
+                  {
+                    'addressId': 7,
+                    'label': 'Fixture home',
+                    'addressText': 'Fixture address',
+                    'latitude': null,
+                    'longitude': null,
+                    'locationSource': 'manual',
+                    'deliveryRegionKey': 'fixture-region',
+                    'createdAt': '2026-01-01T00:00:00Z',
+                    'updatedAt': '2026-01-01T00:00:00Z',
+                  },
+                ]
+              : [],
+        },
+      );
+    }
+    if (method == 'GET' && uri.path == '/api/customer/offers') {
+      requests.add('$method ${uri.path}?${uri.query}');
+      if (!includeOffers || uri.queryParameters['addressId'] != '7') {
+        return (statusCode: HttpStatus.notFound, body: {'error': 'not_found'});
+      }
+      return (
+        statusCode: HttpStatus.ok,
+        body: {
+          'offers': [
+            {
+              'promotionVersionId': 12,
+              'name': 'Fixture public offer',
+              'scopeKind': 'store',
+              'startsAt': '2026-01-01T00:00:00Z',
+              'endsAt': null,
+              'applicability': 'check_at_quote',
+              'benefit': {
+                'type': 'buy_x_get_y',
+                'buyQuantity': 2,
+                'getQuantity': 1,
+                'benefitKind': 'free',
+              },
+              'conditions': [
+                {
+                  'type': 'minimum_order',
+                  'minimumOrderMinor': '0',
+                  'currency': 'USD',
+                },
+                {'type': 'buy_x_get_y', 'buyQuantity': 2, 'getQuantity': 1},
+              ],
+            },
+            {
+              'promotionVersionId': 13,
+              'name': 'Fixture fixed benefit',
+              'scopeKind': 'store',
+              'startsAt': '2026-01-01T00:00:00Z',
+              'endsAt': null,
+              'applicability': 'check_at_quote',
+              'benefit': {
+                'type': 'fixed_discount',
+                'amountMinor': '0',
+                'currency': 'USD',
+              },
+              'conditions': [],
+            },
+            {
+              'promotionVersionId': 14,
+              'name': 'Fixture percentage benefit',
+              'scopeKind': 'store',
+              'startsAt': '2026-01-01T00:00:00Z',
+              'endsAt': null,
+              'applicability': 'check_at_quote',
+              'benefit': {
+                'type': 'percentage_discount',
+                'numerator': '0',
+                'denominator': '100',
+              },
+              'conditions': [],
+            },
+          ],
+        },
+      );
     }
     if (method == 'GET' && uri.path == '/api/stores') {
       requests.add('$method ${uri.path}');

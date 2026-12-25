@@ -1,6 +1,7 @@
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_catalog_service.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_favorites_service.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_search_service.dart';
+import 'package:delivery_marketplace_client/features/customer_addresses/customer_addresses_service.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -11,11 +12,13 @@ final class CustomerFavoritesOffersScreen extends StatefulWidget {
     required this.catalogService,
     required this.favoritesService,
     required this.searchService,
+    required this.addressesService,
   });
 
   final CustomerCatalogService catalogService;
   final CustomerFavoritesService favoritesService;
   final CustomerSearchService searchService;
+  final CustomerAddressesGateway addressesService;
 
   @override
   State<CustomerFavoritesOffersScreen> createState() =>
@@ -28,9 +31,103 @@ final class _CustomerFavoritesOffersScreenState
   List<CustomerFavorite> _favorites = const [];
   List<CustomerCatalogStore> _stores = const [];
   List<CustomerSearchResult> _products = const [];
+  List<CustomerAddress> _addresses = const [];
+  List<CustomerEligibleOffer> _offers = const [];
+  int? _selectedAddressId;
   bool _loading = true;
+  bool _offersLoading = false;
+  bool _offersUnavailable = false;
   bool _working = false;
   String? _error;
+
+  String _minorAmount(String minor, String currency) {
+    final value = BigInt.parse(minor).toString();
+    if (currency == 'LBP') return value;
+    final padded = value.padLeft(3, '0');
+    final whole = padded
+        .substring(0, padded.length - 2)
+        .replaceFirst(RegExp(r'^0+(?=.)'), '');
+    return '$whole.${padded.substring(padded.length - 2)}';
+  }
+
+  String _percentage(String numerator, String denominator) {
+    final top = BigInt.parse(numerator) * BigInt.from(10000);
+    final bottom = BigInt.parse(denominator);
+    final rounded = (top + (bottom ~/ BigInt.from(2))) ~/ bottom;
+    final whole = rounded ~/ BigInt.from(100);
+    final fraction = (rounded % BigInt.from(100)).toString().padLeft(2, '0');
+    return fraction == '00' ? '$whole' : '$whole.$fraction';
+  }
+
+  String _benefitText(CustomerOfferBenefit benefit, AppLocalizations l10n) {
+    switch (benefit.type) {
+      case 'percentage_discount':
+        return l10n.customerOfferPercentageBenefit(
+          _percentage(benefit.numerator!, benefit.denominator!),
+        );
+      case 'fixed_discount':
+        return l10n.customerOfferFixedBenefit(
+          _minorAmount(benefit.amountMinor!, benefit.currency!),
+          benefit.currency!,
+        );
+      case 'buy_x_get_y':
+        switch (benefit.benefitKind) {
+          case 'free':
+            return l10n.customerOfferBuyXGetYFreeBenefit(
+              benefit.buyQuantity!,
+              benefit.getQuantity!,
+            );
+          case 'percentage':
+            return l10n.customerOfferBuyXGetYPercentageBenefit(
+              benefit.buyQuantity!,
+              benefit.getQuantity!,
+              _percentage(benefit.numerator!, benefit.denominator!),
+            );
+          case 'fixed':
+            return l10n.customerOfferBuyXGetYFixedBenefit(
+              benefit.buyQuantity!,
+              benefit.getQuantity!,
+              _minorAmount(benefit.amountMinor!, benefit.currency!),
+              benefit.currency!,
+            );
+        }
+      case 'free_delivery':
+        return l10n.customerOfferFreeDeliveryBenefit;
+      case 'discounted_delivery':
+        if (benefit.valueKind == 'percentage') {
+          return l10n.customerOfferDeliveryPercentageBenefit(
+            _percentage(benefit.numerator!, benefit.denominator!),
+          );
+        }
+        return l10n.customerOfferDeliveryFixedBenefit(
+          _minorAmount(benefit.amountMinor!, benefit.currency!),
+          benefit.currency!,
+        );
+    }
+    return l10n.customerOffersUnavailable;
+  }
+
+  String _conditionText(
+    CustomerOfferCondition condition,
+    AppLocalizations l10n,
+  ) {
+    return switch (condition) {
+      CustomerOfferMinimumOrderCondition() =>
+        l10n.customerOfferMinimumOrderCondition(
+          _minorAmount(condition.minimumOrderMinor, condition.currency),
+          condition.currency,
+        ),
+      CustomerOfferBuyXGetYCondition() => l10n.customerOfferBuyXGetYCondition(
+        condition.buyQuantity,
+        condition.getQuantity,
+      ),
+      CustomerOfferDeliveryCondition(kind: 'freeDelivery') =>
+        l10n.customerOfferFreeDeliveryCondition,
+      CustomerOfferDeliveryCondition(kind: 'discountedDelivery') =>
+        l10n.customerOfferDiscountedDeliveryCondition,
+      _ => l10n.customerOffersUnavailable,
+    };
+  }
 
   @override
   void initState() {
@@ -61,6 +158,21 @@ final class _CustomerFavoritesOffersScreenState
         _loading = false;
         _working = false;
       });
+      try {
+        final addresses = await widget.addressesService.listOwnAddresses();
+        if (!mounted) return;
+        setState(() {
+          _addresses = addresses;
+          _offersUnavailable = false;
+        });
+      } catch (_) {
+        if (mounted) {
+          setState(() {
+            _addresses = const [];
+            _offersUnavailable = true;
+          });
+        }
+      }
     } catch (_) {
       if (mounted)
         setState(() {
@@ -68,6 +180,32 @@ final class _CustomerFavoritesOffersScreenState
           _working = false;
           _error = 'load';
         });
+    }
+  }
+
+  Future<void> _selectAddress(int? addressId) async {
+    setState(() {
+      _selectedAddressId = addressId;
+      _offers = const [];
+      _offersLoading = addressId != null;
+      _offersUnavailable = false;
+    });
+    if (addressId == null) return;
+    try {
+      final offers = await widget.favoritesService.listEligibleOffers(
+        addressId,
+      );
+      if (!mounted || _selectedAddressId != addressId) return;
+      setState(() {
+        _offers = offers;
+        _offersLoading = false;
+      });
+    } catch (_) {
+      if (!mounted || _selectedAddressId != addressId) return;
+      setState(() {
+        _offersLoading = false;
+        _offersUnavailable = true;
+      });
     }
   }
 
@@ -251,10 +389,86 @@ final class _CustomerFavoritesOffersScreenState
                   l10n.customerOffersTitle,
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
-                Text(
-                  l10n.customerOffersUnavailable,
-                  key: const Key('customer-offers-unavailable'),
-                ),
+                Text(l10n.customerOffersSubtitle),
+                if (_addresses.isNotEmpty)
+                  DropdownButtonFormField<int>(
+                    key: const Key('customer-offers-address-selector'),
+                    initialValue: _selectedAddressId,
+                    decoration: InputDecoration(
+                      labelText: l10n.customerOffersAddressLabel,
+                    ),
+                    items: [
+                      for (final address in _addresses)
+                        DropdownMenuItem(
+                          value: address.addressId,
+                          child: Text(address.label),
+                        ),
+                    ],
+                    onChanged: _selectAddress,
+                  )
+                else
+                  Text(
+                    _offersUnavailable
+                        ? l10n.customerOffersUnavailable
+                        : l10n.customerOffersNoAddress,
+                    key: const Key('customer-offers-unavailable'),
+                  ),
+                if (_offersLoading)
+                  const Center(
+                    child: CircularProgressIndicator(
+                      key: Key('customer-offers-loading'),
+                    ),
+                  ),
+                if (_offersUnavailable && _addresses.isNotEmpty)
+                  Text(
+                    l10n.customerOffersUnavailable,
+                    key: const Key('customer-offers-unavailable'),
+                  ),
+                if (!_offersLoading &&
+                    !_offersUnavailable &&
+                    _selectedAddressId != null &&
+                    _offers.isEmpty)
+                  Text(
+                    l10n.customerOffersEmpty,
+                    key: const Key('customer-offers-empty'),
+                  ),
+                for (final offer in _offers)
+                  ListTile(
+                    key: Key('customer-offer-row-${offer.promotionVersionId}'),
+                    title: Text(offer.name),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _benefitText(offer.benefit, l10n),
+                          key: Key(
+                            'customer-offer-benefit-${offer.promotionVersionId}',
+                          ),
+                        ),
+                        for (final condition in offer.conditions)
+                          if (!(condition.type == 'buy_x_get_y' &&
+                                  offer.benefit.type == 'buy_x_get_y') &&
+                              !(condition.type == 'delivery' &&
+                                  (offer.benefit.type == 'free_delivery' ||
+                                      offer.benefit.type ==
+                                          'discounted_delivery')))
+                            Text(
+                              _conditionText(condition, l10n),
+                              key: Key(
+                                'customer-offer-condition-${offer.promotionVersionId}-${condition.type}',
+                              ),
+                            ),
+                        Text(
+                          offer.requiresCartQuote
+                              ? l10n.customerOfferCheckAtQuote
+                              : l10n.customerOfferAvailable,
+                          key: Key(
+                            'customer-offer-applicability-${offer.promotionVersionId}',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
     );
