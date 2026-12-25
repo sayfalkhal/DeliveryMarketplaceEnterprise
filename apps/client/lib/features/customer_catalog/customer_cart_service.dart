@@ -1,5 +1,9 @@
 import 'package:delivery_marketplace_client/core/network/api_client.dart';
 
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+
 final class CustomerCartLine {
   const CustomerCartLine({
     required this.cartLineId,
@@ -107,21 +111,122 @@ final class CustomerCartPrice {
   }
 }
 
+final class CustomerCustomCartLine {
+  const CustomerCustomCartLine({
+    required this.customLineId,
+    required this.sourceStoreName,
+    required this.description,
+    required this.imageId,
+    required this.quantity,
+    required this.customerNote,
+  });
+
+  final int customLineId;
+  final String sourceStoreName;
+  final String? description;
+  final String? imageId;
+  final int quantity;
+  final String customerNote;
+
+  factory CustomerCustomCartLine.fromJson(Object? value) {
+    if (value is! Map<String, dynamic> ||
+        value.keys.toSet().difference(const {
+          'customLineId',
+          'sourceStoreName',
+          'description',
+          'imageId',
+          'quantity',
+          'customerNote',
+          'pricingStatus',
+        }).isNotEmpty ||
+        value['customLineId'] is! int ||
+        (value['customLineId'] as int) <= 0 ||
+        value['sourceStoreName'] is! String ||
+        (value['sourceStoreName'] as String).trim().isEmpty ||
+        (value['description'] != null && value['description'] is! String) ||
+        (value['imageId'] != null &&
+            (value['imageId'] is! String ||
+                !RegExp(r'^[0-9a-f]{32}$')
+                    .hasMatch(value['imageId'] as String))) ||
+        value['quantity'] is! int ||
+        (value['quantity'] as int) < 1 ||
+        (value['quantity'] as int) > 99 ||
+        value['customerNote'] is! String ||
+        value['pricingStatus'] != 'unknown' ||
+        ((value['description'] as String?)?.trim().isEmpty ?? true) &&
+            value['imageId'] == null) {
+      throw const ApiProtocolException();
+    }
+    return CustomerCustomCartLine(
+      customLineId: value['customLineId'] as int,
+      sourceStoreName: value['sourceStoreName'] as String,
+      description: value['description'] as String?,
+      imageId: value['imageId'] as String?,
+      quantity: value['quantity'] as int,
+      customerNote: value['customerNote'] as String,
+    );
+  }
+}
+
+final class CustomerCustomImageSelection {
+  const CustomerCustomImageSelection(this.bytes, this.contentType);
+
+  final Uint8List bytes;
+  final String contentType;
+}
+
+abstract interface class CustomerCustomImagePicker {
+  Future<CustomerCustomImageSelection?> pickImage();
+}
+
+final class FilePickerCustomerCustomImagePicker
+    implements CustomerCustomImagePicker {
+  const FilePickerCustomerCustomImagePicker();
+
+  @override
+  Future<CustomerCustomImageSelection?> pickImage() async {
+    final file = await FilePicker.pickFile(type: FileType.image);
+    if (file == null) return null;
+    final extension = (file.extension ?? file.name.split('.').last)
+        .toLowerCase();
+    final contentType = switch (extension) {
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      _ => null,
+    };
+    final bytes = await file.readAsBytes();
+    if (contentType == null || bytes.isEmpty) {
+      throw const ApiProtocolException();
+    }
+    return CustomerCustomImageSelection(bytes, contentType);
+  }
+}
+
 final class CustomerCart {
-  const CustomerCart({required this.version, required this.lines});
+  const CustomerCart({
+    required this.version,
+    required this.lines,
+    this.customLines = const [],
+  });
   final int version;
   final List<CustomerCartLine> lines;
+  final List<CustomerCustomCartLine> customLines;
 
   factory CustomerCart.fromJson(Object? value) {
     if (value is! Map<String, dynamic> ||
         value['version'] is! int ||
-        value['lines'] is! List) {
+        value['lines'] is! List ||
+        (value['customLines'] != null && value['customLines'] is! List)) {
       throw const ApiProtocolException();
     }
     return CustomerCart(
       version: value['version'] as int,
       lines: (value['lines'] as List)
           .map(CustomerCartLine.fromJson)
+          .toList(growable: false),
+      customLines: (value['customLines'] as List? ?? const [])
+          .map(CustomerCustomCartLine.fromJson)
           .toList(growable: false),
     );
   }
@@ -183,6 +288,131 @@ final class CustomerCartService {
       authenticated: true,
     );
     return CustomerCart.fromJson(_responseCart(response));
+  }
+
+  Future<String> uploadCustomItemImage(
+    Uint8List bytes,
+    String contentType,
+  ) async {
+    if (bytes.isEmpty ||
+        !const {
+          'image/jpeg',
+          'image/png',
+          'image/webp',
+        }.contains(contentType)) {
+      throw const ApiProtocolException();
+    }
+    final response = await _api.postBytes(
+      '/api/customer/cart/custom-item-images',
+      bytes,
+      contentType: contentType,
+      authenticated: true,
+    );
+    final imageId = response['imageId'];
+    if (imageId is! String || !RegExp(r'^[0-9a-f]{32}$').hasMatch(imageId)) {
+      throw const ApiProtocolException();
+    }
+    return imageId;
+  }
+
+  Future<Uint8List> customItemImage(String imageId) {
+    if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(imageId)) {
+      throw const ApiProtocolException();
+    }
+    return _api.getBytes(
+      '/api/customer/cart/custom-item-images/$imageId',
+      authenticated: true,
+    );
+  }
+
+  Future<CustomerCart> addCustomLine({
+    required int expectedVersion,
+    required String sourceStoreName,
+    required String? description,
+    required String? imageId,
+    required int quantity,
+    required String customerNote,
+  }) async {
+    final payload = _customLinePayload(
+      expectedVersion: expectedVersion,
+      sourceStoreName: sourceStoreName,
+      description: description,
+      imageId: imageId,
+      quantity: quantity,
+      customerNote: customerNote,
+    );
+    final response = await _api.postJson('/api/customer/cart/custom-lines', {
+      ...payload,
+    }, authenticated: true);
+    return CustomerCart.fromJson(_responseCart(response));
+  }
+
+  Future<CustomerCart> updateCustomLine({
+    required int version,
+    required CustomerCustomCartLine line,
+    required String sourceStoreName,
+    required String? description,
+    required String? imageId,
+    required int quantity,
+    required String customerNote,
+  }) async {
+    final payload = _customLinePayload(
+      expectedVersion: version,
+      sourceStoreName: sourceStoreName,
+      description: description,
+      imageId: imageId,
+      quantity: quantity,
+      customerNote: customerNote,
+    );
+    final response = await _api.patchJson(
+      '/api/customer/cart/custom-lines/${line.customLineId}',
+      payload,
+      authenticated: true,
+    );
+    return CustomerCart.fromJson(_responseCart(response));
+  }
+
+  Future<CustomerCart> removeCustomLine({
+    required int version,
+    required CustomerCustomCartLine line,
+  }) async {
+    if (version < 0 || line.customLineId <= 0) {
+      throw const ApiProtocolException();
+    }
+    final response = await _api.deleteJson(
+      '/api/customer/cart/custom-lines/${line.customLineId}?expectedVersion=$version',
+      authenticated: true,
+    );
+    return CustomerCart.fromJson(_responseCart(response));
+  }
+
+  Map<String, Object?> _customLinePayload({
+    required int expectedVersion,
+    required String sourceStoreName,
+    required String? description,
+    required String? imageId,
+    required int quantity,
+    required String customerNote,
+  }) {
+    final storeName = sourceStoreName.trim();
+    final cleanDescription = description?.trim();
+    if (expectedVersion < 0 ||
+        storeName.isEmpty ||
+        (cleanDescription?.isEmpty ?? true) && imageId == null ||
+        (imageId != null && !RegExp(r'^[0-9a-f]{32}$').hasMatch(imageId)) ||
+        quantity < 1 ||
+        quantity > 99 ||
+        customerNote.trim().length > 500) {
+      throw const ApiProtocolException();
+    }
+    return {
+      'expectedVersion': expectedVersion,
+      'sourceStoreName': storeName,
+      if (cleanDescription?.isNotEmpty == true) 'description': cleanDescription,
+      if (imageId != null) 'imageId': imageId,
+      'quantity': quantity,
+      'customerNote': customerNote.trim(),
+    };
   }
 
   static Object? _responseCart(Map<String, dynamic> response) => response;

@@ -119,6 +119,7 @@ void main() {
           '0029_customer_favorites.sql',
           '0030_customer_cart.sql',
           '0031_customer_offer_segments.sql',
+          '0032_customer_custom_cart_items.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -138,6 +139,8 @@ void main() {
           'catalog_product_variants',
           'catalog_products',
           'customer_addresses',
+          'customer_cart_custom_item_images',
+          'customer_cart_custom_lines',
           'customer_cart_lines',
           'customer_carts',
           'customer_favorites',
@@ -209,6 +212,7 @@ void main() {
           '0029_customer_favorites.sql',
           '0030_customer_cart.sql',
           '0031_customer_offer_segments.sql',
+          '0032_customer_custom_cart_items.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -224,6 +228,8 @@ void main() {
           'catalog_product_variants',
           'catalog_products',
           'customer_addresses',
+          'customer_cart_custom_item_images',
+          'customer_cart_custom_lines',
           'customer_cart_lines',
           'customer_carts',
           'customer_favorites',
@@ -272,7 +278,7 @@ void main() {
   );
 
   test(
-    'applies customer cart after an existing 0031 schema without data loss',
+    'applies 0030 then 0032 after existing 0031 without data loss',
     () async {
       final settings = _connectionSettingsFromEnvironment({
         ...Platform.environment,
@@ -294,7 +300,10 @@ void main() {
         await for (final entity in sourceMigrations.list()) {
           if (entity is! File ||
               !entity.path.endsWith('.sql') ||
-              entity.uri.pathSegments.last == '0030_customer_cart.sql') {
+              const {
+                '0030_customer_cart.sql',
+                '0032_customer_custom_cart_items.sql',
+              }.contains(entity.uri.pathSegments.last)) {
             continue;
           }
           await entity.copy(
@@ -313,6 +322,10 @@ void main() {
         expect(
           await _readVersions(connection),
           isNot(contains('0030_customer_cart.sql')),
+        );
+        expect(
+          await _readVersions(connection),
+          isNot(contains('0032_customer_custom_cart_items.sql')),
         );
 
         final customerRole = await connection.execute(
@@ -356,6 +369,11 @@ void main() {
 
         await File('lib/database/migrations/0030_customer_cart.sql')
             .copy('${temporaryMigrations.path}/0030_customer_cart.sql');
+        await File(
+          'lib/database/migrations/0032_customer_custom_cart_items.sql',
+        ).copy(
+          '${temporaryMigrations.path}/0032_customer_custom_cart_items.sql',
+        );
         await applyMigrations(
           connection: connection,
           migrationsDirectory: temporaryMigrations,
@@ -369,6 +387,10 @@ void main() {
           contains('0031_customer_offer_segments.sql'),
         );
         expect(
+          await _readVersions(connection),
+          contains('0032_customer_custom_cart_items.sql'),
+        );
+        expect(
           (await connection.execute('''
           SELECT COUNT(*) FROM customer_promotion_segment_memberships
           WHERE segment_key='fixture-upgrade'
@@ -378,6 +400,12 @@ void main() {
         expect(
           (await connection.execute("SELECT to_regclass('customer_carts')"))
               .single[0],
+          isNotNull,
+        );
+        expect(
+          (await connection.execute(
+            "SELECT to_regclass('customer_cart_custom_lines')",
+          )).single[0],
           isNotNull,
         );
 
@@ -392,6 +420,13 @@ void main() {
         '''),
         );
         expect(cartVersionRows.single[0], 1);
+        final customCartVersionRows = await connection.execute(
+          Sql.named('''
+          SELECT COUNT(*) FROM schema_migrations
+          WHERE version='0032_customer_custom_cart_items.sql'
+        '''),
+        );
+        expect(customCartVersionRows.single[0], 1);
         expect(
           (await connection.execute('''
           SELECT COUNT(*) FROM customer_promotion_segment_memberships

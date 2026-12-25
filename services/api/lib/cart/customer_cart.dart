@@ -84,14 +84,64 @@ class CustomerCartPrice {
 }
 
 class CustomerCart {
-  const CustomerCart({required this.version, required this.lines});
+  const CustomerCart({
+    required this.version,
+    required this.lines,
+    this.customLines = const [],
+  });
 
   final int version;
   final List<CustomerCartLine> lines;
+  final List<CustomerCustomCartLine> customLines;
 
   Map<String, Object?> toJson() => {
     'version': version,
     'lines': [for (final line in lines) line.toJson()],
+    'customLines': [for (final line in customLines) line.toJson()],
+  };
+}
+
+class CustomerCustomCartLineInput {
+  const CustomerCustomCartLineInput({
+    required this.sourceStoreName,
+    required this.quantity,
+    this.description,
+    this.imageId,
+    this.customerNote = '',
+  });
+
+  final String sourceStoreName;
+  final String? description;
+  final String? imageId;
+  final int quantity;
+  final String customerNote;
+}
+
+class CustomerCustomCartLine {
+  const CustomerCustomCartLine({
+    required this.customLineId,
+    required this.sourceStoreName,
+    required this.description,
+    required this.imageId,
+    required this.quantity,
+    required this.customerNote,
+  });
+
+  final int customLineId;
+  final String sourceStoreName;
+  final String? description;
+  final String? imageId;
+  final int quantity;
+  final String customerNote;
+
+  Map<String, Object?> toJson() => {
+    'customLineId': customLineId,
+    'sourceStoreName': sourceStoreName,
+    'description': description,
+    'imageId': imageId,
+    'quantity': quantity,
+    'customerNote': customerNote,
+    'pricingStatus': 'unknown',
   };
 }
 
@@ -109,4 +159,16 @@ class CustomerCartLineNotFoundException implements Exception {
 
 class CustomerCartItemUnavailableException implements Exception {
   const CustomerCartItemUnavailableException();
+}
+
+class CustomerCustomCartLineNotFoundException implements Exception {
+  const CustomerCustomCartLineNotFoundException();
+}
+
+class CustomerCustomCartImageNotFoundException implements Exception {
+  const CustomerCustomCartImageNotFoundException();
+}
+
+class CustomerCustomCartImageConsistencyException implements Exception {
+  const CustomerCustomCartImageConsistencyException();
 }
