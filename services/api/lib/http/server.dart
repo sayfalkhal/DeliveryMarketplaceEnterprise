@@ -36,6 +36,7 @@ import 'pricing/quotes/quote_routes.dart';
 import 'customer_addresses/customer_addresses_routes.dart';
 import 'customer_discovery/customer_nearby_stores_routes.dart';
 import 'cart/customer_cart_routes.dart';
+import 'cart/customer_custom_cart_routes.dart';
 import 'favorites/customer_favorites_routes.dart';
 import 'promotions/customer_offers_routes.dart';
 import 'promotions/customer_promotion_segment_routes.dart';
@@ -68,6 +69,7 @@ Future<HttpServer> startApiServer({
   CustomerAddressesRoutes? customerAddressesRoutes,
   CustomerNearbyStoresRoutes? customerNearbyStoresRoutes,
   CustomerCartRoutes? customerCartRoutes,
+  CustomerCustomCartRoutes? customerCustomCartRoutes,
   CustomerFavoritesRoutes? customerFavoritesRoutes,
   CustomerOffersRoutes? customerOffersRoutes,
   CustomerPromotionSegmentRoutes? customerPromotionSegmentRoutes,
@@ -133,6 +135,7 @@ Future<HttpServer> startApiServer({
         customerAddressesRoutes,
         customerNearbyStoresRoutes,
         customerCartRoutes,
+        customerCustomCartRoutes,
         customerFavoritesRoutes,
         customerOffersRoutes,
         customerPromotionSegmentRoutes,
@@ -172,6 +175,7 @@ Future<void> _handleRequest(
   CustomerAddressesRoutes? customerAddressesRoutes,
   CustomerNearbyStoresRoutes? customerNearbyStoresRoutes,
   CustomerCartRoutes? customerCartRoutes,
+  CustomerCustomCartRoutes? customerCustomCartRoutes,
   CustomerFavoritesRoutes? customerFavoritesRoutes,
   CustomerOffersRoutes? customerOffersRoutes,
   CustomerPromotionSegmentRoutes? customerPromotionSegmentRoutes,
@@ -318,6 +322,10 @@ Future<void> _handleRequest(
     final isCustomerCartRoute =
         activeCustomerCartRoutes != null &&
         activeCustomerCartRoutes.matches(request);
+    final activeCustomerCustomCartRoutes = customerCustomCartRoutes;
+    final isCustomerCustomCartRoute =
+        activeCustomerCustomCartRoutes != null &&
+        activeCustomerCustomCartRoutes.matches(request);
     final activeCustomerFavoritesRoutes = customerFavoritesRoutes;
     final isCustomerFavoritesRoute =
         activeCustomerFavoritesRoutes != null &&
@@ -585,6 +593,11 @@ Future<void> _handleRequest(
 
     if (isCustomerCartRoute) {
       await activeCustomerCartRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isCustomerCustomCartRoute) {
+      await activeCustomerCustomCartRoutes.handle(request, claims: claims);
       return;
     }
 

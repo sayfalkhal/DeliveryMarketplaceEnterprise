@@ -153,6 +153,117 @@ class CustomerCartRepository {
     return _readWith(tx, cartId, nextVersion);
   });
 
+  Future<CustomerCart> addCustomLine({
+    required int customerAccountId,
+    required int expectedVersion,
+    required CustomerCustomCartLineInput input,
+  }) => _connection.runTx((tx) async {
+    final (cartId, version) = await _lockCart(tx, customerAccountId);
+    if (version != expectedVersion) throw const CustomerCartConflictException();
+    await _requireOwnedCustomImage(
+      tx,
+      customerAccountId: customerAccountId,
+      imageId: input.imageId,
+    );
+    await tx.execute(
+      Sql.named('''
+        INSERT INTO customer_cart_custom_lines
+          (cart_id, customer_account_id, source_store_name, item_description,
+           image_id, quantity, customer_note)
+        VALUES (@cartId, @customerAccountId, @sourceStoreName, @description,
+                @imageId, @quantity, @customerNote)
+      '''),
+      parameters: {
+        'cartId': cartId,
+        'customerAccountId': customerAccountId,
+        'sourceStoreName': input.sourceStoreName,
+        'description': input.description,
+        'imageId': input.imageId,
+        'quantity': input.quantity,
+        'customerNote': input.customerNote,
+      },
+    );
+    final nextVersion = await _incrementVersion(tx, cartId);
+    return _readWith(tx, cartId, nextVersion);
+  });
+
+  Future<CustomerCart> updateCustomLine({
+    required int customerAccountId,
+    required int expectedVersion,
+    required int customLineId,
+    required CustomerCustomCartLineInput input,
+  }) => _connection.runTx((tx) async {
+    final (cartId, version) = await _lockCart(tx, customerAccountId);
+    if (version != expectedVersion) throw const CustomerCartConflictException();
+    await _requireOwnedCustomImage(
+      tx,
+      customerAccountId: customerAccountId,
+      imageId: input.imageId,
+    );
+    final rows = await tx.execute(
+      Sql.named('''
+        UPDATE customer_cart_custom_lines
+        SET source_store_name=@sourceStoreName,
+            item_description=@description,
+            image_id=@imageId,
+            quantity=@quantity,
+            customer_note=@customerNote,
+            updated_at=now()
+        WHERE cart_id=@cartId AND custom_line_id=@customLineId
+        RETURNING custom_line_id
+      '''),
+      parameters: {
+        'cartId': cartId,
+        'customLineId': customLineId,
+        'sourceStoreName': input.sourceStoreName,
+        'description': input.description,
+        'imageId': input.imageId,
+        'quantity': input.quantity,
+        'customerNote': input.customerNote,
+      },
+    );
+    if (rows.isEmpty) throw const CustomerCustomCartLineNotFoundException();
+    final nextVersion = await _incrementVersion(tx, cartId);
+    return _readWith(tx, cartId, nextVersion);
+  });
+
+  Future<CustomerCart> removeCustomLine({
+    required int customerAccountId,
+    required int expectedVersion,
+    required int customLineId,
+  }) => _connection.runTx((tx) async {
+    final (cartId, version) = await _lockCart(tx, customerAccountId);
+    if (version != expectedVersion) throw const CustomerCartConflictException();
+    final rows = await tx.execute(
+      Sql.named('''
+        DELETE FROM customer_cart_custom_lines
+        WHERE cart_id=@cartId AND custom_line_id=@customLineId
+        RETURNING custom_line_id
+      '''),
+      parameters: {'cartId': cartId, 'customLineId': customLineId},
+    );
+    if (rows.isEmpty) throw const CustomerCustomCartLineNotFoundException();
+    final nextVersion = await _incrementVersion(tx, cartId);
+    return _readWith(tx, cartId, nextVersion);
+  });
+
+  Future<void> _requireOwnedCustomImage(
+    Session tx, {
+    required int customerAccountId,
+    required String? imageId,
+  }) async {
+    if (imageId == null) return;
+    final rows = await tx.execute(
+      Sql.named('''
+        SELECT image_id FROM customer_cart_custom_item_images
+        WHERE image_id=@imageId AND customer_account_id=@customerAccountId
+        FOR KEY SHARE
+      '''),
+      parameters: {'imageId': imageId, 'customerAccountId': customerAccountId},
+    );
+    if (rows.isEmpty) throw const CustomerCustomCartImageNotFoundException();
+  }
+
   Future<(int, int)> _ensureCart(Session executor, int accountId) async {
     await executor.execute(
       Sql.named('''INSERT INTO customer_carts(customer_account_id)
@@ -248,6 +359,16 @@ class CustomerCartRepository {
             );
       }
     }
+    final customRows = await executor.execute(
+      Sql.named('''
+        SELECT custom_line_id, source_store_name, item_description,
+               image_id, quantity, customer_note
+        FROM customer_cart_custom_lines
+        WHERE cart_id=@cartId
+        ORDER BY custom_line_id
+      '''),
+      parameters: {'cartId': cartId},
+    );
     return CustomerCart(
       version: version,
       lines: [
@@ -266,6 +387,17 @@ class CustomerCartRepository {
             customerNote: line.customerNote,
             available: line.available,
             prices: List.unmodifiable(prices[line.cartLineId] ?? const []),
+          ),
+      ],
+      customLines: [
+        for (final row in customRows)
+          CustomerCustomCartLine(
+            customLineId: row[0] as int,
+            sourceStoreName: row[1] as String,
+            description: row[2] as String?,
+            imageId: row[3] as String?,
+            quantity: row[4] as int,
+            customerNote: row[5] as String,
           ),
       ],
     );
