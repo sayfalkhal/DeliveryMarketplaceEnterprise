@@ -86,6 +86,30 @@ void main() {
         );
         expect(approvalPermissionGrants.single[0], 0);
 
+        final checkoutSettingsPermissions = await firstConnection.execute(
+          """SELECT action_key FROM permissions
+            WHERE screen_key = 'admin.checkout.settings'
+            ORDER BY action_key""",
+        );
+        expect(checkoutSettingsPermissions.map((row) => row[0]).toList(), [
+          'edit',
+          'view',
+        ]);
+        final checkoutSettingsGrants = await firstConnection.execute(
+          """SELECT role_row.role_key, permission_row.action_key
+            FROM role_permission_grants grant_row
+            JOIN roles role_row ON role_row.role_id = grant_row.role_id
+            JOIN permissions permission_row
+              ON permission_row.permission_id = grant_row.permission_id
+            WHERE permission_row.screen_key = 'admin.checkout.settings'""",
+        );
+        expect(
+          checkoutSettingsGrants
+              .map((row) => '${row[0]}:${row[1]}')
+              .toSet(),
+          {'super_admin:edit', 'super_admin:view'},
+        );
+
         final firstRunVersions = await _readVersions(firstConnection);
         expect(firstRunVersions, [
           '0001_baseline.sql',
@@ -121,6 +145,7 @@ void main() {
           '0031_customer_offer_segments.sql',
           '0032_customer_custom_cart_items.sql',
           '0033_customer_checkout_quote_context.sql',
+          '0034_checkout_policy_settings.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -139,6 +164,7 @@ void main() {
           'catalog_product_media',
           'catalog_product_variants',
           'catalog_products',
+          'checkout_policy_settings',
           'customer_addresses',
           'customer_cart_custom_item_images',
           'customer_cart_custom_lines',
@@ -216,6 +242,7 @@ void main() {
           '0031_customer_offer_segments.sql',
           '0032_customer_custom_cart_items.sql',
           '0033_customer_checkout_quote_context.sql',
+          '0034_checkout_policy_settings.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -230,6 +257,7 @@ void main() {
           'catalog_product_media',
           'catalog_product_variants',
           'catalog_products',
+          'checkout_policy_settings',
           'customer_addresses',
           'customer_cart_custom_item_images',
           'customer_cart_custom_lines',

@@ -53,7 +53,7 @@ final class CustomerCheckoutRoutes {
         return await _respond(
           request.response,
           HttpStatus.ok,
-          _service.options,
+          await _service.readOptions(),
         );
       }
       if (request.uri.path == _quotePath) {

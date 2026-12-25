@@ -37,6 +37,7 @@ import 'customer_addresses/customer_addresses_routes.dart';
 import 'customer_discovery/customer_nearby_stores_routes.dart';
 import 'cart/customer_cart_routes.dart';
 import 'customer_checkout/customer_checkout_routes.dart';
+import 'checkout/admin_checkout_settings_routes.dart';
 import 'cart/customer_custom_cart_routes.dart';
 import 'favorites/customer_favorites_routes.dart';
 import 'promotions/customer_offers_routes.dart';
@@ -72,6 +73,7 @@ Future<HttpServer> startApiServer({
   CustomerCartRoutes? customerCartRoutes,
   CustomerCustomCartRoutes? customerCustomCartRoutes,
   CustomerCheckoutRoutes? customerCheckoutRoutes,
+  AdminCheckoutSettingsRoutes? adminCheckoutSettingsRoutes,
   CustomerFavoritesRoutes? customerFavoritesRoutes,
   CustomerOffersRoutes? customerOffersRoutes,
   CustomerPromotionSegmentRoutes? customerPromotionSegmentRoutes,
@@ -139,6 +141,7 @@ Future<HttpServer> startApiServer({
         customerCartRoutes,
         customerCustomCartRoutes,
         customerCheckoutRoutes,
+        adminCheckoutSettingsRoutes,
         customerFavoritesRoutes,
         customerOffersRoutes,
         customerPromotionSegmentRoutes,
@@ -180,6 +183,7 @@ Future<void> _handleRequest(
   CustomerCartRoutes? customerCartRoutes,
   CustomerCustomCartRoutes? customerCustomCartRoutes,
   CustomerCheckoutRoutes? customerCheckoutRoutes,
+  AdminCheckoutSettingsRoutes? adminCheckoutSettingsRoutes,
   CustomerFavoritesRoutes? customerFavoritesRoutes,
   CustomerOffersRoutes? customerOffersRoutes,
   CustomerPromotionSegmentRoutes? customerPromotionSegmentRoutes,
@@ -334,6 +338,10 @@ Future<void> _handleRequest(
     final isCustomerCheckoutRoute =
         activeCustomerCheckoutRoutes != null &&
         activeCustomerCheckoutRoutes.matches(request);
+    final activeAdminCheckoutSettingsRoutes = adminCheckoutSettingsRoutes;
+    final isAdminCheckoutSettingsRoute =
+        activeAdminCheckoutSettingsRoutes != null &&
+        activeAdminCheckoutSettingsRoutes.matches(request);
     final activeCustomerFavoritesRoutes = customerFavoritesRoutes;
     final isCustomerFavoritesRoute =
         activeCustomerFavoritesRoutes != null &&
@@ -357,6 +365,7 @@ Future<void> _handleRequest(
     final isProtectedRoute =
         isAdminIdentityRoute ||
         isAdminManagementRoute ||
+        isAdminCheckoutSettingsRoute ||
         isStoreManagementRoute ||
         isBranchManagementRoute ||
         isStoreMediaManagementRoute ||
@@ -414,6 +423,8 @@ Future<void> _handleRequest(
 
     if (claims == null ||
         ((isAdminIdentityRoute || isAdminManagementRoute) &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isAdminCheckoutSettingsRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
         (isStoreManagementRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
@@ -611,6 +622,14 @@ Future<void> _handleRequest(
 
     if (isCustomerCheckoutRoute) {
       await activeCustomerCheckoutRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isAdminCheckoutSettingsRoute) {
+      await activeAdminCheckoutSettingsRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
       return;
     }
 

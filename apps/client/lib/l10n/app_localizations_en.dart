@@ -1505,4 +1505,131 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get customerOfferFixedPerEligibleUnit =>
       'Fixed benefit is counted per eligible unit.';
+
+  @override
+  String get checkoutSettingsTitle => 'Checkout settings';
+
+  @override
+  String get checkoutSettingsLoadFailed => 'Could not load checkout settings.';
+
+  @override
+  String get checkoutSettingsConfirmationUnavailable =>
+      'These settings expose customer choices only. Order confirmation remains unavailable until its order flow is implemented.';
+
+  @override
+  String checkoutSettingsRevision(Object revision) =>
+      'Settings revision: $revision';
+
+  @override
+  String get checkoutSettingsPayment => 'Cash on delivery';
+
+  @override
+  String get checkoutSettingsPaymentHelp =>
+      'Choose which currencies customers may select for cash on delivery. No payment is collected electronically.';
+
+  @override
+  String get checkoutSettingsDelivery => 'Delivery timing';
+
+  @override
+  String get checkoutSettingsDeliveryHelp =>
+      'Immediate and scheduled delivery are independent options. Disabled or incomplete options stay unavailable.';
+
+  @override
+  String get checkoutSettingsImmediate => 'Allow immediate delivery';
+
+  @override
+  String get checkoutSettingsScheduled => 'Allow scheduled delivery';
+
+  @override
+  String get checkoutSettingsTimezone => 'Timezone: Asia/Beirut';
+
+  @override
+  String get checkoutSettingsWindows => 'Available local time windows';
+
+  @override
+  String get checkoutSettingsWindowHelp =>
+      'Use 24-hour HH:mm times. Add every window customers may choose.';
+
+  @override
+  String get checkoutSettingsAddWindow => 'Add time window';
+
+  @override
+  String get checkoutSettingsMinimumLead => 'Minimum advance notice';
+
+  @override
+  String get checkoutSettingsMinutes => 'Minutes';
+
+  @override
+  String get checkoutSettingsMaximumDays => 'Maximum booking horizon';
+
+  @override
+  String get checkoutSettingsDays => 'Days ahead';
+
+  @override
+  String get checkoutSettingsWeekday => 'Weekday';
+
+  @override
+  String get checkoutSettingsStart => 'Start';
+
+  @override
+  String get checkoutSettingsEnd => 'End';
+
+  @override
+  String get checkoutSettingsRemoveWindow => 'Remove window';
+
+  @override
+  String get checkoutSettingsUnknownPrice => 'Custom items without a price';
+
+  @override
+  String get checkoutSettingsUnknownPriceHelp =>
+      'A custom item is never treated as zero. Confirmation remains blocked until its price is trusted and the customer approves the final quote.';
+
+  @override
+  String get checkoutSettingsBlockConfirmation =>
+      'Block confirmation until a trusted price is available';
+
+  @override
+  String get checkoutSettingsPendingPricing => 'Allow a pending price request';
+
+  @override
+  String get checkoutSettingsPendingPricingHelp =>
+      'A scoped staff member must set a trusted price; the customer must review and approve the complete updated quote before confirmation.';
+
+  @override
+  String get checkoutSettingsSave => 'Save settings';
+
+  @override
+  String get checkoutSettingsSaved => 'Settings saved.';
+
+  @override
+  String get checkoutSettingsInvalid =>
+      'Enter valid windows, a minimum lead time, and a booking horizon before enabling scheduled delivery.';
+
+  @override
+  String get checkoutSettingsChanged =>
+      'Settings changed elsewhere. Reload before saving again.';
+
+  @override
+  String get checkoutSettingsSaveFailed => 'Could not save checkout settings.';
+
+  @override
+  String get checkoutSettingsMonday => 'Monday';
+
+  @override
+  String get checkoutSettingsTuesday => 'Tuesday';
+
+  @override
+  String get checkoutSettingsWednesday => 'Wednesday';
+
+  @override
+  String get checkoutSettingsThursday => 'Thursday';
+
+  @override
+  String get checkoutSettingsFriday => 'Friday';
+
+  @override
+  String get checkoutSettingsSaturday => 'Saturday';
+
+  @override
+  String get checkoutSettingsSunday => 'Sunday';
 }

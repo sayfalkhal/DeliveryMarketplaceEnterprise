@@ -1486,4 +1486,131 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get customerOfferFixedPerEligibleUnit =>
       'يُحتسب الخصم الثابت لكل وحدة مؤهلة.';
+
+  @override
+  String get checkoutSettingsTitle => 'إعدادات إتمام الطلب';
+
+  @override
+  String get checkoutSettingsLoadFailed => 'تعذر تحميل إعدادات إتمام الطلب.';
+
+  @override
+  String get checkoutSettingsConfirmationUnavailable =>
+      'تتيح هذه الإعدادات خيارات للزبون فقط. يبقى تأكيد الطلب غير متاح حتى تنفيذ مسار الطلب.';
+
+  @override
+  String checkoutSettingsRevision(Object revision) =>
+      'إصدار الإعدادات: $revision';
+
+  @override
+  String get checkoutSettingsPayment => 'الدفع النقدي عند التسليم';
+
+  @override
+  String get checkoutSettingsPaymentHelp =>
+      'اختر العملات التي يمكن للزبون تحديدها للدفع النقدي عند التسليم. لا يجمع التطبيق دفعات إلكترونية.';
+
+  @override
+  String get checkoutSettingsDelivery => 'وقت التوصيل';
+
+  @override
+  String get checkoutSettingsDeliveryHelp =>
+      'الفوري والمجدول خياران مستقلان. يبقى الخيار المعطّل أو غير المكتمل غير متاح.';
+
+  @override
+  String get checkoutSettingsImmediate => 'السماح بالتوصيل الفوري';
+
+  @override
+  String get checkoutSettingsScheduled => 'السماح بالتوصيل المجدول';
+
+  @override
+  String get checkoutSettingsTimezone => 'المنطقة الزمنية: Asia/Beirut';
+
+  @override
+  String get checkoutSettingsWindows => 'نوافذ الوقت المحلي المتاحة';
+
+  @override
+  String get checkoutSettingsWindowHelp =>
+      'استخدم صيغة 24 ساعة HH:mm. أضف كل نافذة يمكن للزبون اختيارها.';
+
+  @override
+  String get checkoutSettingsAddWindow => 'إضافة نافذة وقت';
+
+  @override
+  String get checkoutSettingsMinimumLead => 'أقل مهلة مسبقة';
+
+  @override
+  String get checkoutSettingsMinutes => 'دقائق';
+
+  @override
+  String get checkoutSettingsMaximumDays => 'أقصى أفق للحجز';
+
+  @override
+  String get checkoutSettingsDays => 'أيام مسبقاً';
+
+  @override
+  String get checkoutSettingsWeekday => 'يوم الأسبوع';
+
+  @override
+  String get checkoutSettingsStart => 'البداية';
+
+  @override
+  String get checkoutSettingsEnd => 'النهاية';
+
+  @override
+  String get checkoutSettingsRemoveWindow => 'حذف النافذة';
+
+  @override
+  String get checkoutSettingsUnknownPrice => 'أصناف مخصصة دون سعر';
+
+  @override
+  String get checkoutSettingsUnknownPriceHelp =>
+      'لا يُعامل الصنف المخصص كسعره صفر. يبقى التأكيد ممنوعاً حتى اعتماد السعر وموافقة الزبون على التسعير النهائي.';
+
+  @override
+  String get checkoutSettingsBlockConfirmation =>
+      'منع التأكيد حتى توفر سعر موثوق';
+
+  @override
+  String get checkoutSettingsPendingPricing => 'السماح بطلب تسعير معلّق';
+
+  @override
+  String get checkoutSettingsPendingPricingHelp =>
+      'يحدد موظف مخوّل سعراً موثوقاً، ثم يراجع الزبون التسعير المحدّث كاملاً ويوافق عليه قبل التأكيد.';
+
+  @override
+  String get checkoutSettingsSave => 'حفظ الإعدادات';
+
+  @override
+  String get checkoutSettingsSaved => 'حُفظت الإعدادات.';
+
+  @override
+  String get checkoutSettingsInvalid =>
+      'أدخل نوافذ وقت ومهلة مسبقة وأفق حجز صالحاً قبل تفعيل التوصيل المجدول.';
+
+  @override
+  String get checkoutSettingsChanged =>
+      'تغيّرت الإعدادات من مكان آخر. أعد تحميلها قبل الحفظ.';
+
+  @override
+  String get checkoutSettingsSaveFailed => 'تعذر حفظ إعدادات إتمام الطلب.';
+
+  @override
+  String get checkoutSettingsMonday => 'الإثنين';
+
+  @override
+  String get checkoutSettingsTuesday => 'الثلاثاء';
+
+  @override
+  String get checkoutSettingsWednesday => 'الأربعاء';
+
+  @override
+  String get checkoutSettingsThursday => 'الخميس';
+
+  @override
+  String get checkoutSettingsFriday => 'الجمعة';
+
+  @override
+  String get checkoutSettingsSaturday => 'السبت';
+
+  @override
+  String get checkoutSettingsSunday => 'الأحد';
 }

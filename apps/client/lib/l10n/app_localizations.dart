@@ -2879,6 +2879,46 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Fixed benefit is counted per eligible unit.'**
   String get customerOfferFixedPerEligibleUnit;
+
+  String get checkoutSettingsTitle;
+  String get checkoutSettingsLoadFailed;
+  String get checkoutSettingsConfirmationUnavailable;
+  String checkoutSettingsRevision(Object revision);
+  String get checkoutSettingsPayment;
+  String get checkoutSettingsPaymentHelp;
+  String get checkoutSettingsDelivery;
+  String get checkoutSettingsDeliveryHelp;
+  String get checkoutSettingsImmediate;
+  String get checkoutSettingsScheduled;
+  String get checkoutSettingsTimezone;
+  String get checkoutSettingsWindows;
+  String get checkoutSettingsWindowHelp;
+  String get checkoutSettingsAddWindow;
+  String get checkoutSettingsMinimumLead;
+  String get checkoutSettingsMinutes;
+  String get checkoutSettingsMaximumDays;
+  String get checkoutSettingsDays;
+  String get checkoutSettingsWeekday;
+  String get checkoutSettingsStart;
+  String get checkoutSettingsEnd;
+  String get checkoutSettingsRemoveWindow;
+  String get checkoutSettingsUnknownPrice;
+  String get checkoutSettingsUnknownPriceHelp;
+  String get checkoutSettingsBlockConfirmation;
+  String get checkoutSettingsPendingPricing;
+  String get checkoutSettingsPendingPricingHelp;
+  String get checkoutSettingsSave;
+  String get checkoutSettingsSaved;
+  String get checkoutSettingsInvalid;
+  String get checkoutSettingsChanged;
+  String get checkoutSettingsSaveFailed;
+  String get checkoutSettingsMonday;
+  String get checkoutSettingsTuesday;
+  String get checkoutSettingsWednesday;
+  String get checkoutSettingsThursday;
+  String get checkoutSettingsFriday;
+  String get checkoutSettingsSaturday;
+  String get checkoutSettingsSunday;
 }
 
 class _AppLocalizationsDelegate

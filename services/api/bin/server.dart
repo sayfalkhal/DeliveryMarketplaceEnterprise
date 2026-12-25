@@ -50,6 +50,9 @@ import 'package:delivery_marketplace_api/cart/customer_custom_cart_image_service
 import 'package:delivery_marketplace_api/cart/customer_custom_cart_service.dart';
 import 'package:delivery_marketplace_api/checkout/customer_checkout_repository.dart';
 import 'package:delivery_marketplace_api/checkout/customer_checkout_quote_service.dart';
+import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_repository.dart';
+import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_service.dart';
+import 'package:delivery_marketplace_api/http/checkout/admin_checkout_settings_routes.dart';
 import 'package:delivery_marketplace_api/http/favorites/customer_favorites_routes.dart';
 import 'package:delivery_marketplace_api/http/promotions/customer_offers_routes.dart';
 import 'package:delivery_marketplace_api/http/promotions/customer_promotion_segment_routes.dart';
@@ -308,6 +311,10 @@ Future<void> main(List<String> args) async {
     final customerCart = CustomerCartService(
       CustomerCartRepository(connection),
     );
+    final checkoutPolicySettings = CheckoutPolicySettingsService(
+      repository: CheckoutPolicySettingsRepository(connection),
+      authorization: authorization,
+    );
     final customerCheckout = CustomerCheckoutQuoteService(
       repository: CustomerCheckoutRepository(
         connection: connection,
@@ -315,6 +322,7 @@ Future<void> main(List<String> args) async {
         addressRepository: CustomerAddressRepository(connection),
       ),
       quoteService: quotes,
+      policySettings: checkoutPolicySettings,
     );
     final customerCustomCart = CustomerCustomCartService(
       repository: CustomerCartRepository(connection),
@@ -374,6 +382,9 @@ Future<void> main(List<String> args) async {
         images: customerCustomCartImages,
       ),
       customerCheckoutRoutes: CustomerCheckoutRoutes(customerCheckout),
+      adminCheckoutSettingsRoutes: AdminCheckoutSettingsRoutes(
+        checkoutPolicySettings,
+      ),
       customerFavoritesRoutes: CustomerFavoritesRoutes(
         FavoriteService(FavoriteRepository(connection)),
       ),
