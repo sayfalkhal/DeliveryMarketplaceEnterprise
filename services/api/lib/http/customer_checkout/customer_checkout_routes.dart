@@ -67,6 +67,8 @@ final class CustomerCheckoutRoutes {
           reportCurrency: input.reportCurrency,
           optionalCustomerFeeAccepted: input.optionalCustomerFeeAccepted,
           couponCode: input.couponCode,
+          pricingRequestId: input.pricingRequestId,
+          pricingRequestRevision: input.pricingRequestRevision,
         );
         return await _respond(request.response, HttpStatus.created, {
           'quote': quote.toJson(),
@@ -167,7 +169,14 @@ final class CustomerCheckoutRoutes {
       'reportCurrency',
       'optionalCustomerFeeAccepted',
     };
-    const allowedKeys = {...requiredKeys, 'couponCode'};
+    const allowedKeys = {
+      ...requiredKeys,
+      'couponCode',
+      'pricingRequestId',
+      'pricingRequestRevision',
+    };
+    final pricingRequestId = body['pricingRequestId'];
+    final pricingRequestRevision = body['pricingRequestRevision'];
     if (body.keys.length < requiredKeys.length ||
         !body.keys.toSet().containsAll(requiredKeys) ||
         body.keys.any((key) => !allowedKeys.contains(key)) ||
@@ -175,7 +184,12 @@ final class CustomerCheckoutRoutes {
         body['customerAddressId'] is! int ||
         body['reportCurrency'] is! String ||
         body['optionalCustomerFeeAccepted'] is! bool ||
-        (body.containsKey('couponCode') && body['couponCode'] is! String)) {
+        (body.containsKey('couponCode') && body['couponCode'] is! String) ||
+        (pricingRequestId != null && pricingRequestId is! int) ||
+        (pricingRequestRevision != null && pricingRequestRevision is! int) ||
+        ((pricingRequestId == null) != (pricingRequestRevision == null)) ||
+        (pricingRequestId is int && pricingRequestId <= 0) ||
+        (pricingRequestRevision is int && pricingRequestRevision < 0)) {
       return null;
     }
     final reportCurrency = FxCurrency.values.where(
@@ -188,6 +202,8 @@ final class CustomerCheckoutRoutes {
       reportCurrency: reportCurrency.single,
       optionalCustomerFeeAccepted: body['optionalCustomerFeeAccepted'] as bool,
       couponCode: body['couponCode'] as String?,
+      pricingRequestId: pricingRequestId as int?,
+      pricingRequestRevision: pricingRequestRevision as int?,
     );
   }
 
@@ -241,6 +257,8 @@ final class _CustomerCheckoutQuoteInput {
     required this.reportCurrency,
     required this.optionalCustomerFeeAccepted,
     required this.couponCode,
+    required this.pricingRequestId,
+    required this.pricingRequestRevision,
   });
 
   final int expectedCartVersion;
@@ -248,4 +266,6 @@ final class _CustomerCheckoutQuoteInput {
   final FxCurrency reportCurrency;
   final bool optionalCustomerFeeAccepted;
   final String? couponCode;
+  final int? pricingRequestId;
+  final int? pricingRequestRevision;
 }

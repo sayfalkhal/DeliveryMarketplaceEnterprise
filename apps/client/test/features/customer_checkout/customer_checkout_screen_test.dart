@@ -124,6 +124,86 @@ void main() {
     api.close(force: true);
   });
 
+  testWidgets('current quote and explicit choices enable one confirmation', (
+    tester,
+  ) async {
+    final backend = _CheckoutScreenBackend()
+      ..enableConfiguredOptions = true
+      ..confirmationAvailable = true;
+    final api = _api(backend);
+    await _pump(tester, api, _AddressFixture());
+
+    await tester.tap(find.byKey(const Key('customer-checkout-address')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Home: Fixture address').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('customer-checkout-currency')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('USD').last);
+    await tester.pumpAndSettle();
+
+    await _scrollTo(
+      tester,
+      find.byKey(const Key('customer-checkout-payment-method')),
+    );
+    await tester.tap(find.byKey(const Key('customer-checkout-payment-method')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cash on delivery').last);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('customer-checkout-payment-currency')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('USD').last);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('customer-checkout-delivery-timing')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Immediate').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('customer-checkout-request-quote')));
+    await tester.pumpAndSettle();
+    await _scrollTo(
+      tester,
+      find.byKey(const Key('customer-checkout-validate-quote')),
+    );
+    await tester.tap(find.byKey(const Key('customer-checkout-validate-quote')));
+    await tester.pumpAndSettle();
+    final confirmation = tester.widget<FilledButton>(
+      find.byKey(const Key('customer-checkout-confirm-disabled')),
+    );
+    expect(confirmation.onPressed, isNotNull);
+
+    await tester.tap(find.byKey(const Key('customer-checkout-confirm-disabled')));
+    await tester.pumpAndSettle();
+    expect(backend.confirmRequestCount, 1);
+    expect(backend.confirmationRequest, {
+      'quoteId': 501,
+      'expectedCartVersion': 3,
+      'customerAddressId': 44,
+      'settingsRevision': 4,
+      'paymentMethod': 'cash_on_delivery',
+      'paymentCurrency': 'USD',
+      'deliveryTiming': {'mode': 'immediate'},
+      'idempotencyKey': matches(
+        RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        ),
+      ),
+    });
+    expect(
+      find.byKey(const Key('customer-checkout-order-id')),
+      findsOneWidget,
+    );
+    final confirmed = tester.widget<FilledButton>(
+      find.byKey(const Key('customer-checkout-confirm-disabled')),
+    );
+    expect(confirmed.onPressed, isNull);
+    api.close(force: true);
+  });
+
   testWidgets(
     'server quote shows its breakdown and stale quote requires reprice',
     (tester) async {
@@ -216,8 +296,11 @@ ApiClient _api(_CheckoutScreenBackend backend) => ApiClient(
 final class _CheckoutScreenBackend {
   bool includeUnknownCustomLine = false;
   bool enableConfiguredOptions = false;
+  bool confirmationAvailable = false;
   int quoteRequestCount = 0;
+  int confirmRequestCount = 0;
   Map<String, dynamic>? lastQuoteRequest;
+  Map<String, dynamic>? confirmationRequest;
   Map<String, dynamic>? validateRequest;
   bool returnStaleValidation = false;
 
@@ -241,7 +324,7 @@ final class _CheckoutScreenBackend {
           'deliveryTimingModes': enableConfiguredOptions
               ? ['immediate', 'scheduled']
               : <String>[],
-          'confirmationAvailable': false,
+          'confirmationAvailable': confirmationAvailable,
           'settingsRevision': enableConfiguredOptions ? 4 : 0,
           'deliverySchedule': {
             'timezone': 'Asia/Beirut',
@@ -339,6 +422,28 @@ final class _CheckoutScreenBackend {
                 ? ['quotePricing']
                 : [],
           },
+        },
+      );
+    }
+    if (method == 'POST' && uri.path == '/api/customer/checkout/confirm') {
+      confirmRequestCount++;
+      confirmationRequest = jsonDecode(body) as Map<String, dynamic>;
+      return (
+        statusCode: 201,
+        body: {
+          'order': {
+            'orderId': 600,
+            'status': 'confirmed',
+            'quoteId': 501,
+            'deliveryUnitId': 700,
+            'amountMinor': '2000',
+            'currency': 'USD',
+            'paymentMethod': 'cash_on_delivery',
+            'paymentStatus': 'unpaid',
+            'deliveryTiming': {'mode': 'immediate'},
+            'createdAtUtc': '2027-01-05T08:00:00Z',
+          },
+          'idempotentReplay': false,
         },
       );
     }

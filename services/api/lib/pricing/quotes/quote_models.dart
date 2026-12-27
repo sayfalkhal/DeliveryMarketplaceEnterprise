@@ -64,14 +64,24 @@ final class QuoteLineRequest {
 final class QuoteRequest {
   QuoteRequest({
     required List<QuoteLineRequest> lines,
+    List<int> customLineIds = const [],
+    this.pricingRequestId,
+    this.pricingRequestRevision,
     this.customerAddressId,
     required this.reportCurrency,
     required this.optionalCustomerFeeAccepted,
     this.couponCode,
     this.loyaltyRedemptionRequested = false,
-  }) : lines = List.unmodifiable(lines);
+  }) : lines = List.unmodifiable(lines),
+       customLineIds = List.unmodifiable(customLineIds);
 
   final List<QuoteLineRequest> lines;
+  /// Customer-owned custom cart item identifiers. Prices are never accepted
+  /// from this request; the server source provider resolves them by owner and
+  /// pending-pricing request.
+  final List<int> customLineIds;
+  final int? pricingRequestId;
+  final int? pricingRequestRevision;
   /// Customer-owned delivery address that anchors trusted quote context.
   /// Null is retained only so historical snapshots from the older B05 request
   /// shape remain readable; new requests must provide a positive address ID.
@@ -83,6 +93,9 @@ final class QuoteRequest {
 
   Map<String, Object?> toJson() => {
     'lines': lines.map((line) => line.toJson()).toList(growable: false),
+    'customLineIds': customLineIds,
+    'pricingRequestId': pricingRequestId,
+    'pricingRequestRevision': pricingRequestRevision,
     'customerAddressId': customerAddressId,
     'reportCurrency': reportCurrency.name,
     'optionalCustomerFeeAccepted': optionalCustomerFeeAccepted,
@@ -93,6 +106,17 @@ final class QuoteRequest {
   factory QuoteRequest.fromJson(Map<String, Object?> json) {
     final rawLines = json['lines'];
     if (rawLines is! List) throw const QuoteValidationException('lines');
+    final rawCustomLineIds = json['customLineIds'] ?? const <Object?>[];
+    if (rawCustomLineIds is! List ||
+        rawCustomLineIds.any((value) => value is! int)) {
+      throw const QuoteValidationException('customLineIds');
+    }
+    final pricingRequestId = json['pricingRequestId'];
+    final pricingRequestRevision = json['pricingRequestRevision'];
+    if ((pricingRequestId != null && pricingRequestId is! int) ||
+        (pricingRequestRevision != null && pricingRequestRevision is! int)) {
+      throw const QuoteValidationException('pricingRequest');
+    }
     return QuoteRequest(
       lines: rawLines
           .map(
@@ -101,6 +125,9 @@ final class QuoteRequest {
             ),
           )
           .toList(growable: false),
+      customLineIds: rawCustomLineIds.cast<int>(),
+      pricingRequestId: pricingRequestId as int?,
+      pricingRequestRevision: pricingRequestRevision as int?,
       customerAddressId: json['customerAddressId'] is int
           ? json['customerAddressId'] as int
           : null,
@@ -113,6 +140,47 @@ final class QuoteRequest {
           json['loyaltyRedemptionRequested'] as bool? ?? false,
     );
   }
+}
+
+final class QuotePricedCustomLine {
+  const QuotePricedCustomLine({
+    required this.customLineId,
+    required this.sourceStoreName,
+    required this.description,
+    this.imageId,
+    required this.quantity,
+    required this.unitPriceMinor,
+    required this.currency,
+    required this.priceRevision,
+  });
+
+  final int customLineId;
+  final String sourceStoreName;
+  final String? description;
+  final String? imageId;
+  final int quantity;
+  final BigInt unitPriceMinor;
+  final FxCurrency currency;
+  final int priceRevision;
+}
+
+final class QuoteCustomLinePriceBundle {
+  QuoteCustomLinePriceBundle({
+    required this.pricingRequestId,
+    required this.pricingRequestRevision,
+    required List<QuotePricedCustomLine> lines,
+  }) : lines = List.unmodifiable(lines);
+
+  final int pricingRequestId;
+  final int pricingRequestRevision;
+  final List<QuotePricedCustomLine> lines;
+}
+
+abstract interface class QuoteCustomLinePriceSourceProvider {
+  Future<QuoteCustomLinePriceBundle> load({
+    required int customerAccountId,
+    required QuoteRequest request,
+  });
 }
 
 final class QuoteTrustedContext {

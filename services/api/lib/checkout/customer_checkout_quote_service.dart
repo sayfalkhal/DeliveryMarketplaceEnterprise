@@ -46,17 +46,45 @@ final class CustomerCheckoutQuoteService {
     required FxCurrency reportCurrency,
     required bool optionalCustomerFeeAccepted,
     String? couponCode,
+    int? pricingRequestId,
+    int? pricingRequestRevision,
   }) async {
     final checkout = await _repository.loadOwnedCart(
       customerAccountId: customerAccountId,
       customerAddressId: customerAddressId,
     );
     _requireExpectedVersion(checkout.cart.version, expectedCartVersion);
-    _rejectUnknownCustomPrices(checkout.cart);
-    if (checkout.cart.lines.isEmpty) {
+    final customLineIds =
+        checkout.cart.customLines
+            .map((line) => line.customLineId)
+            .toList(growable: false)
+          ..sort();
+    if (customLineIds.isEmpty) {
+      if (pricingRequestId != null || pricingRequestRevision != null) {
+        throw const CustomerCheckoutInputException();
+      }
+    } else {
+      if (pricingRequestId == null ||
+          pricingRequestRevision == null ||
+          !await _repository.hasCurrentPricedCustomRequest(
+            customerAccountId: customerAccountId,
+            requestId: pricingRequestId,
+            revision: pricingRequestRevision,
+            cartVersion: checkout.cart.version,
+            addressId: checkout.address.addressId,
+            reportCurrency: reportCurrency.name,
+            customLineIds: customLineIds,
+          )) {
+        throw const CustomerCheckoutUnknownCustomPriceException();
+      }
+    }
+    if (checkout.cart.lines.isEmpty && checkout.cart.customLines.isEmpty) {
       throw const CustomerCheckoutEmptyCartException();
     }
     final request = QuoteRequest(
+      customLineIds: customLineIds,
+      pricingRequestId: pricingRequestId,
+      pricingRequestRevision: pricingRequestRevision,
       customerAddressId: checkout.address.addressId,
       lines: [
         for (final line in checkout.cart.lines)
@@ -80,6 +108,8 @@ final class CustomerCheckoutQuoteService {
       customerAccountId: customerAccountId,
       customerCartVersion: checkout.cart.version,
       customerAddressId: checkout.address.addressId,
+      pricingRequestId: pricingRequestId,
+      pricingRequestRevision: pricingRequestRevision,
     );
     return quote;
   }
@@ -95,7 +125,6 @@ final class CustomerCheckoutQuoteService {
       customerAddressId: customerAddressId,
     );
     _requireExpectedVersion(checkout.cart.version, expectedCartVersion);
-    _rejectUnknownCustomPrices(checkout.cart);
     final quoteContext = await _repository.findQuoteContext(
       quoteId: quoteId,
       customerAccountId: customerAccountId,
@@ -109,6 +138,29 @@ final class CustomerCheckoutQuoteService {
       customerAccountId: customerAccountId,
       quoteId: quoteId,
     );
+    final customLineIds =
+        checkout.cart.customLines
+            .map((line) => line.customLineId)
+            .toList(growable: false)
+          ..sort();
+    if (stored.request.pricingRequestId != quoteContext.pricingRequestId ||
+        stored.request.pricingRequestRevision !=
+            quoteContext.pricingRequestRevision ||
+        (customLineIds.isEmpty && quoteContext.pricingRequestId != null) ||
+        (customLineIds.isNotEmpty &&
+            (quoteContext.pricingRequestId == null ||
+                quoteContext.pricingRequestRevision == null ||
+                !await _repository.hasCurrentPricedCustomRequest(
+                  customerAccountId: customerAccountId,
+                  requestId: quoteContext.pricingRequestId!,
+                  revision: quoteContext.pricingRequestRevision!,
+                  cartVersion: checkout.cart.version,
+                  addressId: checkout.address.addressId,
+                  reportCurrency: stored.request.reportCurrency.name,
+                  customLineIds: customLineIds,
+                )))) {
+      throw const CustomerCheckoutQuoteContextMismatchException();
+    }
     if (!_quoteMatchesCart(
       stored.request,
       customerAddressId: checkout.address.addressId,
@@ -129,19 +181,23 @@ final class CustomerCheckoutQuoteService {
     }
   }
 
-  static void _rejectUnknownCustomPrices(CustomerCart cart) {
-    if (cart.customLines.isNotEmpty) {
-      throw const CustomerCheckoutUnknownCustomPriceException();
-    }
-  }
-
   static bool _quoteMatchesCart(
     QuoteRequest request, {
     required int customerAddressId,
     required CustomerCart cart,
   }) {
+    final customIds =
+        cart.customLines
+            .map((line) => line.customLineId)
+            .toList(growable: false)
+          ..sort();
     if (request.customerAddressId != customerAddressId ||
-        request.lines.length != cart.lines.length) {
+        request.lines.length != cart.lines.length ||
+        request.customLineIds.length != customIds.length ||
+        request.customLineIds.toSet().length != customIds.length ||
+        !request.customLineIds.toSet().containsAll(customIds) ||
+        ((customIds.isEmpty) != (request.pricingRequestId == null)) ||
+        ((customIds.isEmpty) != (request.pricingRequestRevision == null))) {
       return false;
     }
     final expected = {

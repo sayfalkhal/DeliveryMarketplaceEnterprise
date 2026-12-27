@@ -110,6 +110,67 @@ void main() {
           {'super_admin:edit', 'super_admin:view'},
         );
 
+        final orderRelations = await firstConnection.execute(
+          """SELECT tablename FROM pg_tables
+            WHERE schemaname = current_schema()
+              AND tablename IN (
+                'customer_orders', 'delivery_units', 'customer_order_events',
+                'first_order_promotion_reservations',
+                'first_order_promotion_reservation_events',
+                'customer_checkout_pricing_requests',
+                'customer_checkout_pricing_request_items',
+                'customer_checkout_pricing_request_item_price_history'
+              )""",
+        );
+        expect(
+          orderRelations.map((row) => row[0]).toSet(),
+          {
+            'customer_orders',
+            'delivery_units',
+            'customer_order_events',
+            'first_order_promotion_reservations',
+            'first_order_promotion_reservation_events',
+            'customer_checkout_pricing_requests',
+            'customer_checkout_pricing_request_items',
+            'customer_checkout_pricing_request_item_price_history',
+          },
+        );
+        final appendOnlyTriggers = await firstConnection.execute(
+          """SELECT tgname FROM pg_trigger
+            WHERE tgrelid IN (
+              'customer_checkout_pricing_request_item_price_history'::regclass,
+              'customer_order_events'::regclass
+            ) AND NOT tgisinternal""",
+        );
+        expect(
+          appendOnlyTriggers.map((row) => row[0]).toSet(),
+          {
+            'checkout_custom_price_history_append_only_guard',
+            'checkout_custom_price_history_no_truncate',
+            'customer_order_events_append_only_guard',
+            'customer_order_events_no_truncate',
+          },
+        );
+        final orderIndexes = await firstConnection.execute(
+          """SELECT indexname FROM pg_indexes
+            WHERE schemaname = current_schema()
+              AND indexname IN (
+                'customer_orders_quote_id_key',
+                'customer_orders_customer_account_id_idempotency_key_key',
+                'first_order_promotion_reservations_active_unique',
+                'delivery_units_order_id_key'
+              )""",
+        );
+        expect(
+          orderIndexes.map((row) => row[0]).toSet(),
+          {
+            'customer_orders_quote_id_key',
+            'customer_orders_customer_account_id_idempotency_key_key',
+            'first_order_promotion_reservations_active_unique',
+            'delivery_units_order_id_key',
+          },
+        );
+
         final firstRunVersions = await _readVersions(firstConnection);
         expect(firstRunVersions, [
           '0001_baseline.sql',
@@ -146,6 +207,7 @@ void main() {
           '0032_customer_custom_cart_items.sql',
           '0033_customer_checkout_quote_context.sql',
           '0034_checkout_policy_settings.sql',
+          '0035_customer_checkout_orders.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -170,14 +232,22 @@ void main() {
           'customer_cart_custom_lines',
           'customer_cart_lines',
           'customer_carts',
+          'customer_checkout_pricing_request_item_price_history',
+          'customer_checkout_pricing_request_items',
+          'customer_checkout_pricing_requests',
           'customer_checkout_quote_context',
           'customer_favorites',
+          'customer_order_events',
+          'customer_orders',
           'customer_otp_challenges',
           'customer_promotion_segment_membership_events',
           'customer_promotion_segment_memberships',
           'customer_promotion_segments',
           'delivery_fee_rules',
           'delivery_fee_versions',
+          'delivery_units',
+          'first_order_promotion_reservation_events',
+          'first_order_promotion_reservations',
           'fx_rate_versions',
           'loyalty_customer_balances',
           'loyalty_ledger_entries',
@@ -243,6 +313,7 @@ void main() {
           '0032_customer_custom_cart_items.sql',
           '0033_customer_checkout_quote_context.sql',
           '0034_checkout_policy_settings.sql',
+          '0035_customer_checkout_orders.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -263,14 +334,22 @@ void main() {
           'customer_cart_custom_lines',
           'customer_cart_lines',
           'customer_carts',
+          'customer_checkout_pricing_request_item_price_history',
+          'customer_checkout_pricing_request_items',
+          'customer_checkout_pricing_requests',
           'customer_checkout_quote_context',
           'customer_favorites',
+          'customer_order_events',
+          'customer_orders',
           'customer_otp_challenges',
           'customer_promotion_segment_membership_events',
           'customer_promotion_segment_memberships',
           'customer_promotion_segments',
           'delivery_fee_rules',
           'delivery_fee_versions',
+          'delivery_units',
+          'first_order_promotion_reservation_events',
+          'first_order_promotion_reservations',
           'fx_rate_versions',
           'loyalty_customer_balances',
           'loyalty_ledger_entries',

@@ -18,15 +18,18 @@ final class QuoteService {
     required QuoteContextProvider contextProvider,
     required QuoteSourceProvider sourceProvider,
     required QuotePointsBalanceProvider pointsBalanceProvider,
+    QuoteCustomLinePriceSourceProvider? customLinePriceSource,
   }) : _repository = repository,
        _contextProvider = contextProvider,
        _sourceProvider = sourceProvider,
-       _pointsBalanceProvider = pointsBalanceProvider;
+       _pointsBalanceProvider = pointsBalanceProvider,
+       _customLinePriceSource = customLinePriceSource;
 
   final QuoteRepository _repository;
   final QuoteContextProvider _contextProvider;
   final QuoteSourceProvider _sourceProvider;
   final QuotePointsBalanceProvider _pointsBalanceProvider;
+  final QuoteCustomLinePriceSourceProvider? _customLinePriceSource;
 
   Future<List<String>> listAvailableRegions() async =>
       _contextProvider.listAvailableRegions();
@@ -38,7 +41,16 @@ final class QuoteService {
     _validateCustomer(customerAccountId);
     _validateRequest(request);
     final context = await _context(customerAccountId, request);
-    final calculated = await _calculate(customerAccountId, request, context);
+    late final _CalculatedQuote calculated;
+    try {
+      calculated = await _calculate(customerAccountId, request, context);
+    } on QuotePricingException catch (error) {
+      if (error.code == QuoteError.conflict &&
+          request.customLineIds.isNotEmpty) {
+        throw const QuoteSourceUnavailableException();
+      }
+      rethrow;
+    }
     return _repository.createSnapshot(
       customerAccountId: customerAccountId,
       repriceOfQuoteId: null,
@@ -71,11 +83,20 @@ final class QuoteService {
       quoteId: quoteId,
     );
     final context = await _context(customerAccountId, stored.request);
-    final current = await _calculate(
-      customerAccountId,
-      stored.request,
-      context,
-    );
+    late final _CalculatedQuote current;
+    try {
+      current = await _calculate(customerAccountId, stored.request, context);
+    } on QuotePricingException catch (error) {
+      if (error.code != QuoteError.conflict ||
+          stored.request.customLineIds.isEmpty) {
+        rethrow;
+      }
+      return const QuoteValidationResult(
+        status: QuoteValidationStatus.stale,
+        repriceRequired: true,
+        changedPublicVersionRefs: ['pricingRequestRevision'],
+      );
+    }
     final changedRefs = _changedVersionRefs(
       stored.publicSnapshot.publicVersionRefs,
       current.publicSnapshot.publicVersionRefs,
@@ -171,6 +192,29 @@ final class QuoteService {
       request: request,
       context: context,
     );
+    QuoteCustomLinePriceBundle? customPrices;
+    if (request.customLineIds.isNotEmpty) {
+      final customPriceSource = _customLinePriceSource;
+      if (customPriceSource == null) {
+        throw const QuoteSourceUnavailableException();
+      }
+      customPrices = await customPriceSource.load(
+        customerAccountId: customerAccountId,
+        request: request,
+      );
+      final requestedCustomIds = request.customLineIds.toSet();
+      if (customPrices.pricingRequestId != request.pricingRequestId ||
+          customPrices.pricingRequestRevision !=
+              request.pricingRequestRevision ||
+          customPrices.lines.length != requestedCustomIds.length ||
+          customPrices.lines.map((line) => line.customLineId).toSet().length !=
+              requestedCustomIds.length ||
+          !customPrices.lines.every(
+            (line) => requestedCustomIds.contains(line.customLineId),
+          )) {
+        throw const QuotePricingException(QuoteError.conflict);
+      }
+    }
     final pricedByKey = <(int, int, int), QuotePricedLine>{};
     for (final line in sources.pricedLines) {
       final key = (line.storeId, line.branchId, line.productId);
@@ -290,6 +334,48 @@ final class QuoteService {
       });
     }
 
+    final customLineVersions = <Map<String, Object?>>[];
+    for (final line in customPrices?.lines ?? const <QuotePricedCustomLine>[]) {
+      if (line.customLineId <= 0 ||
+          line.quantity <= 0 ||
+          line.unitPriceMinor <= BigInt.zero ||
+          line.priceRevision <= 0 ||
+          line.sourceStoreName.trim().isEmpty ||
+          line.description?.trim().isEmpty == true) {
+        throw const QuoteSourceUnavailableException();
+      }
+      final sourceSubtotal = line.unitPriceMinor * BigInt.from(line.quantity);
+      _checkSignedOutput(sourceSubtotal);
+      final conversion = _convert(
+        sourceMinor: sourceSubtotal,
+        sourceCurrency: line.currency,
+        targetCurrency: request.reportCurrency,
+        atUtc: context.atUtc,
+        versions: sources.fxVersions,
+      );
+      itemSubtotal += conversion.minor;
+      _checkSignedOutput(itemSubtotal);
+      if (conversion.versionId != null) usedFxIds.add(conversion.versionId!);
+      customLineVersions.add({
+        'customLineId': line.customLineId,
+        'priceRevision': line.priceRevision,
+      });
+      publicItemLines.add({
+        'lineType': 'custom',
+        'customLineId': line.customLineId,
+        'storeName': line.sourceStoreName,
+        'description': line.description,
+        'imageId': line.imageId,
+        'quantity': line.quantity,
+        'unitPriceMinor': line.unitPriceMinor.toString(),
+        'sourceCurrency': line.currency.name,
+        'lineSubtotalMinor': conversion.minor.toString(),
+        'currency': request.reportCurrency.name,
+        'priceRevision': line.priceRevision,
+        'fxRateVersionId': conversion.versionId,
+      });
+    }
+
     final feeConversion = _convert(
       sourceMinor: BigInt.from(deliveryQuote.totalMinor),
       sourceCurrency: deliveryQuote.currency,
@@ -383,9 +469,18 @@ final class QuoteService {
     }
 
     final publicPromotions = evaluation.applied
-        .map(
-          (applied) => <String, Object?>{
+        .map((applied) {
+          final firstOrderKey = sources.promotions
+              .where(
+                (definition) =>
+                    definition.promotionVersionId == applied.promotionVersionId,
+              )
+              .map((definition) => definition.firstOrderEligibilityKey)
+              .firstOrNull;
+          return <String, Object?>{
             'promotionVersionId': applied.promotionVersionId,
+            if (firstOrderKey != null)
+              'firstOrderEligibilityKey': firstOrderKey,
             'kind': applied.kind.name,
             'customerDiscountMinor': applied.customerDiscountMinor.toString(),
             'currency': applied.currency.name,
@@ -393,11 +488,16 @@ final class QuoteService {
             'bonusItems': applied.bonusItems
                 .map((item) => item.toJson())
                 .toList(),
-          },
-        )
+          };
+        })
         .toList(growable: false);
     final publicRefs = <String, Object?>{
       ...sources.publicVersionRefs,
+      if (customPrices != null) ...{
+        'pricingRequestId': customPrices.pricingRequestId,
+        'pricingRequestRevision': customPrices.pricingRequestRevision,
+        'customLinePriceRevisions': customLineVersions,
+      },
       'deliveryFeeVersionId': deliveryQuote.deliveryFeeVersionId,
       'deliveryFeeFxRateVersionId': deliveryQuote.fxRateVersionId,
       'fxRateVersionIds': usedFxIds.toList()..sort(),
@@ -432,6 +532,11 @@ final class QuoteService {
     );
     final versions = <String, Object?>{
       ...sources.sourceVersions,
+      if (customPrices != null) ...{
+        'pricingRequestId': customPrices.pricingRequestId,
+        'pricingRequestRevision': customPrices.pricingRequestRevision,
+        'customLinePriceRevisions': customLineVersions,
+      },
       'loyaltyPointsBalance': loyaltyPointsBalance.toString(),
       'trustedContext': {
         'regionKey': context.regionKey,
@@ -578,7 +683,24 @@ final class QuoteService {
   }
 
   void _validateRequest(QuoteRequest request) {
-    if (request.lines.isEmpty) throw const QuoteValidationException('lines');
+    if (request.lines.isEmpty && request.customLineIds.isEmpty) {
+      throw const QuoteValidationException('lines');
+    }
+    if (request.customLineIds.any((id) => id <= 0) ||
+        request.customLineIds.toSet().length != request.customLineIds.length) {
+      throw const QuoteValidationException('customLineIds');
+    }
+    if (request.customLineIds.isEmpty) {
+      if (request.pricingRequestId != null ||
+          request.pricingRequestRevision != null) {
+        throw const QuoteValidationException('pricingRequest');
+      }
+    } else if (request.pricingRequestId == null ||
+        request.pricingRequestId! <= 0 ||
+        request.pricingRequestRevision == null ||
+        request.pricingRequestRevision! <= 0) {
+      throw const QuoteValidationException('pricingRequest');
+    }
     if (request.customerAddressId == null || request.customerAddressId! <= 0) {
       throw const QuoteValidationException('customerAddressId');
     }

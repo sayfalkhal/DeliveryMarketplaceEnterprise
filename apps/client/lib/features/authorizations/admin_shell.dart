@@ -12,6 +12,8 @@ import 'package:delivery_marketplace_client/features/pricing_admin/pricing_admin
 import 'package:delivery_marketplace_client/features/pricing_admin/pricing_admin_service.dart';
 import 'package:delivery_marketplace_client/features/checkout_settings/checkout_settings_screen.dart';
 import 'package:delivery_marketplace_client/features/checkout_settings/checkout_settings_service.dart';
+import 'package:delivery_marketplace_client/features/checkout_settings/checkout_pricing_requests_screen.dart';
+import 'package:delivery_marketplace_client/features/checkout_settings/checkout_pricing_requests_service.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_accounts_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_roles_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_accounts_service.dart';
@@ -50,6 +52,7 @@ final class AdminShell extends StatefulWidget {
     this.pricingFeesScreenKey = 'admin.pricing.fees',
     this.pricingAgreementsScreenKey = 'admin.pricing.merchant_agreements',
     this.checkoutSettingsScreenKey = 'admin.checkout.settings',
+    this.checkoutPricingRequestsScreenKey = 'admin.checkout.custom_item_prices',
     required this.onSignedOut,
   });
 
@@ -71,6 +74,7 @@ final class AdminShell extends StatefulWidget {
   final String pricingFeesScreenKey;
   final String pricingAgreementsScreenKey;
   final String checkoutSettingsScreenKey;
+  final String checkoutPricingRequestsScreenKey;
   final ValueChanged<StoredSessionToken> onSignedOut;
 
   @override
@@ -90,6 +94,7 @@ enum _AdminDestination {
   loyalty,
   pricing,
   checkoutSettings,
+  checkoutPricingRequests,
   sessions,
 }
 
@@ -123,6 +128,9 @@ final class _AdminShellState extends State<AdminShell> {
     if (destination == _AdminDestination.checkoutSettings) {
       return _canOpenCheckoutSettings;
     }
+    if (destination == _AdminDestination.checkoutPricingRequests) {
+      return _canOpenCheckoutPricingRequests;
+    }
     final screenKey = switch (destination) {
       _AdminDestination.accounts => widget.accountsScreenKey,
       _AdminDestination.stores => widget.storesScreenKey,
@@ -136,6 +144,8 @@ final class _AdminShellState extends State<AdminShell> {
       _AdminDestination.loyalty => widget.loyaltyProgramsScreenKey,
       _AdminDestination.pricing => null,
       _AdminDestination.checkoutSettings => widget.checkoutSettingsScreenKey,
+      _AdminDestination.checkoutPricingRequests =>
+        widget.checkoutPricingRequestsScreenKey,
       _AdminDestination.sessions => null,
     };
     if (screenKey == null) return true;
@@ -161,6 +171,10 @@ final class _AdminShellState extends State<AdminShell> {
 
   bool get _canOpenCheckoutSettings =>
       _grants.any((g) => g.allows(widget.checkoutSettingsScreenKey, 'view'));
+
+  bool get _canOpenCheckoutPricingRequests => _grants.any(
+    (g) => g.allows(widget.checkoutPricingRequestsScreenKey, 'view'),
+  );
 
   bool _hasAction(String key, Set<String> actions) => _grants.any(
     (grant) => grant.screenKey == key && actions.contains(grant.actionKey),
@@ -498,6 +512,18 @@ final class _AdminShellState extends State<AdminShell> {
               (g) => g.allows(widget.checkoutSettingsScreenKey, 'edit'),
             ),
           )
+        : selected == _AdminDestination.checkoutPricingRequests &&
+              _canOpenCheckoutPricingRequests
+        ? CheckoutPricingRequestsScreen(
+            key: const ValueKey('admin-checkout-pricing-requests-route'),
+            service: CheckoutPricingRequestsService(widget.apiClient),
+            canViewQueue: _grants.any(
+              (g) => g.allows(widget.checkoutPricingRequestsScreenKey, 'view'),
+            ),
+            canEditPrices: _grants.any(
+              (g) => g.allows(widget.checkoutPricingRequestsScreenKey, 'edit'),
+            ),
+          )
         : selected == _AdminDestination.sessions
         ? SessionScreen(
             apiClient: widget.apiClient,
@@ -578,6 +604,12 @@ final class _AdminShellState extends State<AdminShell> {
           _AdminDestination.checkoutSettings,
           l10n.checkoutSettingsTitle,
           Icons.tune_outlined,
+        ),
+      if (_allows(_AdminDestination.checkoutPricingRequests))
+        (
+          _AdminDestination.checkoutPricingRequests,
+          featureCopy(context, 'Custom item prices', 'أسعار الأصناف المخصصة'),
+          Icons.price_change_outlined,
         ),
     ];
     return Scaffold(
