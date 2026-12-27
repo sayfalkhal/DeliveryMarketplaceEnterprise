@@ -3,17 +3,28 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:delivery_marketplace_api/accounts/account_repository.dart';
+import 'package:delivery_marketplace_api/authorization/authorization_repository.dart';
+import 'package:delivery_marketplace_api/authorization/authorization_service.dart';
 import 'package:delivery_marketplace_api/auth/sessions/session_service.dart';
 import 'package:delivery_marketplace_api/cart/customer_cart.dart';
 import 'package:delivery_marketplace_api/cart/customer_cart_repository.dart';
 import 'package:delivery_marketplace_api/cart/customer_custom_cart_service.dart';
 import 'package:delivery_marketplace_api/checkout/customer_checkout_quote_service.dart';
 import 'package:delivery_marketplace_api/checkout/customer_checkout_repository.dart';
+import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_repository.dart';
+import 'package:delivery_marketplace_api/checkout/checkout_pricing_request_service.dart';
+import 'package:delivery_marketplace_api/checkout/customer_order_service.dart';
+import 'package:delivery_marketplace_api/checkout/delivery_available_orders_service.dart';
+import 'package:delivery_marketplace_api/checkout/postgres_checkout_custom_line_price_source.dart';
 import 'package:delivery_marketplace_api/customer_addresses/customer_address.dart';
 import 'package:delivery_marketplace_api/customer_addresses/customer_address_repository.dart';
 import 'package:delivery_marketplace_api/database/migrations/runner.dart';
 import 'package:delivery_marketplace_api/database/postgres.dart';
 import 'package:delivery_marketplace_api/http/customer_checkout/customer_checkout_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/customer_checkout_pricing_request_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/admin_checkout_pricing_request_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/customer_order_confirmation_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/delivery_available_orders_routes.dart';
 import 'package:delivery_marketplace_api/pricing/delivery_fees/delivery_fee_models.dart';
 import 'package:delivery_marketplace_api/pricing/fx/fx_rate_version.dart';
 import 'package:delivery_marketplace_api/pricing/money/fx_money_policy.dart';
@@ -21,6 +32,7 @@ import 'package:delivery_marketplace_api/pricing/quotes/quote_models.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_repository.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_service.dart';
 import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_models.dart';
+import 'package:delivery_marketplace_api/promotions/customer/customer_promotion_context.dart';
 import 'package:delivery_marketplace_api/promotions/evaluation/promotion_evaluator_models.dart';
 import 'package:delivery_marketplace_api/promotions/funding/promotion_funding_attributor.dart';
 import 'package:postgres/postgres.dart';
@@ -140,6 +152,9 @@ void main() {
         contextProvider: contextProvider,
         sourceProvider: sourceProvider,
         pointsBalanceProvider: _ZeroPointsBalanceProvider(),
+        customLinePriceSource: PostgresCheckoutCustomLinePriceSource(
+          connection,
+        ),
       );
       final checkoutService = CustomerCheckoutQuoteService(
         repository: CustomerCheckoutRepository(
@@ -190,10 +205,7 @@ void main() {
         'paymentMethods': [],
         'paymentCurrencies': [],
         'deliveryTimingModes': [],
-        'deliverySchedule': {
-          'timezone': 'Asia/Beirut',
-          'windows': <Object?>[],
-        },
+        'deliverySchedule': {'timezone': 'Asia/Beirut', 'windows': <Object?>[]},
         'customItemPricingPolicy': 'block_confirmation',
         'confirmationAvailable': false,
       });
@@ -220,6 +232,25 @@ void main() {
         'reportCurrency': 'LBP',
         'optionalCustomerFeeAccepted': false,
       };
+      final unsupportedCoupon = await _send(
+        client,
+        base,
+        'POST',
+        '/api/customer/checkout/quote',
+        body: {...createBody, 'couponCode': 'fixture-coupon'},
+      );
+      expect(unsupportedCoupon.statusCode, HttpStatus.unprocessableEntity);
+      expect(unsupportedCoupon.body['error'], 'unsupported_intent');
+      final unsupportedLoyalty = await _send(
+        client,
+        base,
+        'POST',
+        '/api/customer/checkout/quote',
+        body: {...createBody, 'loyaltyRedemptionRequested': true},
+      );
+      expect(unsupportedLoyalty.statusCode, HttpStatus.badRequest);
+      expect(sourceProvider.loadCount, 0);
+
       final injectedLines = await _send(
         client,
         base,
@@ -337,6 +368,724 @@ void main() {
         reason:
             'Unknown custom items are rejected before reaching B05 pricing.',
       );
+
+      final customLine = withCustomLine.customLines.single;
+      await connection.execute(
+        Sql.named('''
+          UPDATE checkout_policy_settings
+          SET revision = 1,
+              settings = @settings::jsonb,
+              updated_at = now()
+          WHERE settings_id = 1
+        '''),
+        parameters: {
+          'settings': jsonEncode({
+            'payment': {
+              'cashOnDeliveryCurrencies': ['LBP'],
+            },
+            'delivery': {
+              'immediateEnabled': true,
+              'scheduledEnabled': false,
+              'timezone': 'Asia/Beirut',
+              'windows': [],
+              'minimumLeadMinutes': null,
+              'maximumBookingDays': null,
+            },
+            'customItemPricingPolicy': 'pending_pricing',
+          }),
+        },
+      );
+      final settingsRepository = CheckoutPolicySettingsRepository(connection);
+      final pricingService = CheckoutPricingRequestService(
+        connection: connection,
+        authorization: AuthorizationService(
+          AuthorizationRepository(connection),
+        ),
+        settingsRepository: settingsRepository,
+      );
+      final pricingRoutes = CustomerCheckoutPricingRequestRoutes(
+        pricingService,
+      );
+      final pricingServer = await HttpServer.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      pricingServer.listen((request) {
+        final isOther =
+            request.headers.value(HttpHeaders.authorizationHeader) ==
+            'Bearer fixture-other';
+        unawaited(
+          pricingRoutes.handle(
+            request,
+            claims: SessionClaims(
+              sessionId: 1,
+              accountId: isOther ? otherCustomer.accountId : customer.accountId,
+              deviceId: null,
+              expiresAt: DateTime.utc(2030),
+              principalKind: SessionPrincipalKind.customer,
+            ),
+          ),
+        );
+      });
+      final pricingBase = Uri(
+        scheme: 'http',
+        host: pricingServer.address.address,
+        port: pricingServer.port,
+      );
+      final pricingBody = {
+        'expectedCartVersion': withCustomLine.version,
+        'customerAddressId': address.addressId,
+        'reportCurrency': 'LBP',
+        'customLineIds': [customLine.customLineId],
+        'idempotencyKey': 't058-pricing-request-1',
+      };
+      late final int pricingRequestId;
+      try {
+        final pending = await _send(
+          client,
+          pricingBase,
+          'POST',
+          '/api/customer/checkout/pricing-requests',
+          body: pricingBody,
+        );
+        expect(pending.statusCode, HttpStatus.accepted);
+        final pendingRequest =
+            pending.body['pricingRequest'] as Map<String, dynamic>;
+        pricingRequestId = pendingRequest['requestId'] as int;
+        expect(pendingRequest['status'], 'pending_pricing');
+        expect(pendingRequest['revision'], 0);
+        expect(pendingRequest['customLines'], [
+          {
+            'customLineId': customLine.customLineId,
+            'pricingStatus': 'awaiting_price',
+            'priceRevision': 0,
+          },
+        ]);
+        final pendingCounts = await connection.execute('''
+          SELECT
+            (SELECT count(*) FROM customer_orders),
+            (SELECT count(*) FROM delivery_units),
+            (SELECT count(*) FROM first_order_promotion_reservations)
+        ''');
+        expect(pendingCounts.single.toList(), [0, 0, 0]);
+
+        final wrongOwnerRead = await _send(
+          client,
+          pricingBase,
+          'GET',
+          '/api/customer/checkout/pricing-requests/$pricingRequestId',
+          token: 'fixture-other',
+        );
+        expect(wrongOwnerRead.statusCode, HttpStatus.notFound);
+        final replay = await _send(
+          client,
+          pricingBase,
+          'POST',
+          '/api/customer/checkout/pricing-requests',
+          body: pricingBody,
+        );
+        expect(replay.statusCode, HttpStatus.accepted);
+        expect(replay.body['idempotentReplay'], isTrue);
+        expect(replay.body['pricingRequest']['requestId'], pricingRequestId);
+        final changedReplay = await _send(
+          client,
+          pricingBase,
+          'POST',
+          '/api/customer/checkout/pricing-requests',
+          body: {...pricingBody, 'customerAddressId': secondAddress.addressId},
+        );
+        expect(changedReplay.statusCode, HttpStatus.conflict);
+      } finally {
+        await pricingServer.close(force: true);
+      }
+
+      final pricingStaff = await accounts.createAccount(
+        roleKey: 'admin',
+        status: 't058-pricing-staff-active',
+      );
+      final unscopedPricingStaff = await accounts.createAccount(
+        roleKey: 'admin',
+        status: 't058-pricing-staff-unscoped-active',
+      );
+      await connection.execute(
+        Sql.named('''
+          INSERT INTO role_permission_grants (role_id, permission_id)
+          SELECT @roleId, permission_id FROM permissions
+          WHERE screen_key = 'admin.checkout.custom_item_prices'
+            AND action_key IN ('view', 'edit')
+          ON CONFLICT DO NOTHING
+        '''),
+        parameters: {'roleId': pricingStaff.role!.roleId},
+      );
+      await connection.execute(
+        Sql.named('''
+          INSERT INTO account_resource_scopes(account_id, resource_key, record_key)
+          VALUES (@accountId, 'checkout.pending_pricing_request', 'queue')
+        '''),
+        parameters: {'accountId': pricingStaff.accountId},
+      );
+      final adminPricingRoutes = AdminCheckoutPricingRequestRoutes(
+        pricingService,
+      );
+      final adminPricingServer = await HttpServer.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      adminPricingServer.listen((request) {
+        final isUnscoped =
+            request.headers.value(HttpHeaders.authorizationHeader) ==
+            'Bearer fixture-pricing-unscoped';
+        unawaited(
+          adminPricingRoutes.handle(
+            request,
+            claims: SessionClaims(
+              sessionId: 1,
+              accountId: isUnscoped
+                  ? unscopedPricingStaff.accountId
+                  : pricingStaff.accountId,
+              deviceId: null,
+              expiresAt: DateTime.utc(2030),
+              principalKind: SessionPrincipalKind.employee,
+            ),
+          ),
+        );
+      });
+      final adminPricingBase = Uri(
+        scheme: 'http',
+        host: adminPricingServer.address.address,
+        port: adminPricingServer.port,
+      );
+      try {
+        final unscopedQueue = await _send(
+          client,
+          adminPricingBase,
+          'GET',
+          '/api/admin/checkout/pricing-requests?status=pending_pricing',
+          token: 'fixture-pricing-unscoped',
+        );
+        expect(unscopedQueue.statusCode, HttpStatus.forbidden);
+        final queue = await _send(
+          client,
+          adminPricingBase,
+          'GET',
+          '/api/admin/checkout/pricing-requests?status=pending_pricing',
+          token: 'fixture-pricing-staff',
+        );
+        expect(queue.statusCode, HttpStatus.ok);
+        expect((queue.body['requests'] as List).length, 1);
+        final priceUpdate = await _send(
+          client,
+          adminPricingBase,
+          'PUT',
+          '/api/admin/checkout/pricing-requests/$pricingRequestId/items/${customLine.customLineId}/price',
+          token: 'fixture-pricing-staff',
+          body: {
+            'expectedRevision': 0,
+            'unitPriceMinor': '250',
+            'currency': 'LBP',
+          },
+        );
+        expect(priceUpdate.statusCode, HttpStatus.ok);
+        final updatedPricingRequest =
+            priceUpdate.body['pricingRequest'] as Map<String, dynamic>;
+        expect(
+          updatedPricingRequest['status'],
+          'priced_waiting_for_customer_quote',
+        );
+        expect(updatedPricingRequest['revision'], 1);
+        expect(updatedPricingRequest['customLines'], [
+          {
+            'customLineId': customLine.customLineId,
+            'pricingStatus': 'priced',
+            'unitPriceMinor': '250',
+            'currency': 'LBP',
+            'priceRevision': 1,
+            'pricedAtUtc': isA<String>(),
+          },
+        ]);
+        final history = await connection.execute(
+          Sql.named('''
+            SELECT history.unit_price_minor, history.currency,
+                   history.price_revision, history.priced_by_account_id
+            FROM customer_checkout_pricing_request_item_price_history history
+            JOIN customer_checkout_pricing_request_items item
+              ON item.pricing_request_item_id = history.pricing_request_item_id
+            WHERE item.pricing_request_id = @requestId
+          '''),
+          parameters: {'requestId': pricingRequestId},
+        );
+        expect(history.single.toList(), [
+          250,
+          'LBP',
+          1,
+          pricingStaff.accountId,
+        ]);
+      } finally {
+        await adminPricingServer.close(force: true);
+      }
+      final customQuoteRequest = QuoteRequest(
+        lines: [
+          for (final line in withCustomLine.lines)
+            QuoteLineRequest(
+              storeId: line.storeId,
+              branchId: line.branchId,
+              productId: line.productId,
+              quantity: line.quantity,
+            ),
+        ],
+        customLineIds: [customLine.customLineId],
+        pricingRequestId: pricingRequestId,
+        pricingRequestRevision: 1,
+        customerAddressId: address.addressId,
+        reportCurrency: FxCurrency.LBP,
+        optionalCustomerFeeAccepted: false,
+      );
+      contextProvider.firstOrderEvidenceByKey = {
+        'fixture-first-order-benefit': PromotionFirstOrderEvidence.eligible,
+      };
+      sourceProvider.promotions = [_firstOrderPromotion(productId)];
+      final customQuoteHttp = await _send(
+        client,
+        base,
+        'POST',
+        '/api/customer/checkout/quote',
+        body: {
+          'expectedCartVersion': withCustomLine.version,
+          'customerAddressId': address.addressId,
+          'reportCurrency': 'LBP',
+          'optionalCustomerFeeAccepted': false,
+          'pricingRequestId': pricingRequestId,
+          'pricingRequestRevision': 1,
+        },
+      );
+      expect(customQuoteHttp.statusCode, HttpStatus.created);
+      final customQuoteId =
+          (customQuoteHttp.body['quote'] as Map<String, dynamic>)['quoteId']
+              as int;
+      final customQuote = await quoteService.getQuote(
+        customerAccountId: customer.accountId,
+        quoteId: customQuoteId,
+      );
+      final currentQuoteValidation = await _send(
+        client,
+        base,
+        'POST',
+        '/api/customer/checkout/quote/$customQuoteId/validate',
+        body: {
+          'expectedCartVersion': withCustomLine.version,
+          'customerAddressId': address.addressId,
+        },
+      );
+      expect(currentQuoteValidation.statusCode, HttpStatus.ok);
+      expect(
+        (currentQuoteValidation.body['validation']
+            as Map<String, dynamic>)['status'],
+        'current',
+      );
+      final pricedCustomSnapshot = customQuote.publicSnapshot.itemLines
+          .singleWhere((line) => line['lineType'] == 'custom');
+      expect(pricedCustomSnapshot['customLineId'], customLine.customLineId);
+      expect(pricedCustomSnapshot['unitPriceMinor'], '250');
+      expect(pricedCustomSnapshot['priceRevision'], 1);
+      expect(
+        customQuote.publicSnapshot.publicVersionRefs['pricingRequestId'],
+        pricingRequestId,
+      );
+      expect(
+        customQuote.publicSnapshot.publicVersionRefs['pricingRequestRevision'],
+        1,
+      );
+      expect(
+        customQuote
+            .publicSnapshot
+            .publicVersionRefs['customLinePriceRevisions'],
+        [
+          {'customLineId': customLine.customLineId, 'priceRevision': 1},
+        ],
+      );
+      expect(customQuote.publicSnapshot.promotions, [
+        containsPair('firstOrderEligibilityKey', 'fixture-first-order-benefit'),
+      ]);
+      await expectLater(
+        quoteService.createQuote(
+          customerAccountId: otherCustomer.accountId,
+          request: customQuoteRequest,
+        ),
+        throwsA(isA<QuoteSourceUnavailableException>()),
+      );
+      await expectLater(
+        quoteService.createQuote(
+          customerAccountId: customer.accountId,
+          request: QuoteRequest(
+            lines: customQuoteRequest.lines,
+            customLineIds: [customLine.customLineId + 999],
+            pricingRequestId: pricingRequestId,
+            pricingRequestRevision: 1,
+            customerAddressId: address.addressId,
+            reportCurrency: FxCurrency.LBP,
+            optionalCustomerFeeAccepted: false,
+          ),
+        ),
+        throwsA(isA<QuoteSourceUnavailableException>()),
+      );
+
+      final orderService = CustomerOrderService(
+        connection: connection,
+        checkoutRepository: CustomerCheckoutRepository(
+          connection: connection,
+          cartRepository: cartRepository,
+          addressRepository: addressRepository,
+        ),
+        quoteService: quoteService,
+        settingsRepository: settingsRepository,
+      );
+      final orderRoutes = CustomerOrderConfirmationRoutes(orderService);
+      final orderServer = await HttpServer.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      orderServer.listen((request) {
+        final isOther =
+            request.headers.value(HttpHeaders.authorizationHeader) ==
+            'Bearer fixture-other';
+        unawaited(
+          orderRoutes.handle(
+            request,
+            claims: SessionClaims(
+              sessionId: 1,
+              accountId: isOther ? otherCustomer.accountId : customer.accountId,
+              deviceId: null,
+              expiresAt: DateTime.utc(2030),
+              principalKind: SessionPrincipalKind.customer,
+            ),
+          ),
+        );
+      });
+      final orderBase = Uri(
+        scheme: 'http',
+        host: orderServer.address.address,
+        port: orderServer.port,
+      );
+      final orderBody = {
+        'quoteId': customQuote.quoteId,
+        'expectedCartVersion': withCustomLine.version,
+        'customerAddressId': address.addressId,
+        'settingsRevision': 1,
+        'paymentMethod': 'cash_on_delivery',
+        'paymentCurrency': 'LBP',
+        'deliveryTiming': {'mode': 'immediate'},
+        'idempotencyKey': '00000000-0000-4000-8000-000000000058',
+        'pricingRequestId': pricingRequestId,
+        'pricingRequestRevision': 1,
+      };
+      try {
+        final stalePolicy = await _send(
+          client,
+          orderBase,
+          'POST',
+          '/api/customer/checkout/confirm',
+          body: {...orderBody, 'settingsRevision': 0},
+        );
+        expect(stalePolicy.statusCode, HttpStatus.conflict);
+        expect(stalePolicy.body['error'], 'settings_changed');
+        final wrongOwner = await _send(
+          client,
+          orderBase,
+          'POST',
+          '/api/customer/checkout/confirm',
+          token: 'fixture-other',
+          body: orderBody,
+        );
+        expect(wrongOwner.statusCode, HttpStatus.notFound);
+
+        final concurrent = await Future.wait([
+          _send(
+            client,
+            orderBase,
+            'POST',
+            '/api/customer/checkout/confirm',
+            body: orderBody,
+          ),
+          _send(
+            client,
+            orderBase,
+            'POST',
+            '/api/customer/checkout/confirm',
+            body: orderBody,
+          ),
+        ]);
+        expect(
+          concurrent.map((result) => result.statusCode).toSet(),
+          {HttpStatus.created, HttpStatus.ok},
+          reason:
+              'Concurrent confirmation replies: ${concurrent.map((r) => '${r.statusCode}:${r.body}').join(' | ')}',
+        );
+        final orderId =
+            (concurrent.first.body['order'] as Map<String, dynamic>)['orderId'];
+        expect(
+          (concurrent.last.body['order'] as Map<String, dynamic>)['orderId'],
+          orderId,
+        );
+        expect(
+          concurrent.map((result) => result.body['idempotentReplay']).toSet(),
+          {false, true},
+        );
+        expect(concurrent.first.body.toString(), isNot(contains('merchant')));
+
+        final changedReplay = await _send(
+          client,
+          orderBase,
+          'POST',
+          '/api/customer/checkout/confirm',
+          body: {...orderBody, 'paymentCurrency': 'USD'},
+        );
+        expect(changedReplay.statusCode, HttpStatus.conflict);
+        expect(changedReplay.body['error'], 'idempotency_key_conflict');
+        final quoteReplay = await _send(
+          client,
+          orderBase,
+          'POST',
+          '/api/customer/checkout/confirm',
+          body: {
+            ...orderBody,
+            'idempotencyKey': '00000000-0000-4000-8000-000000000059',
+          },
+        );
+        expect(quoteReplay.statusCode, HttpStatus.conflict);
+        expect(quoteReplay.body['error'], 'quote_already_confirmed');
+
+        final cartWithoutCustom = await cartRepository.removeCustomLine(
+          customerAccountId: customer.accountId,
+          expectedVersion: withCustomLine.version,
+          customLineId: customLine.customLineId,
+        );
+        final secondQuote = await checkoutService.createQuote(
+          customerAccountId: customer.accountId,
+          expectedCartVersion: cartWithoutCustom.version,
+          customerAddressId: address.addressId,
+          reportCurrency: FxCurrency.LBP,
+          optionalCustomerFeeAccepted: false,
+        );
+        final duplicateReservation = await _send(
+          client,
+          orderBase,
+          'POST',
+          '/api/customer/checkout/confirm',
+          body: {
+            'quoteId': secondQuote.quoteId,
+            'expectedCartVersion': cartWithoutCustom.version,
+            'customerAddressId': address.addressId,
+            'settingsRevision': 1,
+            'paymentMethod': 'cash_on_delivery',
+            'paymentCurrency': 'LBP',
+            'deliveryTiming': {'mode': 'immediate'},
+            'idempotencyKey': '00000000-0000-4000-8000-000000000060',
+          },
+        );
+        expect(duplicateReservation.statusCode, HttpStatus.conflict);
+        expect(duplicateReservation.body['error'], 'first_order_reserved');
+
+        final orderCounts = await connection.execute('''
+          SELECT
+            (SELECT count(*) FROM customer_orders),
+            (SELECT count(*) FROM delivery_units),
+            (SELECT count(*) FROM customer_order_events),
+            (SELECT count(*) FROM first_order_promotion_reservations),
+            (SELECT count(*) FROM first_order_promotion_reservation_events)
+        ''');
+        expect(orderCounts.single.toList(), [1, 1, 1, 1, 1]);
+        final reservation = await connection.execute(
+          Sql.named('''
+            SELECT first_order_eligibility_key, status
+            FROM first_order_promotion_reservations
+            WHERE order_id = @orderId
+          '''),
+          parameters: {'orderId': orderId},
+        );
+        expect(reservation.single.toList(), [
+          'fixture-first-order-benefit',
+          'reserved',
+        ]);
+        final pricingState = await connection.execute(
+          Sql.named('''
+            SELECT status, converted_order_id
+            FROM customer_checkout_pricing_requests
+            WHERE pricing_request_id = @requestId
+          '''),
+          parameters: {'requestId': pricingRequestId},
+        );
+        expect(pricingState.single.toList(), ['converted_to_order', orderId]);
+
+        final firstOrderProvider = PostgresCustomerPromotionContextProvider(
+          connection,
+        );
+        final noHistoryEvidence = await firstOrderProvider
+            .firstOrderEvidenceForCustomer(otherCustomer.accountId, {
+              'fixture-first-order-benefit',
+            });
+        expect(
+          noHistoryEvidence['fixture-first-order-benefit'],
+          PromotionFirstOrderEvidence.eligible,
+        );
+        await connection.execute(
+          Sql.named('''
+            INSERT INTO customer_orders
+              (customer_account_id, quote_id, idempotency_key, request_hash,
+               settings_revision, customer_cart_version, customer_address_id,
+               snapshot, payment_method, payment_currency, delivery_mode,
+               delivery_timezone, status)
+            VALUES (@customerId, @quoteId, @key, repeat('b', 64), 0, 0,
+                    @addressId, '{}'::jsonb, 'cash_on_delivery', 'LBP',
+                    'immediate', 'Asia/Beirut', 'delivered')
+          '''),
+          parameters: {
+            'customerId': otherCustomer.accountId,
+            'quoteId': quoteId,
+            'key': 'fixture-delivered-without-promo',
+            'addressId': otherAddress.addressId,
+          },
+        );
+        final deliveredEvidence = await firstOrderProvider
+            .firstOrderEvidenceForCustomer(otherCustomer.accountId, {
+              'fixture-first-order-benefit',
+            });
+        expect(
+          deliveredEvidence['fixture-first-order-benefit'],
+          PromotionFirstOrderEvidence.ineligible,
+          reason: 'A delivered order disqualifies first-order eligibility even when no reservation exists.',
+        );
+        final noReservation = await connection.execute(
+          Sql.named('''
+            SELECT count(*) FROM first_order_promotion_reservations
+            WHERE customer_account_id = @customerId
+          '''),
+          parameters: {'customerId': otherCustomer.accountId},
+        );
+        expect(noReservation.single[0], 0);
+
+        final deliveryEmployee = await accounts.createAccount(
+          roleKey: 'admin',
+          status: 't058-delivery-employee-active',
+        );
+        await connection.execute(
+          Sql.named('''
+            INSERT INTO role_permission_grants(role_id, permission_id)
+            SELECT @roleId, permission_id FROM permissions
+            WHERE screen_key = 'delivery.orders.available'
+              AND action_key = 'view'
+            ON CONFLICT DO NOTHING
+          '''),
+          parameters: {'roleId': deliveryEmployee.role!.roleId},
+        );
+        final deliveryService = DeliveryAvailableOrdersService(
+          connection: connection,
+          authorization: AuthorizationService(
+            AuthorizationRepository(connection),
+          ),
+        );
+        final deliveryRoutes = DeliveryAvailableOrdersRoutes(deliveryService);
+        final deliveryServer = await HttpServer.bind(
+          InternetAddress.loopbackIPv4,
+          0,
+        );
+        deliveryServer.listen((request) {
+          final isCustomer =
+              request.headers.value(HttpHeaders.authorizationHeader) ==
+              'Bearer fixture-customer';
+          unawaited(
+            deliveryRoutes.handle(
+              request,
+              claims: SessionClaims(
+                sessionId: 1,
+                accountId: isCustomer
+                    ? customer.accountId
+                    : deliveryEmployee.accountId,
+                deviceId: null,
+                expiresAt: DateTime.utc(2030),
+                principalKind: isCustomer
+                    ? SessionPrincipalKind.customer
+                    : SessionPrincipalKind.employee,
+              ),
+            ),
+          );
+        });
+        final deliveryBase = Uri(
+          scheme: 'http',
+          host: deliveryServer.address.address,
+          port: deliveryServer.port,
+        );
+        try {
+          final unscopedDelivery = await _send(
+            client,
+            deliveryBase,
+            'GET',
+            '/api/delivery/orders/available',
+            token: 'fixture-delivery-employee',
+          );
+          expect(unscopedDelivery.statusCode, HttpStatus.forbidden);
+          await connection.execute(
+            Sql.named('''
+              INSERT INTO account_resource_scopes(account_id, resource_key, record_key)
+              VALUES (@accountId, 'delivery.orders.available', 'queue')
+            '''),
+            parameters: {'accountId': deliveryEmployee.accountId},
+          );
+          final customerCannotReadDeliveryQueue = await _send(
+            client,
+            deliveryBase,
+            'GET',
+            '/api/delivery/orders/available',
+          );
+          expect(
+            customerCannotReadDeliveryQueue.statusCode,
+            HttpStatus.unauthorized,
+          );
+          final available = await _send(
+            client,
+            deliveryBase,
+            'GET',
+            '/api/delivery/orders/available',
+            token: 'fixture-delivery-employee',
+          );
+          expect(available.statusCode, HttpStatus.ok);
+          expect((available.body['orders'] as List).length, 1);
+          expect(available.body.toString(), isNot(contains('merchant')));
+        } finally {
+          await deliveryServer.close(force: true);
+        }
+      } finally {
+        await orderServer.close(force: true);
+      }
+
+      await connection.execute(
+        Sql.named('''
+          UPDATE customer_checkout_pricing_request_items
+          SET price_revision = 2, unit_price_minor = 275
+          WHERE pricing_request_id = @requestId AND custom_line_id = @lineId
+        '''),
+        parameters: {
+          'requestId': pricingRequestId,
+          'lineId': customLine.customLineId,
+        },
+      );
+      await connection.execute(
+        Sql.named('''
+          UPDATE customer_checkout_pricing_requests
+          SET revision = 2
+          WHERE pricing_request_id = @requestId
+        '''),
+        parameters: {'requestId': pricingRequestId},
+      );
+      final stalePriceValidation = await quoteService.validateQuote(
+        customerAccountId: customer.accountId,
+        quoteId: customQuote.quoteId,
+      );
+      expect(stalePriceValidation.status, QuoteValidationStatus.stale);
+      expect(stalePriceValidation.repriceRequired, isTrue);
+      expect(
+        stalePriceValidation.changedPublicVersionRefs,
+        contains('pricingRequestRevision'),
+      );
     } finally {
       client?.close(force: true);
       if (server != null) await server.close(force: true);
@@ -379,6 +1128,8 @@ final class _HttpResult {
 }
 
 final class _CheckoutContextProvider implements QuoteContextProvider {
+  Map<String, PromotionFirstOrderEvidence> firstOrderEvidenceByKey = const {};
+
   @override
   Future<List<String>> listAvailableRegions() async => const ['fixture-region'];
   @override
@@ -390,7 +1141,7 @@ final class _CheckoutContextProvider implements QuoteContextProvider {
     regionKey: 'fixture-region',
     feeQuantities: const {},
     customerSegmentKeys: const {},
-    firstOrderEvidenceByKey: const {},
+    firstOrderEvidenceByKey: firstOrderEvidenceByKey,
   );
 }
 
@@ -402,6 +1153,7 @@ final class _ZeroPointsBalanceProvider implements QuotePointsBalanceProvider {
 final class _CheckoutSourceProvider implements QuoteSourceProvider {
   QuoteRequest? lastRequest;
   int loadCount = 0;
+  List<PromotionDefinitionVersion> promotions = const [];
   @override
   Future<QuoteSourceBundle> load({
     required QuoteRequest request,
@@ -428,7 +1180,7 @@ final class _CheckoutSourceProvider implements QuoteSourceProvider {
       deliveryFeePolicy: _feePolicy(),
       deliveryFeeFxVersion: _fx(),
       fxVersions: [_fx()],
-      promotions: const <PromotionDefinitionVersion>[],
+      promotions: promotions,
       bonusItemPrices: const <PromotionEvaluationBonusPriceInput>[],
       commissionScopes: const <PromotionMerchantStoreBranchScope>[],
       commissionResolutions: const <PromotionMerchantCommissionResolution>[],
@@ -438,6 +1190,48 @@ final class _CheckoutSourceProvider implements QuoteSourceProvider {
     );
   }
 }
+
+PromotionDefinitionVersion _firstOrderPromotion(int productId) =>
+    PromotionDefinitionVersion(
+      promotionDefinitionId: 9001,
+      promotionVersionId: 9101,
+      versionNumber: 1,
+      name: 'Fixture first order',
+      kind: PromotionKind.discount,
+      scopeKind: PromotionScopeKind.product,
+      scopeRefId: productId,
+      valueKind: PromotionValueKind.percentage,
+      valueNumerator: BigInt.from(10),
+      valueDenominator: BigInt.from(100),
+      valueCurrency: null,
+      valueRoundingMode: FxRoundingMode.halfUp,
+      buyProductId: null,
+      buyQuantity: null,
+      getProductId: null,
+      getQuantity: null,
+      benefitKind: null,
+      benefitNumerator: null,
+      benefitDenominator: null,
+      benefitCurrency: null,
+      benefitRoundingMode: null,
+      enabled: true,
+      firstOrderEligibilityKey: 'fixture-first-order-benefit',
+      regionKey: 'fixture-region',
+      customerSegmentKeys: const [],
+      minimumOrderMinor: null,
+      minimumOrderCurrency: null,
+      startsAtUtc: DateTime.utc(2026, 1, 1),
+      includeStart: true,
+      endsAtUtc: null,
+      includeEnd: null,
+      fundingSource: PromotionFundingSource.platform,
+      fundingStoreId: null,
+      combinationRule: PromotionCombinationRule.combinable,
+      state: PromotionState.approved,
+      approvalId: 9001,
+      createdByAccountId: 1,
+      createdAtUtc: DateTime.utc(2026, 1, 1),
+    );
 
 FxRateVersion _fx() => FxRateVersion(
   fxRateVersionId: 701,

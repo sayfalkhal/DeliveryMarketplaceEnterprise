@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:delivery_marketplace_api/accounts/account_repository.dart';
+import 'package:delivery_marketplace_api/authorization/authorization_policy.dart';
 import 'package:delivery_marketplace_api/authorization/authorization_repository.dart';
 import 'package:delivery_marketplace_api/authorization/authorization_service.dart';
 import 'package:delivery_marketplace_api/checkout/checkout_policy_settings.dart';
@@ -342,6 +343,102 @@ void main() {
           '''),
       );
       expect(deniedAuditCount.single[0], greaterThanOrEqualTo(3));
+
+      // Revoke both edit and global record scope immediately after the
+      // service's initial authorization check. The repository must repeat the
+      // check in the settings transaction before persisting the update.
+      final revocationConnection = await _connect(Platform.environment);
+      await revocationConnection.execute('SET search_path TO "$schema"');
+      final revokingAuthorization = _RevokingAuthorizationService(
+        AuthorizationRepository(connection),
+        onFirstAllowed: () async {
+          await revocationConnection.execute(
+            Sql.named('''
+              DELETE FROM role_permission_grants
+              WHERE role_id = @roleId
+                AND permission_id = (
+                  SELECT permission_id FROM permissions
+                  WHERE screen_key = @screenKey AND action_key = 'edit'
+                )
+            '''),
+            parameters: {
+              'roleId': allowedAdmin.role!.roleId,
+              'screenKey': CheckoutPolicySettings.screenKey,
+            },
+          );
+          await revocationConnection.execute(
+            Sql.named('''
+              DELETE FROM account_resource_scopes
+              WHERE account_id = @accountId
+                AND resource_key = @resourceKey AND record_key = @recordKey
+            '''),
+            parameters: {
+              'accountId': allowedAdmin.accountId,
+              'resourceKey': CheckoutPolicySettings.resourceKey,
+              'recordKey': CheckoutPolicySettings.recordKey,
+            },
+          );
+        },
+      );
+      final revocationRoutes = AdminCheckoutSettingsRoutes(
+        CheckoutPolicySettingsService(
+          repository: CheckoutPolicySettingsRepository(connection),
+          authorization: revokingAuthorization,
+        ),
+      );
+      final revocationServer = await HttpServer.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      revocationServer.listen((request) {
+        unawaited(
+          revocationRoutes.handle(
+            request,
+            actorAccountId: allowedAdmin.accountId,
+          ),
+        );
+      });
+      final revocationBase = Uri(
+        scheme: 'http',
+        host: revocationServer.address.address,
+        port: revocationServer.port,
+      );
+      try {
+        final racedResult = await _send(
+          client,
+          revocationBase,
+          'PUT',
+          '/api/admin/checkout/settings',
+          token: 'fixture-allowed-admin',
+          body: _settingsBody(
+            expectedRevision: 3,
+            currencies: const ['USD'],
+            immediateEnabled: true,
+          ),
+        );
+        expect(
+          racedResult.statusCode,
+          HttpStatus.forbidden,
+          reason: 'Permission/scope revocation must win before the write.',
+        );
+        final persistedRevision = await connection.execute(
+          'SELECT revision FROM checkout_policy_settings WHERE settings_id = 1',
+        );
+        expect(persistedRevision.single[0], 3);
+        final raceAudit = await connection.execute(
+          Sql.named('''
+            SELECT result_key FROM audit_events
+            WHERE actor_account_id = @actorId
+              AND operation_key = 'admin.checkout.settings.update'
+            ORDER BY event_id DESC LIMIT 1
+          '''),
+          parameters: {'actorId': allowedAdmin.accountId},
+        );
+        expect(raceAudit.single[0], 'denied');
+      } finally {
+        await revocationServer.close(force: true);
+        await closePostgresConnection(revocationConnection);
+      }
     } finally {
       client?.close(force: true);
       if (server != null) await server.close(force: true);
@@ -384,6 +481,38 @@ void main() {
       await closePostgresConnection(connection);
     }
   });
+}
+
+final class _RevokingAuthorizationService extends AuthorizationService {
+  _RevokingAuthorizationService(
+    super.repository, {
+    required this.onFirstAllowed,
+  });
+
+  final Future<void> Function() onFirstAllowed;
+  bool _revoked = false;
+
+  @override
+  Future<bool> allowsRecordAction({
+    required int accountId,
+    required String screenKey,
+    required AuthorizationAction action,
+    required String resourceKey,
+    required String recordKey,
+  }) async {
+    final allowed = await super.allowsRecordAction(
+      accountId: accountId,
+      screenKey: screenKey,
+      action: action,
+      resourceKey: resourceKey,
+      recordKey: recordKey,
+    );
+    if (allowed && action == AuthorizationAction.edit && !_revoked) {
+      _revoked = true;
+      await onFirstAllowed();
+    }
+    return allowed;
+  }
 }
 
 Map<String, Object?> _settingsBody({

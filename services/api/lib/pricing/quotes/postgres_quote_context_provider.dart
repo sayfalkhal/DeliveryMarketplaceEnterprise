@@ -84,12 +84,29 @@ final class PostgresQuoteContextProvider implements QuoteContextProvider {
     final segmentKeys = await _promotionContextProvider.segmentKeysForCustomer(
       customerAccountId,
     );
+    final firstOrderRows = await _connection.execute(
+      Sql.named('''
+        SELECT DISTINCT first_order_eligibility_key
+        FROM promotion_definition_versions
+        WHERE state='approved' AND enabled
+          AND first_order_eligibility_key IS NOT NULL
+          AND (starts_at < @atUtc OR (starts_at=@atUtc AND include_start))
+          AND (ends_at IS NULL OR ends_at > @atUtc OR
+               (ends_at=@atUtc AND include_end))
+      '''),
+      parameters: {'atUtc': atUtc},
+    );
+    final firstOrderKeys = firstOrderRows
+        .map((row) => row[0] as String)
+        .toSet();
+    final firstOrderEvidence = await _promotionContextProvider
+        .firstOrderEvidenceForCustomer(customerAccountId, firstOrderKeys);
     return QuoteTrustedContext(
       atUtc: atUtc,
       regionKey: region,
       feeQuantities: quantities,
       customerSegmentKeys: segmentKeys,
-      firstOrderEvidenceByKey: const {},
+      firstOrderEvidenceByKey: firstOrderEvidence,
       invoiceBasisByStoreBranch: const {},
     );
   }

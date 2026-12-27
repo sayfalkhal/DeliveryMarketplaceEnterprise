@@ -363,6 +363,7 @@ void main() {
         fixedPerUnitVersion,
         sameNameOtherTargetVersion,
         targetedVersion,
+        firstOrderVersion,
       });
       final noAddress = await _getRaw(
         client,
@@ -445,7 +446,12 @@ void main() {
         ((anotherCustomer.body['offers'] as List).cast<Map<String, dynamic>>())
             .map((offer) => offer['promotionVersionId'])
             .toSet(),
-        {publicVersion, fixedPerUnitVersion, sameNameOtherTargetVersion},
+        {
+          publicVersion,
+          fixedPerUnitVersion,
+          sameNameOtherTargetVersion,
+          firstOrderVersion,
+        },
       );
       final employeeRequest = await _get(
         client,
@@ -473,7 +479,7 @@ void main() {
       expect(unscopedEmployee.status, HttpStatus.forbidden);
       expect(
         offers.map((item) => item['promotionVersionId']),
-        isNot(contains(firstOrderVersion)),
+        contains(firstOrderVersion),
       );
       expect(
         offers.map((item) => item['promotionVersionId']),

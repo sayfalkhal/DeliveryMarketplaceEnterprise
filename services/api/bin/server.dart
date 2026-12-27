@@ -52,7 +52,14 @@ import 'package:delivery_marketplace_api/checkout/customer_checkout_repository.d
 import 'package:delivery_marketplace_api/checkout/customer_checkout_quote_service.dart';
 import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_repository.dart';
 import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_service.dart';
+import 'package:delivery_marketplace_api/checkout/customer_order_service.dart';
+import 'package:delivery_marketplace_api/checkout/checkout_pricing_request_service.dart';
+import 'package:delivery_marketplace_api/checkout/delivery_available_orders_service.dart';
 import 'package:delivery_marketplace_api/http/checkout/admin_checkout_settings_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/admin_checkout_pricing_request_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/customer_checkout_pricing_request_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/customer_order_confirmation_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/delivery_available_orders_routes.dart';
 import 'package:delivery_marketplace_api/http/favorites/customer_favorites_routes.dart';
 import 'package:delivery_marketplace_api/http/promotions/customer_offers_routes.dart';
 import 'package:delivery_marketplace_api/http/promotions/customer_promotion_segment_routes.dart';
@@ -324,6 +331,25 @@ Future<void> main(List<String> args) async {
       quoteService: quotes,
       policySettings: checkoutPolicySettings,
     );
+    final checkoutPricingRequests = CheckoutPricingRequestService(
+      connection: connection,
+      authorization: authorization,
+      settingsRepository: CheckoutPolicySettingsRepository(connection),
+    );
+    final customerOrderService = CustomerOrderService(
+      connection: connection,
+      checkoutRepository: CustomerCheckoutRepository(
+        connection: connection,
+        cartRepository: CustomerCartRepository(connection),
+        addressRepository: CustomerAddressRepository(connection),
+      ),
+      quoteService: quotes,
+      settingsRepository: CheckoutPolicySettingsRepository(connection),
+    );
+    final deliveryAvailableOrders = DeliveryAvailableOrdersService(
+      connection: connection,
+      authorization: authorization,
+    );
     final customerCustomCart = CustomerCustomCartService(
       repository: CustomerCartRepository(connection),
     );
@@ -384,6 +410,17 @@ Future<void> main(List<String> args) async {
       customerCheckoutRoutes: CustomerCheckoutRoutes(customerCheckout),
       adminCheckoutSettingsRoutes: AdminCheckoutSettingsRoutes(
         checkoutPolicySettings,
+      ),
+      customerOrderConfirmationRoutes: CustomerOrderConfirmationRoutes(
+        customerOrderService,
+      ),
+      customerCheckoutPricingRequestRoutes:
+          CustomerCheckoutPricingRequestRoutes(checkoutPricingRequests),
+      adminCheckoutPricingRequestRoutes: AdminCheckoutPricingRequestRoutes(
+        checkoutPricingRequests,
+      ),
+      deliveryAvailableOrdersRoutes: DeliveryAvailableOrdersRoutes(
+        deliveryAvailableOrders,
       ),
       customerFavoritesRoutes: CustomerFavoritesRoutes(
         FavoriteService(FavoriteRepository(connection)),

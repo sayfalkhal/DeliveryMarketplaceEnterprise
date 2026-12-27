@@ -37,7 +37,48 @@ final class PostgresCustomerPromotionContextProvider
   firstOrderEvidenceForCustomer(
     int customerAccountId,
     Set<String> eligibilityKeys,
-  ) async => const {};
+  ) async {
+    if (customerAccountId <= 0 || eligibilityKeys.isEmpty) return const {};
+    try {
+      final delivered = await _connection.execute(
+        Sql.named('''
+          SELECT EXISTS (
+            SELECT 1 FROM customer_orders
+            WHERE customer_account_id=@customerId AND status='delivered'
+          )
+        '''),
+        parameters: {'customerId': customerAccountId},
+      );
+      final hasDeliveredOrder = delivered.single[0] == true;
+      final rows = await _connection.execute(
+        Sql.named('''
+          SELECT eligibility_key,
+                 EXISTS (
+                   SELECT 1 FROM first_order_promotion_reservations reservation
+                   WHERE reservation.customer_account_id=@customerId
+                     AND reservation.first_order_eligibility_key=keys.eligibility_key
+                     AND reservation.status IN ('reserved','consumed')
+                 )
+          FROM unnest(@eligibilityKeys::text[]) AS keys(eligibility_key)
+        '''),
+        parameters: {
+          'customerId': customerAccountId,
+          'eligibilityKeys': eligibilityKeys.toList(),
+        },
+      );
+      return Map.unmodifiable({
+        for (final row in rows)
+          row[0] as String: hasDeliveredOrder || row[1] == true
+              ? PromotionFirstOrderEvidence.ineligible
+              : PromotionFirstOrderEvidence.eligible,
+      });
+    } catch (_) {
+      return Map.unmodifiable({
+        for (final key in eligibilityKeys)
+          key: PromotionFirstOrderEvidence.unknown,
+      });
+    }
+  }
 }
 
 const _segmentQuery = '''

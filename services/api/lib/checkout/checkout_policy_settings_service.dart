@@ -4,7 +4,8 @@ import 'package:delivery_marketplace_api/authorization/authorization_service.dar
 import 'checkout_policy_settings.dart';
 import 'checkout_policy_settings_repository.dart';
 
-final class CheckoutPolicySettingsService implements CheckoutPolicySettingsReader {
+final class CheckoutPolicySettingsService
+    implements CheckoutPolicySettingsReader {
   CheckoutPolicySettingsService({
     required CheckoutPolicySettingsRepository repository,
     required AuthorizationService authorization,
@@ -98,9 +99,14 @@ final class CheckoutPolicySettingsService implements CheckoutPolicySettingsReade
       throw const CheckoutPolicySettingsValidationException();
     }
     CheckoutPolicySettings? updated;
+    late ({bool authorized, CheckoutPolicySettings? settings}) updateResult;
     try {
-      updated = await _repository.update(
+      updateResult = await _repository.updateAuthorized(
         actorAccountId: actorAccountId,
+        screenKey: screenKey,
+        actionKey: AuthorizationAction.edit.name,
+        resourceKey: resourceKey,
+        recordKey: recordKey,
         expectedRevision: expectedRevision,
         settings: settings,
       );
@@ -112,6 +118,10 @@ final class CheckoutPolicySettingsService implements CheckoutPolicySettingsReade
       );
       rethrow;
     }
+    if (!updateResult.authorized) {
+      throw const CheckoutPolicySettingsAuthorizationException();
+    }
+    updated = updateResult.settings;
     if (updated == null) {
       await _repository.appendAudit(
         actorAccountId: actorAccountId,
@@ -150,10 +160,10 @@ final class CheckoutPolicySettingsService implements CheckoutPolicySettingsReade
 
   static bool _valid(CheckoutPolicySettings settings) {
     if (CheckoutPolicySettings.fromJson(
-          settings.toJson(includeRevision: false),
-          revision: settings.revision,
-        ) ==
-        null ||
+              settings.toJson(includeRevision: false),
+              revision: settings.revision,
+            ) ==
+            null ||
         settings.revision < 0 ||
         settings.timezone != CheckoutPolicySettings.timezoneKey ||
         settings.cashOnDeliveryCurrencies.toSet().length !=
@@ -163,8 +173,7 @@ final class CheckoutPolicySettingsService implements CheckoutPolicySettingsReade
         )) {
       return false;
     }
-    if (settings.scheduledEnabled &&
-        !settings.scheduledConfigurationComplete) {
+    if (settings.scheduledEnabled && !settings.scheduledConfigurationComplete) {
       return false;
     }
     return true;

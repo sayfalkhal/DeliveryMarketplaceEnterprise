@@ -830,6 +830,23 @@ class _AdminAccountRepository {
         Sql.named('''
           INSERT INTO account_resource_scopes
             (account_id, resource_key, record_key)
+          SELECT @accountId, 'checkout.pending_pricing_request', 'queue'
+          WHERE EXISTS (
+            SELECT 1
+            FROM role_permission_grants AS g
+            INNER JOIN permissions AS p ON p.permission_id = g.permission_id
+            WHERE g.role_id = @roleId
+              AND p.screen_key = 'admin.checkout.custom_item_prices'
+              AND p.action_key IN ('view', 'edit')
+          )
+          ON CONFLICT (account_id, resource_key, record_key) DO NOTHING
+        '''),
+        parameters: {'accountId': accountId, 'roleId': roleId},
+      );
+      await transaction.execute(
+        Sql.named('''
+          INSERT INTO account_resource_scopes
+            (account_id, resource_key, record_key)
           VALUES (@actorAccountId, @resourceKey, @recordKey)
         '''),
         parameters: {
@@ -1249,6 +1266,45 @@ class _AdminAccountRepository {
         '''),
         parameters: {'roleId': roleId},
       );
+      await transaction.execute(
+        Sql.named('''
+          DELETE FROM account_resource_scopes AS scope
+          USING accounts AS account
+          WHERE scope.account_id = account.account_id
+            AND account.role_id = @roleId
+            AND scope.resource_key = 'checkout.pending_pricing_request'
+            AND scope.record_key = 'queue'
+            AND NOT EXISTS (
+              SELECT 1
+              FROM role_permission_grants AS g
+              INNER JOIN permissions AS p ON p.permission_id = g.permission_id
+              WHERE g.role_id = account.role_id
+                AND p.screen_key = 'admin.checkout.custom_item_prices'
+                AND p.action_key IN ('view', 'edit')
+            )
+        '''),
+        parameters: {'roleId': roleId},
+      );
+      await transaction.execute(
+        Sql.named('''
+          INSERT INTO account_resource_scopes
+            (account_id, resource_key, record_key)
+          SELECT account.account_id,
+                 'checkout.pending_pricing_request', 'queue'
+          FROM accounts AS account
+          WHERE account.role_id = @roleId
+            AND EXISTS (
+              SELECT 1
+              FROM role_permission_grants AS g
+              INNER JOIN permissions AS p ON p.permission_id = g.permission_id
+              WHERE g.role_id = account.role_id
+                AND p.screen_key = 'admin.checkout.custom_item_prices'
+                AND p.action_key IN ('view', 'edit')
+            )
+          ON CONFLICT (account_id, resource_key, record_key) DO NOTHING
+        '''),
+        parameters: {'roleId': roleId},
+      );
       await _auditEvents.appendInTransaction(
         transaction,
         actorAccountId: actorAccountId,
@@ -1412,6 +1468,35 @@ class _AdminAccountRepository {
               WHERE account_id = @targetAccountId
                 AND resource_key = 'checkout.policy.settings'
                 AND record_key = 'global'
+            '''),
+            parameters: {'targetAccountId': targetAccountId},
+          );
+        }
+        final roleCanPriceCustomItems = permissionRows.any(
+          (row) =>
+              row[0] == roleId &&
+              row[2] == 'admin.checkout.custom_item_prices' &&
+              (row[3] == 'view' || row[3] == 'edit'),
+        );
+        if (roleCanPriceCustomItems) {
+          await transaction.execute(
+            Sql.named('''
+              INSERT INTO account_resource_scopes
+                (account_id, resource_key, record_key)
+              VALUES (
+                @targetAccountId, 'checkout.pending_pricing_request', 'queue'
+              )
+              ON CONFLICT (account_id, resource_key, record_key) DO NOTHING
+            '''),
+            parameters: {'targetAccountId': targetAccountId},
+          );
+        } else {
+          await transaction.execute(
+            Sql.named('''
+              DELETE FROM account_resource_scopes
+              WHERE account_id = @targetAccountId
+                AND resource_key = 'checkout.pending_pricing_request'
+                AND record_key = 'queue'
             '''),
             parameters: {'targetAccountId': targetAccountId},
           );

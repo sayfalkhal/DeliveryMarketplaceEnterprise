@@ -23,7 +23,11 @@ final class CheckoutDeliveryWindow {
   static CheckoutDeliveryWindow? fromJson(Object? value) {
     if (value is! Map<String, dynamic> ||
         value.length != 3 ||
-        !value.keys.toSet().containsAll({'weekday', 'startLocal', 'endLocal'})) {
+        !value.keys.toSet().containsAll({
+          'weekday',
+          'startLocal',
+          'endLocal',
+        })) {
       return null;
     }
     final weekday = value['weekday'];
@@ -131,9 +135,8 @@ final class CheckoutPolicySettings {
     },
     // Until T058 ships the audited employee pricing and customer reapproval
     // flow, a stored pending-pricing selection must not look active to clients.
-    'customItemPricingPolicy': CheckoutCustomItemPricingPolicy
-        .block_confirmation
-        .name,
+    'customItemPricingPolicy':
+        CheckoutCustomItemPricingPolicy.block_confirmation.name,
     'confirmationAvailable': false,
   };
 
@@ -251,7 +254,8 @@ final class CheckoutPolicySettings {
       maximumBookingDays: maximumBookingDays as int?,
       customItemPricingPolicy: policy,
     );
-    if (result.effectiveScheduledEnabled != scheduledEnabled && scheduledEnabled) {
+    if (result.effectiveScheduledEnabled != scheduledEnabled &&
+        scheduledEnabled) {
       return null;
     }
     return result;

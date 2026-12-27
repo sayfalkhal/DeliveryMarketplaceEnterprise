@@ -12,6 +12,7 @@ import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.
 import 'api_server_tls_config.dart';
 
 import 'admin_accounts/admin_account_routes.dart';
+import 'checkout/admin_checkout_pricing_request_routes.dart';
 import 'admin_accounts/employee_auth_routes.dart';
 import 'approvals/sensitive_approval_routes.dart';
 import 'stores/branch_routes.dart';
@@ -38,6 +39,9 @@ import 'customer_discovery/customer_nearby_stores_routes.dart';
 import 'cart/customer_cart_routes.dart';
 import 'customer_checkout/customer_checkout_routes.dart';
 import 'checkout/admin_checkout_settings_routes.dart';
+import 'checkout/customer_checkout_pricing_request_routes.dart';
+import 'checkout/customer_order_confirmation_routes.dart';
+import 'checkout/delivery_available_orders_routes.dart';
 import 'cart/customer_custom_cart_routes.dart';
 import 'favorites/customer_favorites_routes.dart';
 import 'promotions/customer_offers_routes.dart';
@@ -74,6 +78,10 @@ Future<HttpServer> startApiServer({
   CustomerCustomCartRoutes? customerCustomCartRoutes,
   CustomerCheckoutRoutes? customerCheckoutRoutes,
   AdminCheckoutSettingsRoutes? adminCheckoutSettingsRoutes,
+  CustomerOrderConfirmationRoutes? customerOrderConfirmationRoutes,
+  CustomerCheckoutPricingRequestRoutes? customerCheckoutPricingRequestRoutes,
+  AdminCheckoutPricingRequestRoutes? adminCheckoutPricingRequestRoutes,
+  DeliveryAvailableOrdersRoutes? deliveryAvailableOrdersRoutes,
   CustomerFavoritesRoutes? customerFavoritesRoutes,
   CustomerOffersRoutes? customerOffersRoutes,
   CustomerPromotionSegmentRoutes? customerPromotionSegmentRoutes,
@@ -142,6 +150,10 @@ Future<HttpServer> startApiServer({
         customerCustomCartRoutes,
         customerCheckoutRoutes,
         adminCheckoutSettingsRoutes,
+        customerOrderConfirmationRoutes,
+        customerCheckoutPricingRequestRoutes,
+        adminCheckoutPricingRequestRoutes,
+        deliveryAvailableOrdersRoutes,
         customerFavoritesRoutes,
         customerOffersRoutes,
         customerPromotionSegmentRoutes,
@@ -184,6 +196,10 @@ Future<void> _handleRequest(
   CustomerCustomCartRoutes? customerCustomCartRoutes,
   CustomerCheckoutRoutes? customerCheckoutRoutes,
   AdminCheckoutSettingsRoutes? adminCheckoutSettingsRoutes,
+  CustomerOrderConfirmationRoutes? customerOrderConfirmationRoutes,
+  CustomerCheckoutPricingRequestRoutes? customerCheckoutPricingRequestRoutes,
+  AdminCheckoutPricingRequestRoutes? adminCheckoutPricingRequestRoutes,
+  DeliveryAvailableOrdersRoutes? deliveryAvailableOrdersRoutes,
   CustomerFavoritesRoutes? customerFavoritesRoutes,
   CustomerOffersRoutes? customerOffersRoutes,
   CustomerPromotionSegmentRoutes? customerPromotionSegmentRoutes,
@@ -338,6 +354,25 @@ Future<void> _handleRequest(
     final isCustomerCheckoutRoute =
         activeCustomerCheckoutRoutes != null &&
         activeCustomerCheckoutRoutes.matches(request);
+    final activeCustomerOrderConfirmationRoutes =
+        customerOrderConfirmationRoutes;
+    final isCustomerOrderConfirmationRoute =
+        activeCustomerOrderConfirmationRoutes != null &&
+        activeCustomerOrderConfirmationRoutes.matches(request);
+    final activeCustomerCheckoutPricingRequestRoutes =
+        customerCheckoutPricingRequestRoutes;
+    final isCustomerCheckoutPricingRequestRoute =
+        activeCustomerCheckoutPricingRequestRoutes != null &&
+        activeCustomerCheckoutPricingRequestRoutes.matches(request);
+    final activeAdminCheckoutPricingRequestRoutes =
+        adminCheckoutPricingRequestRoutes;
+    final isAdminCheckoutPricingRequestRoute =
+        activeAdminCheckoutPricingRequestRoutes != null &&
+        activeAdminCheckoutPricingRequestRoutes.matches(request);
+    final activeDeliveryAvailableOrdersRoutes = deliveryAvailableOrdersRoutes;
+    final isDeliveryAvailableOrdersRoute =
+        activeDeliveryAvailableOrdersRoutes != null &&
+        activeDeliveryAvailableOrdersRoutes.matches(request);
     final activeAdminCheckoutSettingsRoutes = adminCheckoutSettingsRoutes;
     final isAdminCheckoutSettingsRoute =
         activeAdminCheckoutSettingsRoutes != null &&
@@ -385,6 +420,10 @@ Future<void> _handleRequest(
         isCustomerAddressesRoute ||
         isCustomerNearbyStoresRoute ||
         isCustomerCartRoute ||
+        isCustomerOrderConfirmationRoute ||
+        isCustomerCheckoutPricingRequestRoute ||
+        isAdminCheckoutPricingRequestRoute ||
+        isDeliveryAvailableOrdersRoute ||
         isCustomerFavoritesRoute ||
         isCustomerOffersRoute ||
         isCustomerPromotionSegmentRoute ||
@@ -622,6 +661,35 @@ Future<void> _handleRequest(
 
     if (isCustomerCheckoutRoute) {
       await activeCustomerCheckoutRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isCustomerOrderConfirmationRoute) {
+      await activeCustomerOrderConfirmationRoutes.handle(
+        request,
+        claims: claims,
+      );
+      return;
+    }
+
+    if (isCustomerCheckoutPricingRequestRoute) {
+      await activeCustomerCheckoutPricingRequestRoutes.handle(
+        request,
+        claims: claims,
+      );
+      return;
+    }
+
+    if (isAdminCheckoutPricingRequestRoute) {
+      await activeAdminCheckoutPricingRequestRoutes.handle(
+        request,
+        claims: claims,
+      );
+      return;
+    }
+
+    if (isDeliveryAvailableOrdersRoute) {
+      await activeDeliveryAvailableOrdersRoutes.handle(request, claims: claims);
       return;
     }
 
