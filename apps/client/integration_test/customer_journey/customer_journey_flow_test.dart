@@ -107,8 +107,10 @@ void main() {
       );
       expect(find.text(api.fixture['offerName'] as String), findsOneWidget);
 
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      await _popMaterialRoute(
+        tester,
+        find.byKey(const Key('customer-favorites-offers-screen')),
+      );
       await _waitFor(tester, find.byKey(const Key('customer-catalog-store')));
       await _selectDropdownIndex(
         tester,
@@ -194,8 +196,10 @@ void main() {
         find.byKey(const Key('customer-checkout-confirmed-order')),
         findsNothing,
       );
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      await _popMaterialRoute(
+        tester,
+        find.byKey(const Key('customer-checkout-screen')),
+      );
 
       // Custom requests are unpriced. Remove this draft before the authoritative quote.
       final customRemove = find.byWidgetPredicate(
@@ -265,8 +269,10 @@ void main() {
         tester,
         find.byKey(const Key('customer-checkout-confirmed-order')),
       );
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      await _popMaterialRoute(
+        tester,
+        find.byKey(const Key('customer-checkout-screen')),
+      );
       await tester.tap(
         find.byKey(const Key('customer-navigation-order-history')),
       );
@@ -310,6 +316,11 @@ Future<void> _waitFor(WidgetTester tester, Finder finder) async {
     );
   }
   expect(finder, findsOneWidget);
+}
+
+Future<void> _popMaterialRoute(WidgetTester tester, Finder screen) async {
+  Navigator.of(tester.element(screen)).pop();
+  await tester.pumpAndSettle();
 }
 
 Future<void> _selectDropdownValue<T>(
