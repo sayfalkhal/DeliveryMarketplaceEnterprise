@@ -56,6 +56,41 @@ void main() {
     expect(backend.version, 7);
   });
 
+  testWidgets('nonempty cart opens checkout in English LTR and Arabic RTL', (
+    tester,
+  ) async {
+    final backend = _CartBackend();
+    final checkoutBackend = _CheckoutEntryBackend(backend);
+    final api = ApiClient(
+      baseUri: Uri.parse('https://fixture.invalid/'),
+      tokenStore: const _TokenStore(),
+      httpClient: FakeApiHttpClient(checkoutBackend.handle),
+    );
+    for (final locale in [const Locale('en'), const Locale('ar')]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey('checkout-entry-${locale.languageCode}'),
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: CustomerCartScreen(service: CustomerCartService(api)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('customer-cart-line-8')), findsOneWidget);
+      expect(find.byKey(const Key('customer-cart-checkout')), findsOneWidget);
+      expect(
+        Directionality.of(tester.element(find.byKey(const Key('customer-cart-checkout')))),
+        locale.languageCode == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+      );
+      await tester.tap(find.byKey(const Key('customer-cart-checkout')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('customer-checkout-screen')), findsOneWidget);
+      expect(find.byKey(const Key('customer-checkout-address')), findsOneWidget);
+    }
+    api.close(force: true);
+  });
+
   testWidgets('a stale write reloads and exposes an explicit refresh action', (
     tester,
   ) async {
@@ -128,6 +163,60 @@ void main() {
       api.close(force: true);
     },
   );
+}
+
+final class _CheckoutEntryBackend {
+  _CheckoutEntryBackend(this.cartBackend);
+  final _CartBackend cartBackend;
+
+  FakeApiResponse handle(
+    String method,
+    Uri uri,
+    Map<String, String> headers,
+    String body,
+  ) {
+    if (method == 'GET' && uri.path == '/api/customer/checkout/options') {
+      return (
+        statusCode: HttpStatus.ok,
+        body: {
+          'supportedReportCurrencies': ['USD'],
+          'paymentMethods': ['cash_on_delivery'],
+          'paymentCurrencies': ['USD'],
+          'deliveryTimingModes': ['immediate'],
+          'deliverySchedule': {
+            'timezone': 'Asia/Beirut',
+            'windows': [],
+            'minimumLeadMinutes': null,
+            'maximumBookingDays': null,
+          },
+          'confirmationAvailable': true,
+          'settingsRevision': 1,
+          'customItemPricingPolicy': 'block_confirmation',
+        },
+      );
+    }
+    if (method == 'GET' && uri.path == '/api/customer/addresses') {
+      return (
+        statusCode: HttpStatus.ok,
+        body: {
+          'addresses': [
+            {
+              'addressId': 3,
+              'label': 'Home',
+              'addressText': 'Fixture address',
+              'latitude': null,
+              'longitude': null,
+              'locationSource': 'manual',
+              'deliveryRegionKey': 'fixture-region',
+              'createdAt': '2026-01-01T00:00:00Z',
+              'updatedAt': '2026-01-01T00:00:00Z',
+            },
+          ],
+        },
+      );
+    }
+    return cartBackend.handle(method, uri, headers, body);
+  }
 }
 
 final class _CatalogCartBackend {

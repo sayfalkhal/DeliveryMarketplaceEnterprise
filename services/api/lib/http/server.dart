@@ -428,6 +428,9 @@ Future<void> _handleRequest(
         isCustomerAddressesRoute ||
         isCustomerNearbyStoresRoute ||
         isCustomerCartRoute ||
+        isCustomerCustomCartRoute ||
+        isCustomerCheckoutRoute ||
+        isCustomerOrderHistoryRoute ||
         isCustomerOrderConfirmationRoute ||
         isCustomerCheckoutPricingRequestRoute ||
         isAdminCheckoutPricingRequestRoute ||
@@ -511,6 +514,12 @@ Future<void> _handleRequest(
         (isQuoteRoute &&
             claims.principalKind != SessionPrincipalKind.customer) ||
         (isCustomerAddressesRoute &&
+            claims.principalKind != SessionPrincipalKind.customer) ||
+        (isCustomerCustomCartRoute &&
+            claims.principalKind != SessionPrincipalKind.customer) ||
+        (isCustomerCheckoutRoute &&
+            claims.principalKind != SessionPrincipalKind.customer) ||
+        (isCustomerOrderHistoryRoute &&
             claims.principalKind != SessionPrincipalKind.customer) ||
         (isCustomerFavoritesRoute &&
             claims.principalKind != SessionPrincipalKind.customer)) {
@@ -668,7 +677,11 @@ Future<void> _handleRequest(
     }
 
     if (isCustomerCheckoutRoute) {
-      await activeCustomerCheckoutRoutes.handle(request, claims: claims);
+      await activeCustomerCheckoutRoutes.handle(
+        request,
+        claims: claims,
+        confirmationAvailable: activeCustomerOrderConfirmationRoutes != null,
+      );
       return;
     }
 

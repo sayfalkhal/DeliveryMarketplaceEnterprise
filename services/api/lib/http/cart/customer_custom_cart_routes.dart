@@ -272,7 +272,8 @@ final class CustomerCustomCartRoutes {
     int maximumBytes,
   ) async {
     final bytes = await _readBounded(request, maximumBytes);
-    if (bytes == null || bytes.isEmpty) return null;
+    if (bytes == null) return null;
+    if (bytes.isEmpty) return <String, dynamic>{};
     try {
       final value = jsonDecode(utf8.decode(bytes));
       return value is Map<String, dynamic> ? value : null;

@@ -235,6 +235,7 @@ final class CustomerCart {
 final class CustomerCartService {
   const CustomerCartService(this._api);
   final ApiClient _api;
+  ApiClient get apiClient => _api;
 
   Future<CustomerCart> read() async => CustomerCart.fromJson(
     _responseCart(
