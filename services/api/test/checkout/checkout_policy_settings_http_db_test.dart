@@ -220,7 +220,7 @@ void main() {
       expect(scheduledOptions.deliverySchedule['timezone'], 'Asia/Beirut');
       expect(
         scheduledOptions.customItemPricingPolicy,
-        CheckoutCustomItemPricingPolicy.block_confirmation,
+        CheckoutCustomItemPricingPolicy.pending_pricing,
       );
       expect(
         (await service.list(actorAccountId: allowedAdmin.accountId))
@@ -308,7 +308,7 @@ void main() {
       expect(combinedOptions.deliveryTimingModes, ['immediate', 'scheduled']);
       expect(
         combinedOptions.customItemPricingPolicy,
-        CheckoutCustomItemPricingPolicy.block_confirmation,
+        CheckoutCustomItemPricingPolicy.pending_pricing,
       );
       expect(combinedOptions.toJson()['confirmationAvailable'], isFalse);
 

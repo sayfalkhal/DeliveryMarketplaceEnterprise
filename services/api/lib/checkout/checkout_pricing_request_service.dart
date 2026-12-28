@@ -200,7 +200,7 @@ final class CheckoutPricingRequestService {
       return result;
     } on ServerException catch (error) {
       if (error.code == '23505') {
-        final existing = await _connection.execute(
+        final Result existing = await _connection.execute(
           Sql.named('''
             SELECT pricing_request_id, request_hash
             FROM customer_checkout_pricing_requests
@@ -245,7 +245,7 @@ final class CheckoutPricingRequestService {
       throw const CustomerOrderValidationException('invalid_request');
     }
     try {
-      final rows = await _connection.execute(
+      final Result rows = await _connection.execute(
         Sql.named('''
           SELECT pricing_request_id FROM customer_checkout_pricing_requests
           WHERE pricing_request_id=@requestId AND customer_account_id=@customerId
@@ -277,7 +277,7 @@ final class CheckoutPricingRequestService {
     _validateStatus(status);
     await _requireScope(actorAccountId, AuthorizationAction.view, _queueKey);
     try {
-      final ids = await _connection.execute(
+      final Result ids = await _connection.execute(
         Sql.named('''
           SELECT pricing_request_id FROM customer_checkout_pricing_requests
           WHERE status=@status ORDER BY created_at, pricing_request_id
@@ -519,7 +519,7 @@ final class CheckoutPricingRequestService {
     dynamic executor,
     int requestId,
   ) async {
-    final rows = await executor.execute(
+    final Result rows = await executor.execute(
       Sql.named('''
         SELECT pricing_request_id, customer_account_id, status, revision,
                customer_cart_version, customer_address_id, report_currency,
@@ -530,7 +530,7 @@ final class CheckoutPricingRequestService {
     );
     if (rows.isEmpty) throw const CustomerOrderNotFoundException('not_found');
     final parent = rows.single;
-    final items = await executor.execute(
+    final Result items = await executor.execute(
       Sql.named('''
         SELECT custom_line_id, status, unit_price_minor, currency,
                price_revision, priced_at

@@ -18,12 +18,12 @@ final class PostgresCustomerPromotionContextProvider
     implements CustomerPromotionContextProvider {
   const PostgresCustomerPromotionContextProvider(this._connection);
 
-  final dynamic _connection;
+  final Session _connection;
 
   @override
   Future<Set<String>> segmentKeysForCustomer(int customerAccountId) async {
     if (customerAccountId <= 0) return const {};
-    final rows = await _connection.execute(
+    final Result rows = await _connection.execute(
       // The membership table is writable only through audited employee routes.
       // Customer requests cannot submit segment keys.
       Sql.named(_segmentQuery),
@@ -40,7 +40,7 @@ final class PostgresCustomerPromotionContextProvider
   ) async {
     if (customerAccountId <= 0 || eligibilityKeys.isEmpty) return const {};
     try {
-      final delivered = await _connection.execute(
+      final Result delivered = await _connection.execute(
         Sql.named('''
           SELECT EXISTS (
             SELECT 1 FROM customer_orders
@@ -50,7 +50,7 @@ final class PostgresCustomerPromotionContextProvider
         parameters: {'customerId': customerAccountId},
       );
       final hasDeliveredOrder = delivered.single[0] == true;
-      final rows = await _connection.execute(
+      final Result rows = await _connection.execute(
         Sql.named('''
           SELECT eligibility_key,
                  EXISTS (

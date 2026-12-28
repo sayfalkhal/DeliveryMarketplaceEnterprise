@@ -24,7 +24,7 @@ final class PostgresQuoteContextProvider
 
   @override
   Future<List<String>> listAvailableRegions() async {
-    final rows = await _connection.execute(
+    final Result rows = await _connection.execute(
       Sql.named('''
         SELECT DISTINCT branch.delivery_zone
         FROM stores store
@@ -48,7 +48,7 @@ final class PostgresQuoteContextProvider
     if (addressId == null || addressId <= 0) {
       throw const QuoteContextUnavailableException();
     }
-    final addressRows = await _connection.execute(
+    final Result addressRows = await _connection.execute(
       Sql.named('''
         SELECT delivery_region_key
         FROM customer_addresses
@@ -85,7 +85,7 @@ final class PostgresQuoteContextProvider
     final segmentKeys = await _promotionContextProvider.segmentKeysForCustomer(
       customerAccountId,
     );
-    final firstOrderRows = await _connection.execute(
+    final Result firstOrderRows = await _connection.execute(
       Sql.named('''
         SELECT DISTINCT first_order_eligibility_key
         FROM promotion_definition_versions

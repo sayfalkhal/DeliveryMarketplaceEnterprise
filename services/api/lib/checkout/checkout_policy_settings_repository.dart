@@ -27,7 +27,7 @@ final class CheckoutPolicySettingsRepository {
     dynamic executor, {
     bool forShare = false,
   }) async {
-    final rows = await executor.execute(
+    final Result rows = await executor.execute(
       Sql.named('''
         SELECT revision, settings
         FROM checkout_policy_settings
@@ -66,7 +66,7 @@ final class CheckoutPolicySettingsRepository {
     // Row locks serialize the write against role/account/scope revocation, so
     // a request cannot rely only on an earlier service-level authorization
     // check and then update after its access has been removed.
-    final authorizationRows = await transaction.execute(
+    final Result authorizationRows = await transaction.execute(
       Sql.named('''
         SELECT a.account_id
         FROM accounts AS a
@@ -100,7 +100,7 @@ final class CheckoutPolicySettingsRepository {
       return (authorized: false, settings: null);
     }
 
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         UPDATE checkout_policy_settings
         SET revision = revision + 1,

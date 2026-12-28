@@ -20,7 +20,7 @@ final class PromotionDefinitionRepository {
   Future<List<PromotionDefinitionVersion>> listVisible({
     required int actorAccountId,
   }) async {
-    final rows = await _connection.execute(
+    final Result rows = await _connection.execute(
       Sql.named('''
         SELECT ${_columns('version')}
         FROM promotion_definition_versions version
@@ -44,7 +44,7 @@ final class PromotionDefinitionRepository {
     required int actorAccountId,
     required DateTime atUtc,
   }) async {
-    final rows = await _connection.execute(
+    final Result rows = await _connection.execute(
       Sql.named('''
         SELECT ${_columns('version')}
         FROM promotion_definition_versions version
@@ -79,7 +79,7 @@ final class PromotionDefinitionRepository {
     if (!atUtc.isUtc) {
       throw ArgumentError.value(atUtc, 'atUtc', 'must be UTC');
     }
-    final rows = await _connection.execute(
+    final Result rows = await _connection.execute(
       Sql.named('''
         SELECT ${_columns('version')}
         FROM promotion_definition_versions version
@@ -103,7 +103,7 @@ final class PromotionDefinitionRepository {
     Session? session,
     bool forUpdate = false,
   }) async {
-    final rows = await (session ?? _connection).execute(
+    final Result rows = await (session ?? _connection).execute(
       Sql.named('''
         SELECT ${_columns()}
         FROM promotion_definition_versions
@@ -122,7 +122,7 @@ final class PromotionDefinitionRepository {
     Session? session,
     bool forUpdate = false,
   }) async {
-    final rows = await (session ?? _connection).execute(
+    final Result rows = await (session ?? _connection).execute(
       Sql.named('''
         SELECT ${_columns('version')}
         FROM promotion_definition_versions version
@@ -142,7 +142,7 @@ final class PromotionDefinitionRepository {
     required TxSession transaction,
     required int actorAccountId,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         INSERT INTO promotion_definitions (created_by_account_id)
         VALUES (@actorAccountId)
@@ -157,7 +157,7 @@ final class PromotionDefinitionRepository {
     required TxSession transaction,
     required int promotionDefinitionId,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         SELECT promotion_definition_id
         FROM promotion_definitions
@@ -173,7 +173,7 @@ final class PromotionDefinitionRepository {
     required TxSession transaction,
     required int promotionDefinitionId,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         SELECT COALESCE(MAX(version_number), 0) + 1
         FROM promotion_definition_versions
@@ -191,7 +191,7 @@ final class PromotionDefinitionRepository {
     required int actorAccountId,
     required PromotionDefinitionTerms terms,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         INSERT INTO promotion_definition_versions (
           promotion_definition_id, version_number, name, kind, scope_kind,
@@ -277,7 +277,7 @@ final class PromotionDefinitionRepository {
     required int versionId,
     required int approvalId,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         UPDATE promotion_definition_versions
         SET state = 'pending', approval_id = @approvalId
@@ -310,7 +310,7 @@ final class PromotionDefinitionRepository {
     int approvalId,
     String state,
   ) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         UPDATE promotion_definition_versions SET state = @state
         WHERE promotion_version_id = @versionId AND state = 'pending'
@@ -338,7 +338,7 @@ final class PromotionDefinitionRepository {
       PromotionScopeKind.store => ('stores', 'store_id'),
       PromotionScopeKind.branch => ('store_branches', 'branch_id'),
     };
-    final rows = await (session ?? _connection).execute(
+    final Result rows = await (session ?? _connection).execute(
       Sql.named(
         'SELECT EXISTS (SELECT 1 FROM ${tableAndColumn.$1} '
         'WHERE ${tableAndColumn.$2} = @scopeRefId)',
@@ -349,7 +349,7 @@ final class PromotionDefinitionRepository {
   }
 
   Future<bool> regionExists(String regionKey, {Session? session}) async {
-    final rows = await (session ?? _connection).execute(
+    final Result rows = await (session ?? _connection).execute(
       Sql.named('''
         SELECT EXISTS (
           SELECT 1 FROM store_branches WHERE delivery_zone = @regionKey
@@ -361,7 +361,7 @@ final class PromotionDefinitionRepository {
   }
 
   Future<bool> storeExists(int storeId, {Session? session}) async {
-    final rows = await (session ?? _connection).execute(
+    final Result rows = await (session ?? _connection).execute(
       Sql.named(
         'SELECT EXISTS (SELECT 1 FROM stores WHERE store_id = @storeId)',
       ),

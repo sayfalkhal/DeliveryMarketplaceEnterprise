@@ -48,7 +48,7 @@ final class CustomerOrderService {
       requestHash,
     );
     if (replay != null) return replay;
-    final alreadyConfirmed = await _connection.execute(
+    final Result alreadyConfirmed = await _connection.execute(
       Sql.named('''
         SELECT order_id FROM customer_orders
         WHERE quote_id=@quoteId AND customer_account_id=@customerId
@@ -479,7 +479,7 @@ final class CustomerOrderService {
           requestHash,
         );
         if (concurrentReplay != null) return concurrentReplay;
-        final confirmedIntent = await _connection.execute(
+        final Result confirmedIntent = await _connection.execute(
           Sql.named('''
             SELECT quote_id FROM customer_orders
             WHERE customer_account_id=@customer
@@ -540,7 +540,7 @@ final class CustomerOrderService {
     String key,
     String requestHash,
   ) async {
-    final rows = await _connection.execute(
+    final Result rows = await _connection.execute(
       Sql.named('''
         SELECT request_hash, snapshot FROM customer_orders
         WHERE customer_account_id=@customer AND idempotency_key=@key
@@ -560,7 +560,7 @@ final class CustomerOrderService {
     String key,
     Object? rawSnapshot,
   ) async {
-    final rows = await executor.execute(
+    final Result rows = await executor.execute(
       Sql.named('''
         SELECT order_id, quote_id, payment_currency, payment_method,
                payment_status, delivery_mode, delivery_at_utc, delivery_at_local,
@@ -572,7 +572,7 @@ final class CustomerOrderService {
     );
     if (rows.isEmpty) throw const CustomerOrderNotFoundException('not_found');
     final row = rows.single;
-    final unit = await executor.execute(
+    final Result unit = await executor.execute(
       Sql.named('''
         SELECT delivery_unit_id FROM delivery_units WHERE order_id=@orderId
       '''),
@@ -651,7 +651,7 @@ final class CustomerOrderService {
         settings.maximumBookingDays == null) {
       throw const CustomerOrderConflictException('delivery_window_unavailable');
     }
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         WITH candidates AS (
           SELECT instant

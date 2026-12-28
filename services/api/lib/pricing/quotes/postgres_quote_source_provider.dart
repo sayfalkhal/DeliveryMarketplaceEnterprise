@@ -126,7 +126,7 @@ final class PostgresQuoteSourceProvider
   Future<List<QuotePricedLine>> _loadLines(QuoteRequest request) async {
     final result = <QuotePricedLine>[];
     for (final line in request.lines) {
-      final rows = await _connection.execute(
+      final Result rows = await _connection.execute(
         Sql.named('''
           SELECT product.name_ar, product.name_en, price.currency,
                  price.original_minor::TEXT, price.discounted_minor::TEXT,
@@ -188,7 +188,7 @@ final class PostgresQuoteSourceProvider
   Future<DeliveryFeePolicyVersion> _loadFeePolicy(
     QuoteTrustedContext context,
   ) async {
-    final rows = await _connection.execute(
+    final Result rows = await _connection.execute(
       Sql.named('''
         SELECT delivery_fee_version_id
         FROM delivery_fee_versions
@@ -207,7 +207,7 @@ final class PostgresQuoteSourceProvider
   }
 
   Future<List<FxRateVersion>> _loadFxVersions(DateTime atUtc) async {
-    final rows = await _connection.execute(
+    final Result rows = await _connection.execute(
       Sql.named('''
         SELECT DISTINCT ON (source_currency, target_currency)
                fx_rate_version_id
@@ -258,7 +258,7 @@ final class PostgresQuoteSourceProvider
         ),
       };
       for (final scope in eligibleScopes) {
-        final rows = await _connection.execute(
+        final Result rows = await _connection.execute(
           Sql.named('''
             SELECT price.currency, price.original_minor::TEXT,
                    price.discounted_minor::TEXT

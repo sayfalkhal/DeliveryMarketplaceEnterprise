@@ -21,7 +21,7 @@ final class DeliveryFeeRepository {
     Session? session,
   }) async {
     final executor = session ?? _connection;
-    final rows = await executor.execute(
+    final Result rows = await executor.execute(
       Sql.named('''
         SELECT EXISTS (
           SELECT 1 FROM store_branches WHERE delivery_zone = @regionKey
@@ -35,7 +35,7 @@ final class DeliveryFeeRepository {
   Future<List<DeliveryFeePolicyVersion>> listVisible({
     required int actorAccountId,
   }) async {
-    final rows = await _connection.execute(
+    final Result rows = await _connection.execute(
       Sql.named('''
         SELECT ${_versionColumns('version')}
         FROM delivery_fee_versions AS version
@@ -68,7 +68,7 @@ final class DeliveryFeeRepository {
     required DeliveryFeeAggregationPolicy aggregationPolicy,
     required List<DeliveryFeeRule> rules,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         INSERT INTO delivery_fee_versions
           (fx_rate_version_id, currency, region_key, effective_from,
@@ -164,7 +164,7 @@ final class DeliveryFeeRepository {
     bool forUpdate = false,
   }) async {
     final executor = session ?? _connection;
-    final rows = await executor.execute(
+    final Result rows = await executor.execute(
       Sql.named('''
         SELECT ${_versionColumns()}
         FROM delivery_fee_versions
@@ -183,7 +183,7 @@ final class DeliveryFeeRepository {
     required int versionId,
     required int approvalId,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         UPDATE delivery_fee_versions
         SET state = 'pending', approval_id = @approvalId
@@ -203,7 +203,7 @@ final class DeliveryFeeRepository {
     required int versionId,
     required int approvalId,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         UPDATE delivery_fee_versions
         SET state = 'approved'
@@ -223,7 +223,7 @@ final class DeliveryFeeRepository {
     required int versionId,
     required int approvalId,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         UPDATE delivery_fee_versions
         SET state = 'rejected'

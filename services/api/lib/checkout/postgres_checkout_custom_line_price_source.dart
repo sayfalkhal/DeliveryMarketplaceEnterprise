@@ -33,7 +33,7 @@ final class PostgresCheckoutCustomLinePriceSource
       throw const QuoteValidationException('pricingRequest');
     }
 
-    final result = await _connection.execute(
+    final Result result = await _connection.execute(
       Sql.named('''
         SELECT pr.pricing_request_id, pr.revision,
                pr.customer_cart_version, pr.customer_address_id,
