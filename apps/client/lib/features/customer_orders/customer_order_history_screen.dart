@@ -322,6 +322,7 @@ final class _CustomerOrderHistoryScreenState
         .where((line) => line.status == 'needs_pricing')
         .length;
     return Card(
+      key: const Key('customer-order-reorder-result'),
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Padding(
         padding: const EdgeInsets.all(16),

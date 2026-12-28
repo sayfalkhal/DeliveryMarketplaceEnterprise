@@ -24,6 +24,7 @@ import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_repos
 import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_service.dart';
 import 'package:delivery_marketplace_api/checkout/customer_checkout_quote_service.dart';
 import 'package:delivery_marketplace_api/checkout/customer_checkout_repository.dart';
+import 'package:delivery_marketplace_api/checkout/customer_order_service.dart';
 import 'package:delivery_marketplace_api/checkout/customer_order_history_service.dart';
 import 'package:delivery_marketplace_api/customer_addresses/customer_address.dart';
 import 'package:delivery_marketplace_api/customer_addresses/customer_address_repository.dart';
@@ -35,6 +36,7 @@ import 'package:delivery_marketplace_api/http/cart/customer_cart_routes.dart';
 import 'package:delivery_marketplace_api/http/cart/customer_custom_cart_routes.dart';
 import 'package:delivery_marketplace_api/http/customer_addresses/customer_addresses_routes.dart';
 import 'package:delivery_marketplace_api/http/customer_checkout/customer_checkout_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/customer_order_confirmation_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/customer_order_history_routes.dart';
 import 'package:delivery_marketplace_api/http/server.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/postgres_quote_context_provider.dart';
@@ -189,44 +191,57 @@ void main() {
         pointsBalanceProvider: PostgresQuotePointsBalanceProvider(connection),
       );
       final settingsRepository = CheckoutPolicySettingsRepository(connection);
+      final checkoutRepository = CustomerCheckoutRepository(
+        connection: connection,
+        cartRepository: CustomerCartRepository(connection),
+        addressRepository: addressRepository,
+      );
       final checkoutService = CustomerCheckoutQuoteService(
-        repository: CustomerCheckoutRepository(
-          connection: connection,
-          cartRepository: CustomerCartRepository(connection),
-          addressRepository: addressRepository,
-        ),
+        repository: checkoutRepository,
         quoteService: quoteService,
         policySettings: CheckoutPolicySettingsService(
           repository: settingsRepository,
           authorization: authorization,
         ),
       );
-      server = await startApiServer(
-        customerOtpService: otpService,
-        sessionService: sessions,
-        employeeAuthenticationService: employeeAuthentication,
-        adminAccountManagementService: adminAccounts,
-        customerCartRoutes: CustomerCartRoutes(service),
-        customerCustomCartRoutes: CustomerCustomCartRoutes(
-          customCart: CustomerCustomCartService(
-            repository: CustomerCartRepository(connection),
-          ),
-          images: customCartImages,
-        ),
-        customerAddressesRoutes: CustomerAddressesRoutes(
-          CustomerAddressService(addressRepository),
-        ),
-        customerCheckoutRoutes: CustomerCheckoutRoutes(checkoutService),
-        customerOrderHistoryRoutes: CustomerOrderHistoryRoutes(
-          CustomerOrderHistoryService(
-            connection: connection,
-            cartRepository: CustomerCartRepository(connection),
-          ),
-        ),
-        allowInsecureHttpForTests: true,
-        port: 0,
-        address: InternetAddress.loopbackIPv4,
+      final orderService = CustomerOrderService(
+        connection: connection,
+        checkoutRepository: checkoutRepository,
+        quoteService: quoteService,
+        settingsRepository: settingsRepository,
       );
+      final historyRoutes = CustomerOrderHistoryRoutes(
+        CustomerOrderHistoryService(
+          connection: connection,
+          cartRepository: CustomerCartRepository(connection),
+        ),
+      );
+      Future<HttpServer> startTestServer({bool withConfirmation = false}) =>
+          startApiServer(
+            customerOtpService: otpService,
+            sessionService: sessions,
+            employeeAuthenticationService: employeeAuthentication,
+            adminAccountManagementService: adminAccounts,
+            customerCartRoutes: CustomerCartRoutes(service),
+            customerCustomCartRoutes: CustomerCustomCartRoutes(
+              customCart: CustomerCustomCartService(
+                repository: CustomerCartRepository(connection),
+              ),
+              images: customCartImages,
+            ),
+            customerAddressesRoutes: CustomerAddressesRoutes(
+              CustomerAddressService(addressRepository),
+            ),
+            customerCheckoutRoutes: CustomerCheckoutRoutes(checkoutService),
+            customerOrderConfirmationRoutes: withConfirmation
+                ? CustomerOrderConfirmationRoutes(orderService)
+                : null,
+            customerOrderHistoryRoutes: historyRoutes,
+            allowInsecureHttpForTests: true,
+            port: 0,
+            address: InternetAddress.loopbackIPv4,
+          );
+      server = await startTestServer();
       client = HttpClient();
       final unauthenticated = await _send(
         client,
@@ -385,6 +400,7 @@ void main() {
         token: '',
       );
       expect(checkoutOptions.statusCode, HttpStatus.ok);
+      expect(checkoutOptions.body['confirmationAvailable'], isFalse);
       expect(ownAddresses.statusCode, HttpStatus.ok);
       expect((ownAddresses.body['addresses'] as List), hasLength(1));
       expect(checkoutCart.statusCode, HttpStatus.ok);
@@ -418,6 +434,18 @@ void main() {
         (await CustomerCartRepository(connection).read(customer)).version,
         cartVersionBefore,
       );
+
+      await server.close(force: true);
+      server = await startTestServer(withConfirmation: true);
+      final confirmationEnabledOptions = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/checkout/options',
+        token: customerSession.token,
+      );
+      expect(confirmationEnabledOptions.statusCode, HttpStatus.ok);
+      expect(confirmationEnabledOptions.body['confirmationAvailable'], isTrue);
     } finally {
       client?.close(force: true);
       if (server != null) await server.close(force: true);

@@ -677,7 +677,11 @@ Future<void> _handleRequest(
     }
 
     if (isCustomerCheckoutRoute) {
-      await activeCustomerCheckoutRoutes.handle(request, claims: claims);
+      await activeCustomerCheckoutRoutes.handle(
+        request,
+        claims: claims,
+        confirmationAvailable: activeCustomerOrderConfirmationRoutes != null,
+      );
       return;
     }
 

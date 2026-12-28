@@ -19,7 +19,9 @@ final class CustomerCheckoutQuoteService {
   final QuoteService _quoteService;
   final CheckoutPolicySettingsReader? _policySettings;
 
-  Future<Map<String, Object?>> readOptions() async {
+  Future<Map<String, Object?>> readOptions({
+    bool confirmationAvailable = false,
+  }) async {
     final policyOptions = await _policySettings?.readCustomerOptions();
     return {
       'supportedReportCurrencies': ['USD', 'LBP'],
@@ -36,6 +38,7 @@ final class CustomerCheckoutQuoteService {
         'customItemPricingPolicy': 'block_confirmation',
         'confirmationAvailable': false,
       },
+      'confirmationAvailable': confirmationAvailable,
     };
   }
 

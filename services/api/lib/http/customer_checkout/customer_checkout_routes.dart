@@ -33,6 +33,7 @@ final class CustomerCheckoutRoutes {
   Future<void> handle(
     HttpRequest request, {
     required SessionClaims claims,
+    bool confirmationAvailable = false,
   }) async {
     if (!matches(request)) {
       return _respond(request.response, HttpStatus.notFound, {
@@ -53,7 +54,9 @@ final class CustomerCheckoutRoutes {
         return await _respond(
           request.response,
           HttpStatus.ok,
-          await _service.readOptions(),
+          await _service.readOptions(
+            confirmationAvailable: confirmationAvailable,
+          ),
         );
       }
       if (request.uri.path == _quotePath) {

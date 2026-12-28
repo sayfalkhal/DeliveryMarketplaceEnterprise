@@ -520,9 +520,19 @@ void main() {
         tester,
         find.byKey(const Key('customer-checkout-screen')),
       );
+      await _popMaterialRoute(
+        tester,
+        find.byKey(const Key('customer-cart-checkout')),
+      );
       await tester.tap(
         find.byKey(const Key('customer-navigation-order-history')),
       );
+      final orderHistoryRefresh = find.byKey(
+        const Key('customer-order-history-refresh'),
+      );
+      await _waitFor(tester, orderHistoryRefresh);
+      await _waitForEnabledIconButton(tester, orderHistoryRefresh);
+      await tester.tap(orderHistoryRefresh);
       await _waitFor(
         tester,
         find.byKey(const Key('customer-order-history-list')),
@@ -530,18 +540,47 @@ void main() {
       final orderRow = find.byWidgetPredicate(
         (widget) =>
             widget.key is ValueKey<String> &&
-            (widget.key! as ValueKey<String>).value.startsWith(
-              'customer-order-history-',
-            ),
+            RegExp(r'^customer-order-history-[0-9]+$')
+                .hasMatch((widget.key! as ValueKey<String>).value),
       );
       await _waitFor(tester, orderRow.first);
+      await tester.ensureVisible(orderRow.first);
       await tester.tap(orderRow.first);
       await _waitFor(tester, find.byKey(const Key('customer-order-detail')));
-      await tester.tap(find.byKey(const Key('customer-order-reorder')));
-      await _waitFor(
-        tester,
-        find.byKey(const Key('customer-order-reorder-result')),
+      final orderDetailList = find.byKey(const Key('customer-order-detail'));
+      final orderDetailScroll = find.descendant(
+        of: orderDetailList,
+        matching: find.byType(Scrollable),
       );
+      expect(orderDetailScroll, findsOneWidget);
+      final reorderButton = find.byKey(const Key('customer-order-reorder'));
+      await tester.scrollUntilVisible(
+        reorderButton,
+        250,
+        scrollable: orderDetailScroll,
+      );
+      await tester.tap(reorderButton);
+      final reorderResult = find.byKey(
+        const Key('customer-order-reorder-result'),
+      );
+      await _waitFor(tester, reorderResult);
+      await tester.scrollUntilVisible(
+        reorderResult,
+        250,
+        scrollable: orderDetailScroll,
+      );
+      final customerOrdersAfterReorder = await tester.runAsync(
+        () =>
+            customerClient.getJson('/api/customer/orders', authenticated: true),
+      );
+      expect(customerOrdersAfterReorder, isNotNull);
+      expect((customerOrdersAfterReorder!['orders'] as List), hasLength(1));
+      final draftCartAfterReorder = await tester.runAsync(
+        () => customerClient.getJson('/api/customer/cart', authenticated: true),
+      );
+      expect(draftCartAfterReorder, isNotNull);
+      expect((draftCartAfterReorder!['lines'] as List), hasLength(2));
+      expect((draftCartAfterReorder['customLines'] as List), isEmpty);
       final otherCustomerOrders = await tester.runAsync(
         () => otherClient.getJson('/api/customer/orders', authenticated: true),
       );
@@ -563,6 +602,20 @@ Future<void> _waitFor(WidgetTester tester, Finder finder) async {
     );
   }
   expect(finder, findsOneWidget);
+}
+
+Future<void> _waitForEnabledIconButton(
+  WidgetTester tester,
+  Finder finder,
+) async {
+  for (var i = 0; i < 150; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (finder.evaluate().isNotEmpty &&
+        tester.widget<IconButton>(finder).onPressed != null) {
+      return;
+    }
+  }
+  throw StateError('Button remained disabled: $finder');
 }
 
 Future<void> _waitUntilGone(WidgetTester tester, Finder finder) async {
