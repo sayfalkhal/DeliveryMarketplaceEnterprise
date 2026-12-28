@@ -398,6 +398,7 @@ void main() {
         tester,
         find.byKey(const Key('customer-checkout-address')),
       );
+      await _waitForCheckoutReady(tester);
       expect(
         find.byKey(const Key('customer-checkout-request-quote')),
         findsOneWidget,
@@ -405,7 +406,7 @@ void main() {
       await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-checkout-address')),
-        '${api.fixture['addressLabel']}: ${api.fixture['addressText']}',
+        '${customerAddress.label}: ${customerAddress.addressText}',
       );
       await _selectDropdownLabel(
         tester,
