@@ -346,15 +346,18 @@ Future<void> _selectDropdownValue<T>(
   Finder field,
   T value,
 ) async {
+  final dropdown = tester.widget<DropdownButton<T>>(
+    find.descendant(of: field, matching: find.byType(DropdownButton<T>)),
+  );
+  final item = dropdown.items!.firstWhere((item) => item.value == value);
+  final label = _dropdownItemLabel(item);
   await tester.ensureVisible(field);
   await tester.pumpAndSettle();
   await tester.tap(field);
   await tester.pumpAndSettle();
-  final option = find.byWidgetPredicate(
-    (widget) => widget is DropdownMenuItem<T> && widget.value == value,
-  );
-  await tester.ensureVisible(option.last);
-  await tester.tap(option.last);
+  final option = find.text(label).last;
+  await tester.ensureVisible(option);
+  await tester.tap(option);
   await tester.pumpAndSettle();
 }
 
@@ -363,13 +366,22 @@ Future<void> _selectDropdownIndex(
   Finder field,
   int index,
 ) async {
+  final dropdown = tester.widget<DropdownButton<int>>(
+    find.descendant(of: field, matching: find.byType(DropdownButton<int>)),
+  );
+  final label = _dropdownItemLabel(dropdown.items![index]);
   await tester.ensureVisible(field);
   await tester.pumpAndSettle();
   await tester.tap(field);
   await tester.pumpAndSettle();
-  final options = find.byType(DropdownMenuItem<int>);
-  final option = options.at(index);
+  final option = find.text(label).last;
   await tester.ensureVisible(option);
   await tester.tap(option);
   await tester.pumpAndSettle();
+}
+
+String _dropdownItemLabel<T>(DropdownMenuItem<T> item) {
+  final child = item.child;
+  if (child is Text && child.data != null) return child.data!;
+  throw StateError('T060 dropdown item must expose a text label.');
 }
