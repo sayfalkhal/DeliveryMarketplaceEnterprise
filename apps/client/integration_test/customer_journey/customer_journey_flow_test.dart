@@ -36,11 +36,49 @@ void main() {
         tokenStore: store,
         httpClient: httpClient,
       );
+      final unauthenticatedClient = ApiClient(
+        baseUri: api.apiUri,
+        tokenStore: CustomerJourneyMemorySessionStore(null),
+        httpClient: httpClient,
+      );
       final customerAddress = await _loadCustomerAddress(
         tester,
         customerClient,
         api.fixture['addressId'] as int,
       );
+      final unauthenticatedBaseline = await tester.runAsync(
+        () => customerClient.getJson('/api/customer/cart', authenticated: true),
+      );
+      expect(unauthenticatedBaseline, isNotNull);
+      final unauthenticatedFailure = await tester.runAsync(() async {
+        try {
+          await unauthenticatedClient.postJson(
+            '/api/customer/cart/custom-lines',
+            {
+              'expectedVersion': unauthenticatedBaseline!['version'] as int,
+              'sourceStoreName': 'Unauthenticated T060 request',
+              'description': 'must be rejected',
+              'quantity': 1,
+              'customerNote': '',
+            },
+          );
+          return null;
+        } on ApiClientException catch (error) {
+          return error;
+        }
+      });
+      expect(unauthenticatedFailure, isA<ApiClientException>());
+      expect(unauthenticatedFailure!.statusCode, 401);
+      final unauthenticatedAfter = await tester.runAsync(
+        () => customerClient.getJson('/api/customer/cart', authenticated: true),
+      );
+      expect(unauthenticatedAfter, isNotNull);
+      expect(
+        unauthenticatedAfter!['version'],
+        unauthenticatedBaseline!['version'],
+      );
+      expect(unauthenticatedAfter['lines'], isEmpty);
+      expect(unauthenticatedAfter['customLines'], isEmpty);
       final otherCart = await tester.runAsync(
         () => otherClient.getJson('/api/customer/cart', authenticated: true),
       );
@@ -315,10 +353,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(checkoutButton);
       await _waitFor(tester, find.byKey(const Key('customer-checkout-screen')));
-      await _waitFor(
-        tester,
-        find.byKey(const Key('customer-checkout-request-quote')),
-      );
+      await _waitForCheckoutReady(tester);
       await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-checkout-address')),
@@ -502,6 +537,31 @@ Future<void> _waitForCount(
   }
   expect(finder, findsNWidgets(expectedCount));
 }
+
+Future<void> _waitForCheckoutReady(WidgetTester tester) async {
+  final quoteButton = find.byKey(const Key('customer-checkout-request-quote'));
+  final retryButton = find.byKey(const Key('customer-checkout-retry'));
+  for (var i = 0; i < 150; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (quoteButton.evaluate().isNotEmpty) return;
+    if (retryButton.evaluate().isNotEmpty) {
+      throw StateError('Checkout load failed: ${_visibleTextSummary(tester)}');
+    }
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+  }
+  throw StateError(
+    'Checkout did not finish loading: ${_visibleTextSummary(tester)}',
+  );
+}
+
+String _visibleTextSummary(WidgetTester tester) => tester.allWidgets
+    .whereType<Text>()
+    .map((widget) => widget.data)
+    .whereType<String>()
+    .take(30)
+    .join(' | ');
 
 Future<String?> _waitForCustomAddResult(WidgetTester tester) async {
   final customRows = _customCartLineFinder();
