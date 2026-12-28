@@ -272,11 +272,19 @@ void main() {
         find.byKey(const Key('customer-cart-custom-description')),
         customLine['description'] as String,
       );
-      await tester.tap(find.byKey(const Key('customer-cart-custom-add')));
+      final customAddButton = find.byKey(const Key('customer-cart-custom-add'));
+      await tester.ensureVisible(customAddButton);
+      await tester.pumpAndSettle();
+      await tester.tap(customAddButton);
+      await _waitFor(tester, _customCartLineFinder().first);
       await _waitFor(tester, find.byKey(const Key('customer-cart-checkout')));
 
       // A custom line cannot be quoted until a scoped staff price exists.
-      await tester.tap(find.byKey(const Key('customer-cart-checkout')));
+      final checkoutButton = find.byKey(const Key('customer-cart-checkout'));
+      await tester.ensureVisible(checkoutButton);
+      await tester.pumpAndSettle();
+      await tester.tap(checkoutButton);
+      await _waitFor(tester, find.byKey(const Key('customer-checkout-screen')));
       await _waitFor(
         tester,
         find.byKey(const Key('customer-checkout-request-quote')),
@@ -440,6 +448,14 @@ Finder _cartLineFinder() => find.byWidgetPredicate(
   (widget) =>
       widget.key is ValueKey<String> &&
       (widget.key! as ValueKey<String>).value.startsWith('customer-cart-line-'),
+);
+
+Finder _customCartLineFinder() => find.byWidgetPredicate(
+  (widget) =>
+      widget.key is ValueKey<String> &&
+      (widget.key! as ValueKey<String>).value.startsWith(
+        'customer-cart-custom-line-',
+      ),
 );
 
 Future<void> _waitForCount(
