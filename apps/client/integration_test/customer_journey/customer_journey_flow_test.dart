@@ -388,6 +388,12 @@ void main() {
         find.byKey(const Key('customer-checkout-confirmed-order')),
         findsNothing,
       );
+      final ordersAfterBlockedQuote = await tester.runAsync(
+        () =>
+            customerClient.getJson('/api/customer/orders', authenticated: true),
+      );
+      expect(ordersAfterBlockedQuote, isNotNull);
+      expect((ordersAfterBlockedQuote!['orders'] as List), isEmpty);
       await _popMaterialRoute(
         tester,
         find.byKey(const Key('customer-checkout-screen')),
