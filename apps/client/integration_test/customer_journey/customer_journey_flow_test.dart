@@ -454,14 +454,18 @@ Future<void> _selectDropdownLabel(
   await tester.pumpAndSettle();
   await tester.tap(field);
   await tester.pumpAndSettle();
-  final renderedLabel = find.text(label).evaluate().isNotEmpty
-      ? label
-      : fallbackLabel;
-  if (renderedLabel == null) {
+  final primaryOption = find.text(label).hitTestable();
+  final fallbackOption = fallbackLabel == null
+      ? null
+      : find.text(fallbackLabel).hitTestable();
+  final option = primaryOption.evaluate().isNotEmpty
+      ? primaryOption.last
+      : fallbackOption != null && fallbackOption.evaluate().isNotEmpty
+      ? fallbackOption.last
+      : null;
+  if (option == null) {
     throw StateError('Dropdown option "$label" is not rendered.');
   }
-  final option = find.text(renderedLabel).last;
-  await tester.ensureVisible(option);
   await tester.tap(option);
   await tester.pumpAndSettle();
 }
