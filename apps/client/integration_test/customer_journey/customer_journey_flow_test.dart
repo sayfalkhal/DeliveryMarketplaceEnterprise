@@ -276,7 +276,7 @@ void main() {
       await tester.ensureVisible(customAddButton);
       await tester.pumpAndSettle();
       await tester.tap(customAddButton);
-      await _waitFor(tester, _customCartLineFinder().first);
+      await _waitForCount(tester, _customCartLineFinder(), 1);
       await _waitFor(tester, find.byKey(const Key('customer-cart-checkout')));
 
       // A custom line cannot be quoted until a scoped staff price exists.
