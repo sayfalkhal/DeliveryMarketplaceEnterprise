@@ -15,6 +15,7 @@ import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_repos
 import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_service.dart';
 import 'package:delivery_marketplace_api/checkout/checkout_pricing_request_service.dart';
 import 'package:delivery_marketplace_api/checkout/customer_order_service.dart';
+import 'package:delivery_marketplace_api/checkout/customer_order_history_service.dart';
 import 'package:delivery_marketplace_api/checkout/order_confirmation_models.dart';
 import 'package:delivery_marketplace_api/checkout/delivery_available_orders_service.dart';
 import 'package:delivery_marketplace_api/checkout/postgres_checkout_custom_line_price_source.dart';
@@ -26,6 +27,7 @@ import 'package:delivery_marketplace_api/http/customer_checkout/customer_checkou
 import 'package:delivery_marketplace_api/http/checkout/customer_checkout_pricing_request_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/admin_checkout_pricing_request_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/customer_order_confirmation_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/customer_order_history_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/delivery_available_orders_routes.dart';
 import 'package:delivery_marketplace_api/pricing/delivery_fees/delivery_fee_models.dart';
 import 'package:delivery_marketplace_api/pricing/fx/fx_rate_version.dart';
@@ -773,6 +775,11 @@ void main() {
         settingsRepository: settingsRepository,
       );
       final orderRoutes = CustomerOrderConfirmationRoutes(orderService);
+      final historyService = CustomerOrderHistoryService(
+        connection: connection,
+        cartRepository: cartRepository,
+      );
+      final historyRoutes = CustomerOrderHistoryRoutes(historyService);
       final orderServer = await HttpServer.bind(
         InternetAddress.loopbackIPv4,
         0,
@@ -781,18 +788,18 @@ void main() {
         final isOther =
             request.headers.value(HttpHeaders.authorizationHeader) ==
             'Bearer fixture-other';
-        unawaited(
-          orderRoutes.handle(
-            request,
-            claims: SessionClaims(
-              sessionId: 1,
-              accountId: isOther ? otherCustomer.accountId : customer.accountId,
-              deviceId: null,
-              expiresAt: DateTime.utc(2030),
-              principalKind: SessionPrincipalKind.customer,
-            ),
-          ),
+        final claims = SessionClaims(
+          sessionId: 1,
+          accountId: isOther ? otherCustomer.accountId : customer.accountId,
+          deviceId: null,
+          expiresAt: DateTime.utc(2030),
+          principalKind: SessionPrincipalKind.customer,
         );
+        if (historyRoutes.matches(request)) {
+          unawaited(historyRoutes.handle(request, claims: claims));
+        } else {
+          unawaited(orderRoutes.handle(request, claims: claims));
+        }
       });
       final orderBase = Uri(
         scheme: 'http',
@@ -948,6 +955,299 @@ void main() {
           parameters: {'requestId': pricingRequestId},
         );
         expect(pricingState.single.toList(), ['converted_to_order', orderId]);
+
+        final history = await _send(
+          client,
+          orderBase,
+          'GET',
+          '/api/customer/orders',
+        );
+        expect(history.statusCode, HttpStatus.ok);
+        final historyRows = (history.body['orders'] as List)
+            .cast<Map<String, dynamic>>();
+        expect(historyRows.length, 1);
+        expect(historyRows.single['orderId'], orderId);
+        final foreignDetail = await _send(
+          client,
+          orderBase,
+          'GET',
+          '/api/customer/orders/$orderId',
+          token: 'fixture-other',
+        );
+        expect(foreignDetail.statusCode, HttpStatus.notFound);
+        final historicalDetail = await _send(
+          client,
+          orderBase,
+          'GET',
+          '/api/customer/orders/$orderId',
+        );
+        expect(historicalDetail.statusCode, HttpStatus.ok);
+        final wrongOwnerReorder = await _send(
+          client,
+          orderBase,
+          'POST',
+          '/api/customer/orders/$orderId/reorder',
+          token: 'fixture-other',
+          body: {'expectedCartVersion': 0},
+        );
+        expect(wrongOwnerReorder.statusCode, HttpStatus.notFound);
+        final detailSnapshot =
+            (historicalDetail.body['order'] as Map<String, dynamic>)['snapshot']
+                as Map<String, dynamic>;
+        final snapshotQuote =
+            ((detailSnapshot['quote'] as Map<String, dynamic>)['quote']
+                as Map<String, dynamic>);
+        final snapshotItems = (snapshotQuote['itemLines'] as List)
+            .cast<Map<String, dynamic>>();
+        expect(snapshotItems, customQuote.publicSnapshot.itemLines);
+        final oldProductLine = snapshotItems.singleWhere(
+          (line) => line['productId'] == productId,
+        );
+        expect(oldProductLine['effectiveUnitPriceMinor'], '1500');
+
+        await connection.execute(
+          Sql.named('''
+            UPDATE branch_item_prices
+            SET original_minor = 2000
+            WHERE branch_id = @branchId AND product_id = @productId
+              AND currency = 'USD'
+          '''),
+          parameters: {'branchId': branchId, 'productId': productId},
+        );
+        final beforeReorder = await cartRepository.read(customer.accountId);
+        final staleReorder = await _send(
+          client,
+          orderBase,
+          'POST',
+          '/api/customer/orders/$orderId/reorder',
+          body: {'expectedCartVersion': beforeReorder.version + 1},
+        );
+        expect(staleReorder.statusCode, HttpStatus.conflict);
+        expect(staleReorder.body['error'], 'cart_version_conflict');
+        final reorder = await _send(
+          client,
+          orderBase,
+          'POST',
+          '/api/customer/orders/$orderId/reorder',
+          body: {'expectedCartVersion': beforeReorder.version},
+        );
+        expect(reorder.statusCode, HttpStatus.ok);
+        final reorderBody = reorder.body['reorder'] as Map<String, dynamic>;
+        expect(reorderBody['sourceOrderId'], orderId);
+        expect(reorderBody['autoConfirmed'], isFalse);
+        final reorderItems = (reorderBody['items'] as List)
+            .cast<Map<String, dynamic>>();
+        final currentProduct = reorderItems.singleWhere(
+          (line) => line['lineType'] == 'product',
+        );
+        expect(currentProduct['status'], 'price_changed');
+        expect(currentProduct['currentUnitPriceMinor'], '2000');
+        expect(
+          reorderItems.singleWhere(
+            (line) => line['lineType'] == 'custom',
+          )['status'],
+          'needs_pricing',
+        );
+        expect(
+          reorderItems.singleWhere(
+            (line) => line['lineType'] == 'custom',
+          )['customLineId'],
+          isNot(customLine.customLineId),
+          reason: 'Reorder returns the newly-created draft custom line ID.',
+        );
+        final afterPriceChangeDetail = await _send(
+          client,
+          orderBase,
+          'GET',
+          '/api/customer/orders/$orderId',
+        );
+        final afterSnapshot =
+            ((afterPriceChangeDetail.body['order']
+                    as Map<String, dynamic>)['snapshot']
+                as Map<String, dynamic>);
+        final afterQuote =
+            ((afterSnapshot['quote'] as Map<String, dynamic>)['quote']
+                as Map<String, dynamic>);
+        expect(afterQuote['itemLines'], customQuote.publicSnapshot.itemLines);
+
+        final reorderCart = reorder.body['cart'] as Map<String, dynamic>;
+        final productCartLine = (reorderCart['lines'] as List)
+            .cast<Map<String, dynamic>>()
+            .single;
+        final filledCart = await cartRepository.update(
+          customerAccountId: customer.accountId,
+          expectedVersion: reorderCart['version'] as int,
+          cartLineId: productCartLine['cartLineId'] as int,
+          quantity: 99,
+          customerNote: productCartLine['customerNote'] as String,
+        );
+        final quantityLimitedReorder = await _send(
+          client,
+          orderBase,
+          'POST',
+          '/api/customer/orders/$orderId/reorder',
+          body: {'expectedCartVersion': filledCart.version},
+        );
+        expect(quantityLimitedReorder.statusCode, HttpStatus.ok);
+        final quantityLimitedItems =
+            ((quantityLimitedReorder.body['reorder']
+                        as Map<String, dynamic>)['items']
+                    as List)
+                .cast<Map<String, dynamic>>();
+        expect(
+          quantityLimitedItems.singleWhere(
+            (line) => line['lineType'] == 'product',
+          )['status'],
+          'unavailable',
+        );
+        final quantityLimitedCart =
+            quantityLimitedReorder.body['cart'] as Map<String, dynamic>;
+        await connection.execute(
+          Sql.named('''
+            UPDATE catalog_products SET is_visible = FALSE
+            WHERE product_id = @productId
+          '''),
+          parameters: {'productId': productId},
+        );
+        final hiddenProductReorder = await _send(
+          client,
+          orderBase,
+          'POST',
+          '/api/customer/orders/$orderId/reorder',
+          body: {'expectedCartVersion': quantityLimitedCart['version']},
+        );
+        expect(hiddenProductReorder.statusCode, HttpStatus.ok);
+        final hiddenReorderItems =
+            ((hiddenProductReorder.body['reorder']
+                        as Map<String, dynamic>)['items']
+                    as List)
+                .cast<Map<String, dynamic>>();
+        expect(
+          hiddenReorderItems.singleWhere(
+            (line) => line['lineType'] == 'product',
+          )['status'],
+          'unavailable',
+        );
+        await connection.execute(
+          Sql.named('''
+            UPDATE catalog_products SET is_visible = TRUE
+            WHERE product_id = @productId
+          '''),
+          parameters: {'productId': productId},
+        );
+        final postReorderCounts = await connection.execute('''
+          SELECT (SELECT count(*) FROM customer_orders),
+                 (SELECT count(*) FROM delivery_units)
+        ''');
+        expect(postReorderCounts.single.toList(), [1, 1]);
+
+        // Clear the draft fixture, then race a multi-line reorder against a
+        // cart edit from a second PostgreSQL connection. Exactly one operation
+        // may win the starting version; a losing reorder leaves no partial rows.
+        await connection.execute(
+          Sql.named('''
+            DELETE FROM customer_cart_lines
+            WHERE cart_id = (SELECT cart_id FROM customer_carts
+                             WHERE customer_account_id=@customerId)
+          '''),
+          parameters: {'customerId': customer.accountId},
+        );
+        await connection.execute(
+          Sql.named('''
+            DELETE FROM customer_cart_custom_lines
+            WHERE customer_account_id=@customerId
+          '''),
+          parameters: {'customerId': customer.accountId},
+        );
+        await connection.execute(
+          Sql.named('''
+            UPDATE customer_carts SET version=version+1
+            WHERE customer_account_id=@customerId
+          '''),
+          parameters: {'customerId': customer.accountId},
+        );
+        final raceStartCart = await cartRepository.read(customer.accountId);
+        final competingConnection = await _connect(Platform.environment);
+        try {
+          await competingConnection.execute('SET search_path TO "$schema"');
+          final competingCartRepository = CustomerCartRepository(
+            competingConnection,
+          );
+          final competingHistoryService = CustomerOrderHistoryService(
+            connection: competingConnection,
+            cartRepository: competingCartRepository,
+          );
+          Future<Object> reorderRace() async {
+            try {
+              return await historyService.reorderToDraft(
+                customer.accountId,
+                orderId,
+                expectedCartVersion: raceStartCart.version,
+              );
+            } on CustomerOrderConflictException catch (error) {
+              return error;
+            }
+          }
+
+          Future<Object> editRace() async {
+            try {
+              return await competingCartRepository.addCustomLine(
+                customerAccountId: customer.accountId,
+                expectedVersion: raceStartCart.version,
+                input: const CustomerCustomCartLineInput(
+                  sourceStoreName: 'Concurrent edit',
+                  description: 'Independent cart edit',
+                  imageId: null,
+                  quantity: 1,
+                ),
+              );
+            } on CustomerCartConflictException catch (error) {
+              return error;
+            }
+          }
+
+          final raceResults = await Future.wait([reorderRace(), editRace()]);
+          final successfulReorder = raceResults.whereType<Map>().toList();
+          final reorderConflict = raceResults
+              .whereType<CustomerOrderConflictException>()
+              .toList();
+          final successfulCartEdit = raceResults
+              .whereType<CustomerCart>()
+              .toList();
+          final cartEditConflict = raceResults
+              .whereType<CustomerCartConflictException>()
+              .toList();
+          expect(successfulReorder.length + reorderConflict.length, 1);
+          expect(successfulCartEdit.length + cartEditConflict.length, 1);
+          final finalRaceCart = await cartRepository.read(customer.accountId);
+          if (successfulReorder.isNotEmpty) {
+            expect(cartEditConflict, hasLength(1));
+            expect(finalRaceCart.version, raceStartCart.version + 2);
+            expect(finalRaceCart.lines, hasLength(1));
+            expect(finalRaceCart.customLines, hasLength(1));
+            expect(
+              finalRaceCart.customLines.single.sourceStoreName,
+              'Unlisted shop',
+            );
+          } else {
+            expect(reorderConflict, hasLength(1));
+            expect(successfulCartEdit, hasLength(1));
+            expect(finalRaceCart.version, raceStartCart.version + 1);
+            expect(finalRaceCart.lines, isEmpty);
+            expect(finalRaceCart.customLines, hasLength(1));
+            expect(
+              finalRaceCart.customLines.single.sourceStoreName,
+              'Concurrent edit',
+            );
+          }
+          expect(
+            (await competingHistoryService.listForCustomer(customer.accountId))
+                .single['orderId'],
+            orderId,
+          );
+        } finally {
+          await closePostgresConnection(competingConnection);
+        }
 
         final firstOrderProvider = PostgresCustomerPromotionContextProvider(
           connection,

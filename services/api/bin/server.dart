@@ -53,12 +53,14 @@ import 'package:delivery_marketplace_api/checkout/customer_checkout_quote_servic
 import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_repository.dart';
 import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_service.dart';
 import 'package:delivery_marketplace_api/checkout/customer_order_service.dart';
+import 'package:delivery_marketplace_api/checkout/customer_order_history_service.dart';
 import 'package:delivery_marketplace_api/checkout/checkout_pricing_request_service.dart';
 import 'package:delivery_marketplace_api/checkout/delivery_available_orders_service.dart';
 import 'package:delivery_marketplace_api/http/checkout/admin_checkout_settings_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/admin_checkout_pricing_request_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/customer_checkout_pricing_request_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/customer_order_confirmation_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/customer_order_history_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/delivery_available_orders_routes.dart';
 import 'package:delivery_marketplace_api/http/favorites/customer_favorites_routes.dart';
 import 'package:delivery_marketplace_api/http/promotions/customer_offers_routes.dart';
@@ -346,6 +348,10 @@ Future<void> main(List<String> args) async {
       quoteService: quotes,
       settingsRepository: CheckoutPolicySettingsRepository(connection),
     );
+    final customerOrderHistory = CustomerOrderHistoryService(
+      connection: connection,
+      cartRepository: CustomerCartRepository(connection),
+    );
     final deliveryAvailableOrders = DeliveryAvailableOrdersService(
       connection: connection,
       authorization: authorization,
@@ -413,6 +419,9 @@ Future<void> main(List<String> args) async {
       ),
       customerOrderConfirmationRoutes: CustomerOrderConfirmationRoutes(
         customerOrderService,
+      ),
+      customerOrderHistoryRoutes: CustomerOrderHistoryRoutes(
+        customerOrderHistory,
       ),
       customerCheckoutPricingRequestRoutes:
           CustomerCheckoutPricingRequestRoutes(checkoutPricingRequests),
