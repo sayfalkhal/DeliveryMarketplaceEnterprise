@@ -12,11 +12,34 @@ class CustomerCartRepository {
     return _readWith(_connection, cart.$1, cart.$2);
   }
 
+  Future<CustomerCart> readForUpdate(
+    Session transaction,
+    int customerAccountId,
+  ) async {
+    final (cartId, version) = await _lockCart(transaction, customerAccountId);
+    return _readWith(transaction, cartId, version);
+  }
+
   Future<CustomerCart> add({
     required int customerAccountId,
     required int expectedVersion,
     required CustomerCartLineInput input,
-  }) => _connection.runTx((tx) async {
+  }) => _connection.runTx(
+    (tx) => addInTransaction(
+      tx,
+      customerAccountId: customerAccountId,
+      expectedVersion: expectedVersion,
+      input: input,
+    ),
+  );
+
+  Future<CustomerCart> addInTransaction(
+    Session transaction, {
+    required int customerAccountId,
+    required int expectedVersion,
+    required CustomerCartLineInput input,
+  }) async {
+    final tx = transaction;
     final (cartId, version) = await _lockCart(tx, customerAccountId);
     if (version != expectedVersion) throw const CustomerCartConflictException();
     final valid = await tx.execute(
@@ -79,7 +102,7 @@ class CustomerCartRepository {
     );
     final nextVersion = await _incrementVersion(tx, cartId);
     return _readWith(tx, cartId, nextVersion);
-  });
+  }
 
   Future<CustomerCart> update({
     required int customerAccountId,
@@ -157,7 +180,22 @@ class CustomerCartRepository {
     required int customerAccountId,
     required int expectedVersion,
     required CustomerCustomCartLineInput input,
-  }) => _connection.runTx((tx) async {
+  }) => _connection.runTx(
+    (tx) => addCustomLineInTransaction(
+      tx,
+      customerAccountId: customerAccountId,
+      expectedVersion: expectedVersion,
+      input: input,
+    ),
+  );
+
+  Future<CustomerCart> addCustomLineInTransaction(
+    Session transaction, {
+    required int customerAccountId,
+    required int expectedVersion,
+    required CustomerCustomCartLineInput input,
+  }) async {
+    final tx = transaction;
     final (cartId, version) = await _lockCart(tx, customerAccountId);
     if (version != expectedVersion) throw const CustomerCartConflictException();
     await _requireOwnedCustomImage(
@@ -185,7 +223,7 @@ class CustomerCartRepository {
     );
     final nextVersion = await _incrementVersion(tx, cartId);
     return _readWith(tx, cartId, nextVersion);
-  });
+  }
 
   Future<CustomerCart> updateCustomLine({
     required int customerAccountId,

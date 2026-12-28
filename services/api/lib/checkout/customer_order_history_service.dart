@@ -88,221 +88,251 @@ final class CustomerOrderHistoryService {
     if (customerAccountId <= 0 || orderId <= 0 || expectedCartVersion < 0) {
       throw const CustomerOrderValidationException('invalid_request');
     }
-    final rows = await _connection.execute(
-      Sql.named('''
-        SELECT payment_currency, snapshot
-        FROM customer_orders
-        WHERE order_id=@orderId AND customer_account_id=@customerId
-      '''),
-      parameters: {'orderId': orderId, 'customerId': customerAccountId},
-    );
-    if (rows.isEmpty)
-      throw const CustomerOrderNotFoundException('order_not_found');
-    final orderCurrency = rows.single[0] as String;
-    final snapshot = _jsonObject(rows.single[1]);
-    final quoteEnvelope = _jsonObject(snapshot['quote']);
-    final quote = _jsonObject(quoteEnvelope['quote']);
-    final historicalLines = quote['itemLines'];
-    final oldCart = _jsonObject(snapshot['cart']);
-    if (historicalLines is! List || oldCart['lines'] is! List) {
-      throw const CustomerOrderConflictException('order_snapshot_unavailable');
-    }
-    var version = expectedCartVersion;
-    var currentCart = await _cartRepository.read(customerAccountId);
-    if (currentCart.version != expectedCartVersion) {
-      throw const CustomerOrderConflictException('cart_version_conflict');
-    }
-    final results = <Map<String, Object?>>[];
-    for (final raw in historicalLines) {
-      if (raw is! Map) continue;
-      final line = Map<String, Object?>.from(raw);
-      if (line['lineType'] == 'custom') {
-        final customLineId = line['customLineId'];
-        final description = line['description'];
-        final imageId = line['imageId'];
-        final quantity = line['quantity'];
-        if (customLineId is! int ||
-            quantity is! int ||
-            (description is! String || description.trim().isEmpty) &&
-                imageId is! String) {
-          results.add({
-            'lineType': 'custom',
-            'sourceLineId': customLineId,
-            'status': 'unavailable',
-          });
-          continue;
+    try {
+      return await _connection.runTx((transaction) async {
+        var currentCart = await _cartRepository.readForUpdate(
+          transaction,
+          customerAccountId,
+        );
+        if (currentCart.version != expectedCartVersion) {
+          throw const CustomerOrderConflictException('cart_version_conflict');
         }
-        try {
-          currentCart = await _cartRepository.addCustomLine(
-            customerAccountId: customerAccountId,
-            expectedVersion: version,
-            input: CustomerCustomCartLineInput(
-              sourceStoreName: line['storeName'] as String,
-              description: description as String?,
-              imageId: imageId as String?,
-              quantity: quantity,
-            ),
+        final rows = await transaction.execute(
+          Sql.named('''
+            SELECT payment_currency, snapshot
+            FROM customer_orders
+            WHERE order_id=@orderId AND customer_account_id=@customerId
+          '''),
+          parameters: {'orderId': orderId, 'customerId': customerAccountId},
+        );
+        if (rows.isEmpty) {
+          throw const CustomerOrderNotFoundException('order_not_found');
+        }
+        final orderCurrency = rows.single[0] as String;
+        final snapshot = _jsonObject(rows.single[1]);
+        final quoteEnvelope = _jsonObject(snapshot['quote']);
+        final quote = _jsonObject(quoteEnvelope['quote']);
+        final historicalLines = quote['itemLines'];
+        final oldCart = _jsonObject(snapshot['cart']);
+        if (historicalLines is! List || oldCart['lines'] is! List) {
+          throw const CustomerOrderConflictException(
+            'order_snapshot_unavailable',
           );
-          version = currentCart.version;
-          results.add({
-            'lineType': 'custom',
-            'sourceLineId': customLineId,
-            'customLineId': customLineId,
-            'status': 'needs_pricing',
-          });
-        } on CustomerCustomCartImageNotFoundException {
-          results.add({
-            'lineType': 'custom',
-            'sourceLineId': customLineId,
-            'customLineId': customLineId,
-            'status': 'unavailable',
-          });
         }
-        continue;
-      }
-      final storeId = line['storeId'];
-      final branchId = line['branchId'];
-      final productId = line['productId'];
-      final quantity = line['quantity'];
-      final sourceLineId =
-          _historicalCartLineId(
-            oldCart['lines'] as List,
-            storeId,
-            branchId,
-            productId,
-          ) ??
-          productId;
-      if (storeId is! int ||
-          branchId is! int ||
-          productId is! int ||
-          quantity is! int ||
-          quantity < 1) {
-        results.add({
-          'lineType': 'product',
-          'sourceLineId': sourceLineId,
-          'status': 'unavailable',
-        });
-        continue;
-      }
-      final prices = await _connection.execute(
-        Sql.named('''
-          SELECT price.currency,
-                 COALESCE(price.discounted_minor, price.original_minor)::TEXT
-          FROM stores store
-          JOIN store_branches branch ON branch.store_id=store.store_id
-          JOIN branch_items item ON item.branch_id=branch.branch_id
-          JOIN catalog_products product ON product.product_id=item.product_id
-          JOIN branch_item_prices price
-            ON price.branch_id=item.branch_id AND price.product_id=item.product_id
-          WHERE store.store_id=@storeId AND branch.branch_id=@branchId
-            AND item.product_id=@productId AND store.status='open'
-            AND store.is_visible AND branch.is_visible AND item.is_available
-            AND product.is_visible
-          ORDER BY CASE WHEN price.currency=@orderCurrency THEN 0 ELSE 1 END,
-                   price.currency
-        '''),
-        parameters: {
-          'storeId': storeId,
-          'branchId': branchId,
-          'productId': productId,
-          'orderCurrency': orderCurrency,
-        },
-      );
-      if (prices.isEmpty) {
-        results.add({
-          'lineType': 'product',
-          'sourceLineId': sourceLineId,
-          'storeId': storeId,
-          'branchId': branchId,
-          'productId': productId,
-          'status': 'unavailable',
-        });
-        continue;
-      }
-      final priorPrice = BigInt.tryParse(
-        (line['effectiveUnitPriceMinor'] ?? line['originalUnitPriceMinor'])
-                as String? ??
-            '',
-      );
-      try {
-        currentCart = await _cartRepository.add(
-          customerAccountId: customerAccountId,
-          expectedVersion: version,
-          input: CustomerCartLineInput(
-            storeId: storeId,
-            branchId: branchId,
-            productId: productId,
-            quantity: quantity,
-          ),
-        );
-        version = currentCart.version;
-        final refreshedLine = currentCart.lines.firstWhere(
-          (cartLine) =>
-              cartLine.storeId == storeId &&
-              cartLine.branchId == branchId &&
-              cartLine.productId == productId,
-        );
-        final refreshedPrices = refreshedLine.prices;
-        if (refreshedPrices.isEmpty) {
+        var version = expectedCartVersion;
+        final results = <Map<String, Object?>>[];
+        for (final raw in historicalLines) {
+          if (raw is! Map) continue;
+          final line = Map<String, Object?>.from(raw);
+          if (line['lineType'] == 'custom') {
+            final sourceLineId = line['customLineId'];
+            final description = line['description'];
+            final imageId = line['imageId'];
+            final quantity = line['quantity'];
+            if (quantity is! int ||
+                (description is! String || description.trim().isEmpty) &&
+                    imageId is! String) {
+              results.add({
+                'lineType': 'custom',
+                'sourceLineId': sourceLineId,
+                'status': 'unavailable',
+              });
+              continue;
+            }
+            final previousIds = currentCart.customLines
+                .map((customLine) => customLine.customLineId)
+                .toSet();
+            try {
+              currentCart = await _cartRepository.addCustomLineInTransaction(
+                transaction,
+                customerAccountId: customerAccountId,
+                expectedVersion: version,
+                input: CustomerCustomCartLineInput(
+                  sourceStoreName: line['storeName'] as String,
+                  description: description as String?,
+                  imageId: imageId as String?,
+                  quantity: quantity,
+                ),
+              );
+              version = currentCart.version;
+              final addedLine = currentCart.customLines.firstWhere(
+                (candidate) => !previousIds.contains(candidate.customLineId),
+              );
+              results.add({
+                'lineType': 'custom',
+                'sourceLineId': sourceLineId,
+                'customLineId': addedLine.customLineId,
+                'status': 'needs_pricing',
+              });
+            } on CustomerCustomCartImageNotFoundException {
+              results.add({
+                'lineType': 'custom',
+                'sourceLineId': sourceLineId,
+                'status': 'unavailable',
+              });
+            }
+            continue;
+          }
+          final storeId = line['storeId'];
+          final branchId = line['branchId'];
+          final productId = line['productId'];
+          final quantity = line['quantity'];
+          final sourceLineId =
+              _historicalCartLineId(
+                oldCart['lines'] as List,
+                storeId,
+                branchId,
+                productId,
+              ) ??
+              productId;
+          if (storeId is! int ||
+              branchId is! int ||
+              productId is! int ||
+              quantity is! int ||
+              quantity < 1) {
+            results.add({
+              'lineType': 'product',
+              'sourceLineId': sourceLineId,
+              'status': 'unavailable',
+            });
+            continue;
+          }
+          final prices = await transaction.execute(
+            Sql.named('''
+              SELECT price.currency,
+                     COALESCE(price.discounted_minor, price.original_minor)::TEXT
+              FROM stores store
+              JOIN store_branches branch ON branch.store_id=store.store_id
+              JOIN branch_items item ON item.branch_id=branch.branch_id
+              JOIN catalog_products product ON product.product_id=item.product_id
+              JOIN branch_item_prices price
+                ON price.branch_id=item.branch_id AND price.product_id=item.product_id
+              WHERE store.store_id=@storeId AND branch.branch_id=@branchId
+                AND item.product_id=@productId AND store.status='open'
+                AND store.is_visible AND branch.is_visible AND item.is_available
+                AND product.is_visible
+              ORDER BY CASE WHEN price.currency=@orderCurrency THEN 0 ELSE 1 END,
+                       price.currency
+            '''),
+            parameters: {
+              'storeId': storeId,
+              'branchId': branchId,
+              'productId': productId,
+              'orderCurrency': orderCurrency,
+            },
+          );
+          if (prices.isEmpty) {
+            results.add({
+              'lineType': 'product',
+              'sourceLineId': sourceLineId,
+              'storeId': storeId,
+              'branchId': branchId,
+              'productId': productId,
+              'status': 'unavailable',
+            });
+            continue;
+          }
+          final priorPrice = BigInt.tryParse(
+            (line['effectiveUnitPriceMinor'] ?? line['originalUnitPriceMinor'])
+                    as String? ??
+                '',
+          );
+          try {
+            currentCart = await _cartRepository.addInTransaction(
+              transaction,
+              customerAccountId: customerAccountId,
+              expectedVersion: version,
+              input: CustomerCartLineInput(
+                storeId: storeId,
+                branchId: branchId,
+                productId: productId,
+                quantity: quantity,
+              ),
+            );
+          } on CustomerCartItemUnavailableException {
+            results.add({
+              'lineType': 'product',
+              'sourceLineId': sourceLineId,
+              'storeId': storeId,
+              'branchId': branchId,
+              'productId': productId,
+              'status': 'unavailable',
+            });
+            continue;
+          } on CustomerCartLineNotFoundException {
+            results.add({
+              'lineType': 'product',
+              'sourceLineId': sourceLineId,
+              'storeId': storeId,
+              'branchId': branchId,
+              'productId': productId,
+              'status': 'unavailable',
+            });
+            continue;
+          } on CustomerCartValidationException {
+            results.add({
+              'lineType': 'product',
+              'sourceLineId': sourceLineId,
+              'storeId': storeId,
+              'branchId': branchId,
+              'productId': productId,
+              'status': 'unavailable',
+            });
+            continue;
+          }
+          version = currentCart.version;
+          final refreshedLine = currentCart.lines.firstWhere(
+            (cartLine) =>
+                cartLine.storeId == storeId &&
+                cartLine.branchId == branchId &&
+                cartLine.productId == productId,
+          );
+          final refreshedPrices = refreshedLine.prices;
+          if (refreshedPrices.isEmpty) {
+            results.add({
+              'lineType': 'product',
+              'sourceLineId': sourceLineId,
+              'storeId': storeId,
+              'branchId': branchId,
+              'productId': productId,
+              'status': 'unavailable',
+            });
+            continue;
+          }
+          final matchingPrice = refreshedPrices.where(
+            (price) => price.currency == orderCurrency,
+          );
+          final current = matchingPrice.isNotEmpty
+              ? matchingPrice.first
+              : refreshedPrices.first;
+          final currentPrice = BigInt.parse(current.effectiveUnitPriceMinor);
+          final priceChanged =
+              priorPrice == null ||
+              priorPrice != currentPrice ||
+              line['sourceCurrency'] != current.currency;
           results.add({
             'lineType': 'product',
             'sourceLineId': sourceLineId,
             'storeId': storeId,
             'branchId': branchId,
             'productId': productId,
-            'status': 'unavailable',
+            'status': priceChanged ? 'price_changed' : 'added',
+            'currentUnitPriceMinor': currentPrice.toString(),
+            'currency': current.currency,
           });
-          continue;
         }
-        final refreshedPrice = refreshedPrices.where(
-          (price) => price.currency == orderCurrency,
-        );
-        final current = refreshedPrice.isNotEmpty
-            ? refreshedPrice.first
-            : refreshedPrices.first;
-        final currentPrice = BigInt.parse(current.effectiveUnitPriceMinor);
-        final priceChanged =
-            priorPrice == null ||
-            priorPrice != currentPrice ||
-            line['sourceCurrency'] != current.currency;
-        results.add({
-          'lineType': 'product',
-          'sourceLineId': sourceLineId,
-          'storeId': storeId,
-          'branchId': branchId,
-          'productId': productId,
-          'status': priceChanged ? 'price_changed' : 'added',
-          'currentUnitPriceMinor': currentPrice.toString(),
-          'currency': current.currency,
-        });
-      } on CustomerCartItemUnavailableException {
-        results.add({
-          'lineType': 'product',
-          'sourceLineId': sourceLineId,
-          'storeId': storeId,
-          'branchId': branchId,
-          'productId': productId,
-          'status': 'unavailable',
-        });
-      } on CustomerCartLineNotFoundException {
-        results.add({
-          'lineType': 'product',
-          'sourceLineId': sourceLineId,
-          'storeId': storeId,
-          'branchId': branchId,
-          'productId': productId,
-          'status': 'unavailable',
-        });
-      }
+        return {
+          'cart': currentCart.toJson(),
+          'reorder': {
+            'sourceOrderId': orderId,
+            'autoConfirmed': false,
+            'items': results,
+          },
+        };
+      });
+    } on CustomerCartConflictException {
+      throw const CustomerOrderConflictException('cart_version_conflict');
     }
-    return {
-      'cart': currentCart.toJson(),
-      'reorder': {
-        'sourceOrderId': orderId,
-        'autoConfirmed': false,
-        'items': results,
-      },
-    };
   }
 
   static Map<String, Object?> _summary(ResultRow row) {
