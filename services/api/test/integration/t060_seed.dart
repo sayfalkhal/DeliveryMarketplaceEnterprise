@@ -499,10 +499,14 @@ _seedCatalog(Connection connection) async {
       Sql.named('''
         INSERT INTO store_branches
           (store_id,address,latitude,longitude,phone,opening_hours,delivery_zone,is_visible)
-        VALUES (@store,'T060 synthetic branch',0,0,'+15550600000','09:00-17:00',@region,TRUE)
+        VALUES (@store,@address,0,0,'+15550600000','09:00-17:00',@region,TRUE)
         RETURNING branch_id
       '''),
-      parameters: {'store': storeId, 'region': _regionKey},
+      parameters: {
+        'store': storeId,
+        'address': 'T060 synthetic branch $index',
+        'region': _regionKey,
+      },
     );
     final branchId = branch.single[0] as int;
     await connection.execute(
@@ -525,8 +529,8 @@ _seedCatalog(Connection connection) async {
     storeNameAr.add('متجر T060 $index');
     storeNameEn.add('T060 store $index');
     branchIds.add(branchId);
-    branchAddressAr.add('T060 synthetic branch');
-    branchAddressEn.add('T060 synthetic branch');
+    branchAddressAr.add('فرع T060 $index');
+    branchAddressEn.add('T060 synthetic branch $index');
   }
   return (
     storeIds: storeIds,
