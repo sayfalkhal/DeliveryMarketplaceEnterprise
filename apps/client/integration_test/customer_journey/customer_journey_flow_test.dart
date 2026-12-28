@@ -462,26 +462,27 @@ Future<void> _selectDropdownLabel(
   String label, {
   String? fallbackLabel,
 }) async {
-  final innerDropdown = find.descendant(
-    of: field,
-    matching: find.byWidgetPredicate((widget) => widget is DropdownButton),
-  );
-  final tapTarget = innerDropdown.evaluate().isNotEmpty
-      ? innerDropdown.first
-      : field;
-  await tester.ensureVisible(tapTarget);
+  expect(field, findsOneWidget);
+  final dropdown = tester.widget<DropdownButtonFormField<Object?>>(field);
+  expect(dropdown.onChanged, isNotNull);
+  await tester.ensureVisible(field);
   await tester.pumpAndSettle();
-  await tester.tap(tapTarget);
+  await tester.tap(field);
   await tester.pumpAndSettle();
-  final primaryOption = find.text(label).hitTestable();
+  final primaryOption = find.text(label);
   final fallbackOption = fallbackLabel == null
       ? null
-      : find.text(fallbackLabel).hitTestable();
+      : find.text(fallbackLabel);
   final option = primaryOption.evaluate().isNotEmpty
       ? primaryOption.last
       : fallbackOption != null && fallbackOption.evaluate().isNotEmpty
       ? fallbackOption.last
       : null;
+  expect(
+    primaryOption.evaluate().length + (fallbackOption?.evaluate().length ?? 0),
+    greaterThan(0),
+    reason: 'Expected the visible dropdown to contain "$label".',
+  );
   if (option == null) {
     throw StateError('Dropdown option "$label" is not rendered.');
   }
