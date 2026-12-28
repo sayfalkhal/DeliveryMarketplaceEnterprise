@@ -344,7 +344,6 @@ void main() {
         'DELETE',
         '/api/customer/cart/custom-lines/${customLine['customLineId']}?expectedVersion=3',
         token: customerSession.token,
-        body: const {},
       );
       expect(customRemoved.statusCode, HttpStatus.ok);
       expect(customRemoved.body['version'], 4);
