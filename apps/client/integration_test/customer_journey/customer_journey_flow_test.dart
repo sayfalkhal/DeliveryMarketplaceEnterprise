@@ -293,35 +293,13 @@ void main() {
       expect(cartAfterCustomAdd, isNotNull);
       final customRows = cartAfterCustomAdd!['customLines'] as List;
       if (customAddUiError != null) {
-        if (customRows.isNotEmpty) {
-          throw StateError(
-            'UI displayed "$customAddUiError" but API cart contains '
-            '${customRows.length} custom line(s).',
-          );
-        }
-        try {
-          final directResult = await tester.runAsync(
-            () => customerClient.postJson('/api/customer/cart/custom-lines', {
-              'expectedVersion': cartAfterCustomAdd['version'] as int,
-              'sourceStoreName': customLine['storeName'] as String,
-              'description': customLine['description'] as String,
-              'quantity': 1,
-              'customerNote': '',
-            }, authenticated: true),
-          );
-          throw StateError(
-            'UI rejected custom add: "$customAddUiError"; cart had version '
-            '${cartAfterCustomAdd['version']} and two standard lines; direct '
-            'endpoint accepted the same payload '
-            '(${directResult!['customLines']}).',
-          );
-        } on ApiClientException catch (error) {
-          throw StateError(
-            'UI rejected custom add: "$customAddUiError"; cart had version '
-            '${cartAfterCustomAdd['version']} and two standard lines; direct '
-            'endpoint returned ${error.statusCode}/${error.code}.',
-          );
-        }
+        throw StateError(
+          'UI rejected custom add: "$customAddUiError"; authenticated cart '
+          'snapshot after the attempt has version '
+          '${cartAfterCustomAdd['version']}, '
+          '${(cartAfterCustomAdd['lines'] as List).length} standard line(s), '
+          'and ${customRows.length} custom line(s).',
+        );
       }
       expect(customRows, hasLength(1));
       expect(
