@@ -31,6 +31,11 @@ void main() {
         tokenStore: otherStore,
         httpClient: httpClient,
       );
+      final customerClient = ApiClient(
+        baseUri: api.apiUri,
+        tokenStore: store,
+        httpClient: httpClient,
+      );
       final otherCart = await tester.runAsync(
         () => otherClient.getJson('/api/customer/cart', authenticated: true),
       );
@@ -123,10 +128,16 @@ void main() {
         find.byKey(const Key('customer-catalog-branches-loading')),
       );
       await _waitFor(tester, find.byKey(const Key('customer-catalog-branch')));
+      final firstBranchAddress = await _loadBranchAddress(
+        tester,
+        customerClient,
+        (api.fixture['storeIds'] as List)[0] as int,
+        (api.fixture['branchIds'] as List)[0] as int,
+      );
       await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-catalog-branch')),
-        (api.fixture['branchAddressEn'] as List)[0] as String,
+        firstBranchAddress,
       );
       await _waitFor(
         tester,
@@ -151,10 +162,16 @@ void main() {
         find.byKey(const Key('customer-catalog-branches-loading')),
       );
       await _waitFor(tester, find.byKey(const Key('customer-catalog-branch')));
+      final secondBranchAddress = await _loadBranchAddress(
+        tester,
+        customerClient,
+        (api.fixture['storeIds'] as List)[1] as int,
+        (api.fixture['branchIds'] as List)[1] as int,
+      );
       await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-catalog-branch')),
-        (api.fixture['branchAddressEn'] as List)[1] as String,
+        secondBranchAddress,
       );
       final secondStoreAdd = find.byKey(
         Key('customer-cart-add-${api.fixture['productId']}'),
@@ -379,6 +396,23 @@ Future<void> _waitForCount(
     );
   }
   expect(finder, findsNWidgets(expectedCount));
+}
+
+Future<String> _loadBranchAddress(
+  WidgetTester tester,
+  ApiClient client,
+  int storeId,
+  int expectedBranchId,
+) async {
+  final result = await tester.runAsync(
+    () => client.getJson('/api/stores/$storeId/branches', authenticated: true),
+  );
+  expect(result, isNotNull);
+  final rows = result!['branches'] as List;
+  expect(rows, hasLength(1));
+  final branch = rows.single as Map<String, dynamic>;
+  expect(branch['branchId'], expectedBranchId);
+  return branch['address'] as String;
 }
 
 Future<void> _popMaterialRoute(WidgetTester tester, Finder screen) async {
