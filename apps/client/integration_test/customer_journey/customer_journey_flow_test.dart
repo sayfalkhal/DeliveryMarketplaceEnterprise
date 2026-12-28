@@ -407,10 +407,17 @@ void main() {
               'customer-cart-custom-remove-',
             ),
       );
-      if (customRemove.evaluate().isNotEmpty) {
-        await tester.tap(customRemove.first);
-        await tester.pumpAndSettle();
-      }
+      expect(customRemove, findsOneWidget);
+      await tester.ensureVisible(customRemove.first);
+      await tester.pumpAndSettle();
+      await tester.tap(customRemove.first);
+      await _waitForCount(tester, _customCartLineFinder(), 0);
+      final cartAfterCustomRemoval = await tester.runAsync(
+        () => customerClient.getJson('/api/customer/cart', authenticated: true),
+      );
+      expect(cartAfterCustomRemoval, isNotNull);
+      expect((cartAfterCustomRemoval!['lines'] as List), hasLength(2));
+      expect((cartAfterCustomRemoval['customLines'] as List), isEmpty);
       await tester.tap(find.byKey(const Key('customer-cart-checkout')));
       await _waitFor(tester, find.byKey(const Key('customer-checkout-screen')));
       await _waitForCheckoutReady(tester);
