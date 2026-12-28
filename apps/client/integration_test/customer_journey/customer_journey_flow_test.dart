@@ -225,21 +225,42 @@ void main() {
         tester,
         find.byKey(const Key('customer-cart-custom-item-editor')),
       );
-      await _waitForCount(tester, _cartLineFinder(), 2);
+      final cartLines = _cartLineFinder();
+      await _waitForCount(tester, cartLines, 2);
       expect(
-        find.textContaining((api.fixture['storeNameAr'] as List)[0] as String),
+        find.descendant(
+          of: cartLines.first,
+          matching: find.textContaining(
+            (api.fixture['storeNameAr'] as List)[0] as String,
+          ),
+        ),
         findsOneWidget,
       );
       expect(
-        find.textContaining((api.fixture['storeNameAr'] as List)[1] as String),
+        find.descendant(
+          of: cartLines.last,
+          matching: find.textContaining(
+            (api.fixture['storeNameAr'] as List)[1] as String,
+          ),
+        ),
         findsOneWidget,
       );
       expect(
-        find.text((api.fixture['branchAddressEn'] as List)[0] as String),
+        find.descendant(
+          of: cartLines.first,
+          matching: find.text(
+            (api.fixture['branchAddressEn'] as List)[0] as String,
+          ),
+        ),
         findsOneWidget,
       );
       expect(
-        find.text((api.fixture['branchAddressEn'] as List)[1] as String),
+        find.descendant(
+          of: cartLines.last,
+          matching: find.text(
+            (api.fixture['branchAddressEn'] as List)[1] as String,
+          ),
+        ),
         findsOneWidget,
       );
       final customLine = api.fixture['customLine'] as Map<String, dynamic>;
