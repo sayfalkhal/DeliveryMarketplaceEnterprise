@@ -168,9 +168,19 @@ void main() {
         containsAll(api.fixture['storeIds'] as List),
       );
 
+      final catalogStoreField = find.byKey(const Key('customer-catalog-store'));
+      if (catalogStoreField.evaluate().isEmpty) {
+        final cartCheckoutButton = find.byKey(
+          const Key('customer-cart-checkout'),
+        );
+        if (cartCheckoutButton.evaluate().isNotEmpty) {
+          await _popMaterialRoute(tester, cartCheckoutButton);
+        }
+      }
+      await _waitFor(tester, catalogStoreField);
       await _selectDropdownLabel(
         tester,
-        find.byKey(const Key('customer-catalog-store')),
+        catalogStoreField,
         (api.fixture['storeNameAr'] as List)[1] as String,
         fallbackLabel: (api.fixture['storeNameEn'] as List)[1] as String,
       );
