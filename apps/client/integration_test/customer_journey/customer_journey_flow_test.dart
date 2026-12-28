@@ -104,6 +104,10 @@ void main() {
         tester,
         find.byKey(const Key('customer-favorites-offers-screen')),
       );
+      await _waitFor(
+        tester,
+        find.byKey(const Key('customer-offers-address-selector')),
+      );
       await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-offers-address-selector')),
