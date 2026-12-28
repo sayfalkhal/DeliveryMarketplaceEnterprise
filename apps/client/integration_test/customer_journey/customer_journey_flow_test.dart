@@ -486,16 +486,32 @@ void main() {
       await tester.tap(requestQuoteButton);
       await _waitForQuoteReview(tester);
       expect(find.text('USD 1.25'), findsOneWidget);
-      await tester.tap(
-        find.byKey(const Key('customer-checkout-validate-quote')),
+      final checkoutScroll = find.descendant(
+        of: find.byKey(const Key('customer-checkout-screen')),
+        matching: find.byType(Scrollable),
       );
+      final validateQuoteButton = find.byKey(
+        const Key('customer-checkout-validate-quote'),
+      );
+      await tester.scrollUntilVisible(
+        validateQuoteButton,
+        250,
+        scrollable: checkoutScroll,
+      );
+      await tester.tap(validateQuoteButton);
       await _waitFor(
         tester,
         find.byKey(const Key('customer-checkout-quote-validation')),
       );
-      await tester.tap(
-        find.byKey(const Key('customer-checkout-confirm-disabled')),
+      final confirmButton = find.byKey(
+        const Key('customer-checkout-confirm-disabled'),
       );
+      await tester.scrollUntilVisible(
+        confirmButton,
+        250,
+        scrollable: checkoutScroll,
+      );
+      await tester.tap(confirmButton);
       await _waitFor(
         tester,
         find.byKey(const Key('customer-checkout-confirmed-order')),
