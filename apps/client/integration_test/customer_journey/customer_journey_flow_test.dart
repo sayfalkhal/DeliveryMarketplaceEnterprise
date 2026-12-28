@@ -131,10 +131,14 @@ void main() {
         tester,
         find.byKey(Key('customer-cart-add-${api.fixture['productId']}')),
       );
-      await tester.tap(
-        find.byKey(Key('customer-cart-add-${api.fixture['productId']}')),
+      final firstStoreAdd = find.byKey(
+        Key('customer-cart-add-${api.fixture['productId']}'),
       );
+      await tester.ensureVisible(firstStoreAdd);
       await tester.pumpAndSettle();
+      await tester.tap(firstStoreAdd);
+      await tester.pumpAndSettle();
+      await _waitForCount(tester, _cartLineFinder(), 1);
 
       await _selectDropdownLabel(
         tester,
@@ -155,8 +159,11 @@ void main() {
         Key('customer-cart-add-${api.fixture['productId']}'),
       );
       await _waitFor(tester, secondStoreAdd);
+      await tester.ensureVisible(secondStoreAdd);
+      await tester.pumpAndSettle();
       await tester.tap(secondStoreAdd);
       await tester.pumpAndSettle();
+      await _waitForCount(tester, _cartLineFinder(), 2);
 
       await tester.tap(find.byKey(const Key('customer-catalog-cart')));
       await _waitFor(
@@ -334,6 +341,27 @@ Future<void> _waitUntilGone(WidgetTester tester, Finder finder) async {
     );
   }
   expect(finder, findsNothing);
+}
+
+Finder _cartLineFinder() => find.byWidgetPredicate(
+  (widget) =>
+      widget.key is ValueKey<String> &&
+      (widget.key! as ValueKey<String>).value.startsWith('customer-cart-line-'),
+);
+
+Future<void> _waitForCount(
+  WidgetTester tester,
+  Finder finder,
+  int expectedCount,
+) async {
+  for (var i = 0; i < 150; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (finder.evaluate().length == expectedCount) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+  }
+  expect(finder, findsNWidgets(expectedCount));
 }
 
 Future<void> _popMaterialRoute(WidgetTester tester, Finder screen) async {
