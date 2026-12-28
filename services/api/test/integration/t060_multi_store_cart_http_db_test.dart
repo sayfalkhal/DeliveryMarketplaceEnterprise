@@ -1,18 +1,32 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:delivery_marketplace_api/accounts/admin/admin_account_management_service.dart';
 import 'package:delivery_marketplace_api/accounts/eligibility/account_eligibility_policy.dart';
+import 'package:delivery_marketplace_api/accounts/employee_credentials_repository.dart';
 import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
+import 'package:delivery_marketplace_api/auth/otp/otp_service.dart';
+import 'package:delivery_marketplace_api/auth/otp_transport/otp_transport.dart';
+import 'package:delivery_marketplace_api/auth/password/password_hasher.dart';
 import 'package:delivery_marketplace_api/auth/otp/customer_otp_challenges.dart';
 import 'package:delivery_marketplace_api/auth/sessions/session_service.dart';
 import 'package:delivery_marketplace_api/auth/sessions/session_policy.dart';
+import 'package:delivery_marketplace_api/auth/staff/employee_authentication_service.dart';
 import 'package:delivery_marketplace_api/auth/staff/employee_authentication_policy.dart';
+import 'package:delivery_marketplace_api/authorization/authorization_repository.dart';
+import 'package:delivery_marketplace_api/authorization/authorization_service.dart';
 import 'package:delivery_marketplace_api/cart/customer_cart_repository.dart';
+import 'package:delivery_marketplace_api/cart/customer_custom_cart_image_repository.dart';
+import 'package:delivery_marketplace_api/cart/customer_custom_cart_image_service.dart';
+import 'package:delivery_marketplace_api/cart/customer_custom_cart_service.dart';
 import 'package:delivery_marketplace_api/cart/customer_cart_service.dart';
+import 'package:delivery_marketplace_api/catalog/product_media/product_media_config.dart';
 import 'package:delivery_marketplace_api/database/migrations/runner.dart';
 import 'package:delivery_marketplace_api/database/postgres.dart';
-import 'package:delivery_marketplace_api/http/authentication/bearer_token_middleware.dart';
 import 'package:delivery_marketplace_api/http/cart/customer_cart_routes.dart';
+import 'package:delivery_marketplace_api/http/cart/customer_custom_cart_routes.dart';
+import 'package:delivery_marketplace_api/http/server.dart';
+import 'package:delivery_marketplace_api/storage/object_storage.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
@@ -26,6 +40,7 @@ void main() {
       var schemaCreated = false;
       HttpServer? server;
       HttpClient? client;
+      ObjectStorageClient? objectStorage;
       try {
         await connection.execute('CREATE SCHEMA "$schema"');
         schemaCreated = true;
@@ -68,9 +83,6 @@ void main() {
             phoneNumber: '+15550600102',
           ),
         ))!;
-        final bearer = BearerTokenMiddleware(
-          verifySession: sessions.authenticate,
-        );
         final first = await _catalogItem(
           connection,
           'First store',
@@ -82,18 +94,85 @@ void main() {
           'Second product',
         );
         final service = CustomerCartService(CustomerCartRepository(connection));
-        final routes = CustomerCartRoutes(service);
-
-        server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-        server.listen((request) async {
-          final claims = await bearer.authenticate(request);
-          if (claims == null) {
-            request.response.statusCode = HttpStatus.unauthorized;
-            await request.response.close();
-            return;
-          }
-          await routes.handle(request, claims: claims);
-        });
+        final audit = AuditEventStore(connection);
+        final employeeCredentials = EmployeeCredentialsRepository(connection);
+        final passwordHasher = Argon2idPasswordHasher();
+        final employeeAuthentication = EmployeeAuthenticationService(
+          auditEvents: audit,
+          credentials: employeeCredentials,
+          passwordHasher: passwordHasher,
+          policy: employeeEligibility,
+          sessions: sessions,
+          clock: DateTime.now,
+        );
+        final authorization = AuthorizationService(
+          AuthorizationRepository(connection),
+        );
+        final adminAccounts = AdminAccountManagementService(
+          connection: connection,
+          auditEventStore: audit,
+          authorization: authorization,
+          employeeCredentialsRepository: employeeCredentials,
+          employeeAuthenticationPolicy: employeeEligibility,
+          passwordHasher: passwordHasher,
+          roleScreenKey: 'admin.roles',
+          roleResourceKey: 'role',
+          accountScreenKey: 'admin.accounts',
+          accountResourceKey: 'account',
+        );
+        final otpService = CustomerOtpService(
+          auditEvents: audit,
+          challenges: CustomerOtpChallenges(
+            connection: connection,
+            auditEvents: audit,
+            hmacKey: utf8.encode('t060-test-only-otp-hmac-key-32-bytes'),
+            eligibilityPolicy: customerEligibility,
+            now: DateTime.now,
+          ),
+          transport: _NoopOtpTransport(),
+          policy: OtpPolicy(
+            validFor: const Duration(minutes: 5),
+            maxAttempts: 3,
+            codeLength: 6,
+            requestWindow: const Duration(minutes: 5),
+            maxRequests: 3,
+          ),
+          codeGenerator: SecureOtpCodeGenerator(),
+        );
+        objectStorage = ObjectStorageClient(
+          endpoint: Uri.parse('http://127.0.0.1:1'),
+          accessKeyId: 't060-test-only-access-key',
+          secretAccessKey: 't060-test-only-secret-key',
+        );
+        final customCartImages = CustomerCustomCartImageService(
+          repository: CustomerCustomCartImageRepository(connection),
+          objectStorage: objectStorage,
+          bucket: 't060-unused-image-bucket',
+          config: ProductMediaConfig(
+            maxInputBytes: 4096,
+            allowedMimeTypes: const {'image/png'},
+            maxDimension: 64,
+            jpegQuality: 50,
+            webpQuality: 50,
+            pngCompressionLevel: 9,
+          ),
+        );
+        server = await startApiServer(
+          customerOtpService: otpService,
+          sessionService: sessions,
+          employeeAuthenticationService: employeeAuthentication,
+          adminAccountManagementService: adminAccounts,
+          customerCartRoutes: CustomerCartRoutes(service),
+          customerCustomCartRoutes: CustomerCustomCartRoutes(
+            customCart: CustomerCustomCartService(
+              repository: CustomerCartRepository(connection),
+            ),
+            images: customCartImages,
+          ),
+          allowInsecureHttpForTests: true,
+          port: 0,
+          address: InternetAddress.loopbackIPv4,
+        );
         client = HttpClient();
         final unauthenticated = await _send(
           client,
@@ -186,9 +265,27 @@ void main() {
           (await CustomerCartRepository(connection).read(customer)).version,
           2,
         );
+        final customAdded = await _send(
+          client,
+          server.port,
+          'POST',
+          '/api/customer/cart/custom-lines',
+          token: customerSession.token,
+          body: {
+            'expectedVersion': 2,
+            'sourceStoreName': 'Synthetic custom item',
+            'description': 'No image needed for this route-registration check',
+            'quantity': 1,
+            'customerNote': '',
+          },
+        );
+        expect(customAdded.statusCode, HttpStatus.ok);
+        expect(customAdded.body['version'], 3);
+        expect(customAdded.body['customLines'], hasLength(1));
       } finally {
         client?.close(force: true);
         if (server != null) await server.close(force: true);
+        if (objectStorage != null) await objectStorage.close();
         if (schemaCreated)
           await connection.execute('DROP SCHEMA "$schema" CASCADE');
         await closePostgresConnection(connection);
@@ -294,6 +391,14 @@ final class _HttpResult {
   const _HttpResult(this.statusCode, this.body);
   final int statusCode;
   final Map<String, dynamic> body;
+}
+
+final class _NoopOtpTransport implements OtpTransport {
+  @override
+  Future<void> sendCode({
+    required String phoneNumber,
+    required String code,
+  }) async {}
 }
 
 Future<Connection> _connect(Map<String, String> env) => openPostgresConnection(

@@ -428,6 +428,7 @@ Future<void> _handleRequest(
         isCustomerAddressesRoute ||
         isCustomerNearbyStoresRoute ||
         isCustomerCartRoute ||
+        isCustomerCustomCartRoute ||
         isCustomerOrderConfirmationRoute ||
         isCustomerCheckoutPricingRequestRoute ||
         isAdminCheckoutPricingRequestRoute ||
@@ -511,6 +512,8 @@ Future<void> _handleRequest(
         (isQuoteRoute &&
             claims.principalKind != SessionPrincipalKind.customer) ||
         (isCustomerAddressesRoute &&
+            claims.principalKind != SessionPrincipalKind.customer) ||
+        (isCustomerCustomCartRoute &&
             claims.principalKind != SessionPrincipalKind.customer) ||
         (isCustomerFavoritesRoute &&
             claims.principalKind != SessionPrincipalKind.customer)) {
