@@ -447,13 +447,15 @@ void main() {
         find.byKey(const Key('customer-checkout-delivery-timing')),
         'فوري',
       );
-      await tester.tap(
-        find.byKey(const Key('customer-checkout-request-quote')),
+      final requestQuoteButton = find.byKey(
+        const Key('customer-checkout-request-quote'),
       );
-      await _waitFor(
-        tester,
-        find.byKey(const Key('customer-checkout-quote-review')),
+      expect(
+        tester.widget<FilledButton>(requestQuoteButton).onPressed,
+        isNotNull,
       );
+      await tester.tap(requestQuoteButton);
+      await _waitForQuoteReview(tester);
       expect(find.text('USD 1.25'), findsOneWidget);
       await tester.tap(
         find.byKey(const Key('customer-checkout-validate-quote')),
@@ -583,6 +585,39 @@ Future<void> _waitForCheckoutReady(WidgetTester tester) async {
   }
   throw StateError(
     'Checkout did not finish loading: '
+    '${_visibleCheckoutTextSummary(tester, checkoutScreen)}',
+  );
+}
+
+Future<void> _waitForQuoteReview(WidgetTester tester) async {
+  final checkoutScreen = find.byKey(const Key('customer-checkout-screen'));
+  final quoteReview = find.descendant(
+    of: checkoutScreen,
+    matching: find.byKey(const Key('customer-checkout-quote-review')),
+  );
+  final quoteError = find.descendant(
+    of: checkoutScreen,
+    matching: find.byKey(const Key('customer-checkout-error')),
+  );
+  for (var i = 0; i < 150; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (quoteReview.evaluate().isNotEmpty) return;
+    if (quoteError.evaluate().isNotEmpty) {
+      final errorText = find.descendant(
+        of: quoteError,
+        matching: find.byType(Text),
+      );
+      throw StateError(
+        'Quote request failed: '
+        '${errorText.evaluate().map((element) => (element.widget as Text).data).join(' | ')}',
+      );
+    }
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+  }
+  throw StateError(
+    'Quote review did not appear: '
     '${_visibleCheckoutTextSummary(tester, checkoutScreen)}',
   );
 }
