@@ -36,6 +36,11 @@ void main() {
         tokenStore: store,
         httpClient: httpClient,
       );
+      final customerAddress = await _loadCustomerAddress(
+        tester,
+        customerClient,
+        api.fixture['addressId'] as int,
+      );
       final otherCart = await tester.runAsync(
         () => otherClient.getJson('/api/customer/cart', authenticated: true),
       );
@@ -102,7 +107,7 @@ void main() {
       await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-offers-address-selector')),
-        api.fixture['addressLabel'] as String,
+        customerAddress.label,
       );
       await _waitFor(
         tester,
@@ -225,7 +230,7 @@ void main() {
       await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-checkout-address')),
-        '${api.fixture['addressLabel']}: ${api.fixture['addressText']}',
+        '${customerAddress.label}: ${customerAddress.addressText}',
       );
       final blockedQuote = tester.widget<FilledButton>(
         find.byKey(const Key('customer-checkout-request-quote')),
@@ -413,6 +418,25 @@ Future<String> _loadBranchAddress(
   final branch = rows.single as Map<String, dynamic>;
   expect(branch['branchId'], expectedBranchId);
   return branch['address'] as String;
+}
+
+Future<({String label, String addressText})> _loadCustomerAddress(
+  WidgetTester tester,
+  ApiClient client,
+  int addressId,
+) async {
+  final result = await tester.runAsync(
+    () => client.getJson('/api/customer/addresses', authenticated: true),
+  );
+  expect(result, isNotNull);
+  final rows = result!['addresses'] as List;
+  final address = rows.cast<Map<String, dynamic>>().singleWhere(
+    (row) => row['addressId'] == addressId,
+  );
+  return (
+    label: address['label'] as String,
+    addressText: address['addressText'] as String,
+  );
 }
 
 Future<void> _popMaterialRoute(WidgetTester tester, Finder screen) async {
