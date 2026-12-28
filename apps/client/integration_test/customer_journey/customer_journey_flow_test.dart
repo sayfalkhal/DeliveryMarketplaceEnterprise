@@ -170,12 +170,10 @@ void main() {
 
       final catalogStoreField = find.byKey(const Key('customer-catalog-store'));
       if (catalogStoreField.evaluate().isEmpty) {
-        final cartCheckoutButton = find.byKey(
-          const Key('customer-cart-checkout'),
+        throw StateError(
+          'Catalog store selector disappeared after cart add. '
+          'Mounted keys: ${_visibleKeySummary(tester)}',
         );
-        if (cartCheckoutButton.evaluate().isNotEmpty) {
-          await _popMaterialRoute(tester, cartCheckoutButton);
-        }
       }
       await _waitFor(tester, catalogStoreField);
       await _selectDropdownLabel(
@@ -424,6 +422,13 @@ Future<void> _waitForCount(
   }
   expect(finder, findsNWidgets(expectedCount));
 }
+
+String _visibleKeySummary(WidgetTester tester) => tester.allWidgets
+    .map((widget) => widget.key)
+    .whereType<Key>()
+    .map((key) => key.toString())
+    .take(40)
+    .join(', ');
 
 Future<String> _loadBranchAddress(
   WidgetTester tester,
