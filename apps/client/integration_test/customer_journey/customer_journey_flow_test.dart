@@ -46,17 +46,20 @@ void main() {
           .toSet();
       expect(ownedAddressIds, contains(api.fixture['otherAddressId']));
       expect(ownedAddressIds, isNot(contains(api.fixture['addressId'])));
-      try {
-        await tester.runAsync(
-          () => otherClient.getJson(
+      final foreignOffersError = await tester.runAsync(() async {
+        try {
+          await otherClient.getJson(
             '/api/customer/offers?addressId=${api.fixture['addressId']}',
             authenticated: true,
-          ),
-        );
-        fail('A customer must not read offers for another customer address.');
-      } on ApiClientException catch (error) {
-        expect(error.statusCode, anyOf(400, 422));
-      }
+          );
+          return null;
+        } on ApiClientException catch (error) {
+          return error;
+        }
+      });
+      expect(foreignOffersError, isA<ApiClientException>());
+      expect(foreignOffersError!.statusCode, 422);
+      expect(foreignOffersError.code, 'offer_context_unavailable');
 
       await tester.pumpWidget(
         DeliveryMarketplaceApp(
@@ -286,6 +289,11 @@ void main() {
         tester,
         find.byKey(const Key('customer-order-reorder-result')),
       );
+      final otherCustomerOrders = await tester.runAsync(
+        () => otherClient.getJson('/api/customer/orders', authenticated: true),
+      );
+      expect(otherCustomerOrders, isNotNull);
+      expect((otherCustomerOrders!['orders'] as List), isEmpty);
       expect(tester.takeException(), isNull);
     },
     skip: setup == null,
