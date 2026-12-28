@@ -117,6 +117,10 @@ void main() {
         find.byKey(const Key('customer-catalog-store')),
         0,
       );
+      await _waitUntilGone(
+        tester,
+        find.byKey(const Key('customer-catalog-branches-loading')),
+      );
       await _waitFor(tester, find.byKey(const Key('customer-catalog-branch')));
       await _selectDropdownIndex(
         tester,
@@ -136,6 +140,10 @@ void main() {
         tester,
         find.byKey(const Key('customer-catalog-store')),
         1,
+      );
+      await _waitUntilGone(
+        tester,
+        find.byKey(const Key('customer-catalog-branches-loading')),
       );
       await _waitFor(tester, find.byKey(const Key('customer-catalog-branch')));
       await _selectDropdownIndex(
@@ -317,6 +325,17 @@ Future<void> _waitFor(WidgetTester tester, Finder finder) async {
   expect(finder, findsOneWidget);
 }
 
+Future<void> _waitUntilGone(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 150; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (finder.evaluate().isEmpty) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+  }
+  expect(finder, findsNothing);
+}
+
 Future<void> _popMaterialRoute(WidgetTester tester, Finder screen) async {
   Navigator.of(tester.element(screen)).pop();
   await tester.pumpAndSettle();
@@ -327,11 +346,14 @@ Future<void> _selectDropdownValue<T>(
   Finder field,
   T value,
 ) async {
+  await tester.ensureVisible(field);
+  await tester.pumpAndSettle();
   await tester.tap(field);
   await tester.pumpAndSettle();
   final option = find.byWidgetPredicate(
     (widget) => widget is DropdownMenuItem<T> && widget.value == value,
   );
+  await tester.ensureVisible(option.last);
   await tester.tap(option.last);
   await tester.pumpAndSettle();
 }
@@ -341,9 +363,13 @@ Future<void> _selectDropdownIndex(
   Finder field,
   int index,
 ) async {
+  await tester.ensureVisible(field);
+  await tester.pumpAndSettle();
   await tester.tap(field);
   await tester.pumpAndSettle();
   final options = find.byType(DropdownMenuItem<int>);
-  await tester.tap(options.at(index));
+  final option = options.at(index);
+  await tester.ensureVisible(option);
+  await tester.tap(option);
   await tester.pumpAndSettle();
 }
