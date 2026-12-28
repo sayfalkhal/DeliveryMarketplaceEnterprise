@@ -15,6 +15,7 @@ import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_repos
 import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_service.dart';
 import 'package:delivery_marketplace_api/checkout/checkout_pricing_request_service.dart';
 import 'package:delivery_marketplace_api/checkout/customer_order_service.dart';
+import 'package:delivery_marketplace_api/checkout/customer_order_history_service.dart';
 import 'package:delivery_marketplace_api/checkout/order_confirmation_models.dart';
 import 'package:delivery_marketplace_api/checkout/delivery_available_orders_service.dart';
 import 'package:delivery_marketplace_api/checkout/postgres_checkout_custom_line_price_source.dart';
@@ -26,6 +27,7 @@ import 'package:delivery_marketplace_api/http/customer_checkout/customer_checkou
 import 'package:delivery_marketplace_api/http/checkout/customer_checkout_pricing_request_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/admin_checkout_pricing_request_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/customer_order_confirmation_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/customer_order_history_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/delivery_available_orders_routes.dart';
 import 'package:delivery_marketplace_api/pricing/delivery_fees/delivery_fee_models.dart';
 import 'package:delivery_marketplace_api/pricing/fx/fx_rate_version.dart';
@@ -773,6 +775,12 @@ void main() {
         settingsRepository: settingsRepository,
       );
       final orderRoutes = CustomerOrderConfirmationRoutes(orderService);
+      final historyRoutes = CustomerOrderHistoryRoutes(
+        CustomerOrderHistoryService(
+          connection: connection,
+          cartRepository: cartRepository,
+        ),
+      );
       final orderServer = await HttpServer.bind(
         InternetAddress.loopbackIPv4,
         0,
@@ -781,18 +789,18 @@ void main() {
         final isOther =
             request.headers.value(HttpHeaders.authorizationHeader) ==
             'Bearer fixture-other';
-        unawaited(
-          orderRoutes.handle(
-            request,
-            claims: SessionClaims(
-              sessionId: 1,
-              accountId: isOther ? otherCustomer.accountId : customer.accountId,
-              deviceId: null,
-              expiresAt: DateTime.utc(2030),
-              principalKind: SessionPrincipalKind.customer,
-            ),
-          ),
+        final claims = SessionClaims(
+          sessionId: 1,
+          accountId: isOther ? otherCustomer.accountId : customer.accountId,
+          deviceId: null,
+          expiresAt: DateTime.utc(2030),
+          principalKind: SessionPrincipalKind.customer,
         );
+        if (historyRoutes.matches(request)) {
+          unawaited(historyRoutes.handle(request, claims: claims));
+        } else {
+          unawaited(orderRoutes.handle(request, claims: claims));
+        }
       });
       final orderBase = Uri(
         scheme: 'http',
@@ -948,6 +956,135 @@ void main() {
           parameters: {'requestId': pricingRequestId},
         );
         expect(pricingState.single.toList(), ['converted_to_order', orderId]);
+
+        final history = await _send(
+          client,
+          orderBase,
+          'GET',
+          '/api/customer/orders',
+        );
+        expect(history.statusCode, HttpStatus.ok);
+        final historyRows = (history.body['orders'] as List)
+            .cast<Map<String, dynamic>>();
+        expect(historyRows.length, 1);
+        expect(historyRows.single['orderId'], orderId);
+        final foreignDetail = await _send(
+          client,
+          orderBase,
+          'GET',
+          '/api/customer/orders/$orderId',
+          token: 'fixture-other',
+        );
+        expect(foreignDetail.statusCode, HttpStatus.notFound);
+        final historicalDetail = await _send(
+          client,
+          orderBase,
+          'GET',
+          '/api/customer/orders/$orderId',
+        );
+        expect(historicalDetail.statusCode, HttpStatus.ok);
+        final detailSnapshot =
+            (historicalDetail.body['order'] as Map<String, dynamic>)['snapshot']
+                as Map<String, dynamic>;
+        final snapshotQuote =
+            ((detailSnapshot['quote'] as Map<String, dynamic>)['quote']
+                as Map<String, dynamic>);
+        final snapshotItems = (snapshotQuote['itemLines'] as List)
+            .cast<Map<String, dynamic>>();
+        expect(snapshotItems, customQuote.publicSnapshot.itemLines);
+        final oldProductLine = snapshotItems.singleWhere(
+          (line) => line['productId'] == productId,
+        );
+        expect(oldProductLine['effectiveUnitPriceMinor'], '1500');
+
+        await connection.execute(
+          Sql.named('''
+            UPDATE branch_item_prices
+            SET original_minor = 2000
+            WHERE branch_id = @branchId AND product_id = @productId
+              AND currency = 'USD'
+          '''),
+          parameters: {'branchId': branchId, 'productId': productId},
+        );
+        final beforeReorder = await cartRepository.read(customer.accountId);
+        final reorder = await _send(
+          client,
+          orderBase,
+          'POST',
+          '/api/customer/orders/$orderId/reorder',
+          body: {'expectedCartVersion': beforeReorder.version},
+        );
+        expect(reorder.statusCode, HttpStatus.ok);
+        final reorderBody = reorder.body['reorder'] as Map<String, dynamic>;
+        expect(reorderBody['sourceOrderId'], orderId);
+        expect(reorderBody['autoConfirmed'], isFalse);
+        final reorderItems = (reorderBody['items'] as List)
+            .cast<Map<String, dynamic>>();
+        final currentProduct = reorderItems.singleWhere(
+          (line) => line['lineType'] == 'product',
+        );
+        expect(currentProduct['status'], 'price_changed');
+        expect(currentProduct['currentUnitPriceMinor'], '2000');
+        expect(
+          reorderItems.singleWhere(
+            (line) => line['lineType'] == 'custom',
+          )['status'],
+          'needs_pricing',
+        );
+        final afterPriceChangeDetail = await _send(
+          client,
+          orderBase,
+          'GET',
+          '/api/customer/orders/$orderId',
+        );
+        final afterSnapshot =
+            ((afterPriceChangeDetail.body['order']
+                    as Map<String, dynamic>)['snapshot']
+                as Map<String, dynamic>);
+        final afterQuote =
+            ((afterSnapshot['quote'] as Map<String, dynamic>)['quote']
+                as Map<String, dynamic>);
+        expect(afterQuote['itemLines'], customQuote.publicSnapshot.itemLines);
+
+        final reorderCart = reorder.body['cart'] as Map<String, dynamic>;
+        await connection.execute(
+          Sql.named('''
+            UPDATE catalog_products SET is_visible = FALSE
+            WHERE product_id = @productId
+          '''),
+          parameters: {'productId': productId},
+        );
+        final hiddenProductReorder = await _send(
+          client,
+          orderBase,
+          'POST',
+          '/api/customer/orders/$orderId/reorder',
+          body: {'expectedCartVersion': reorderCart['version']},
+        );
+        expect(hiddenProductReorder.statusCode, HttpStatus.ok);
+        final hiddenReorderItems =
+            ((hiddenProductReorder.body['reorder']
+                        as Map<String, dynamic>)['items']
+                    as List)
+                .cast<Map<String, dynamic>>();
+        expect(
+          hiddenReorderItems.singleWhere(
+            (line) => line['lineType'] == 'product',
+          )['status'],
+          'unavailable',
+        );
+        await connection.execute(
+          Sql.named('''
+            UPDATE catalog_products SET is_visible = TRUE
+            WHERE product_id = @productId
+          '''),
+          parameters: {'productId': productId},
+        );
+        final postReorderCounts = await connection.execute('''
+          SELECT (SELECT count(*) FROM customer_orders),
+                 (SELECT count(*) FROM delivery_units)
+        ''');
+        expect(postReorderCounts.single.toList(), [1, 1]);
 
         final firstOrderProvider = PostgresCustomerPromotionContextProvider(
           connection,

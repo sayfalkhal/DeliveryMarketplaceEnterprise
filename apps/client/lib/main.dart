@@ -6,6 +6,10 @@ import 'package:delivery_marketplace_client/core/session/session_token_store.dar
 import 'package:delivery_marketplace_client/features/auth/auth_screen.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_catalog_screen.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_catalog_service.dart';
+import 'package:delivery_marketplace_client/features/customer_catalog/customer_cart_service.dart';
+import 'package:delivery_marketplace_client/features/customer_orders/customer_order_history_screen.dart';
+import 'package:delivery_marketplace_client/features/customer_orders/customer_order_history_service.dart';
+import 'package:delivery_marketplace_client/features/promotions_admin/feature_copy.dart';
 import 'package:delivery_marketplace_client/features/auth/auth_service.dart';
 import 'package:delivery_marketplace_client/features/authorizations/admin_shell.dart';
 import 'package:delivery_marketplace_client/features/customer_addresses/customer_addresses_screen.dart';
@@ -188,6 +192,11 @@ final class _CustomerShellState extends State<_CustomerShell> {
             key: const ValueKey('active-customer-nearby-screen'),
             service: CustomerNearbyService(widget.apiClient),
           ),
+          CustomerOrderHistoryScreen(
+            key: const ValueKey('active-customer-order-history-screen'),
+            service: CustomerOrderHistoryService(widget.apiClient),
+            cartService: CustomerCartService(widget.apiClient),
+          ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -213,6 +222,12 @@ final class _CustomerShellState extends State<_CustomerShell> {
             icon: const Icon(Icons.near_me_outlined),
             selectedIcon: const Icon(Icons.near_me),
             label: l10n.customerNearbyTitle,
+          ),
+          NavigationDestination(
+            key: const Key('customer-navigation-order-history'),
+            icon: const Icon(Icons.receipt_long_outlined),
+            selectedIcon: const Icon(Icons.receipt_long),
+            label: featureCopy(context, 'Orders', 'الطلبات'),
           ),
         ],
       ),
