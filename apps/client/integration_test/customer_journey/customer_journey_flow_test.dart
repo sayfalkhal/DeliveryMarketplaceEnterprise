@@ -1,0 +1,331 @@
+import 'package:delivery_marketplace_client/main.dart';
+import 'package:delivery_marketplace_client/core/network/api_client.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+
+import 'customer_journey_test_api.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final setup = CustomerJourneyTestApi.fromEnvironment();
+  testWidgets(
+    'real T060 customer session traverses address, offers, multi-store cart and checkout',
+    (tester) async {
+      final api = setup!;
+      final httpClient = api.createPinnedClient();
+      addTearDown(() => httpClient.close(force: true));
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 900);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = CustomerJourneyMemorySessionStore(
+        api.session('customerSession'),
+      );
+      final otherStore = CustomerJourneyMemorySessionStore(
+        api.session('otherCustomerSession'),
+      );
+      final otherClient = ApiClient(
+        baseUri: api.apiUri,
+        tokenStore: otherStore,
+        httpClient: httpClient,
+      );
+      final otherCart = await tester.runAsync(
+        () => otherClient.getJson('/api/customer/cart', authenticated: true),
+      );
+      expect(otherCart, isNotNull);
+      expect((otherCart!['lines'] as List), isEmpty);
+      final otherAddresses = await tester.runAsync(
+        () =>
+            otherClient.getJson('/api/customer/addresses', authenticated: true),
+      );
+      expect(otherAddresses, isNotNull);
+      final ownedAddressIds = (otherAddresses!['addresses'] as List)
+          .map((row) => (row as Map<String, dynamic>)['addressId'])
+          .toSet();
+      expect(ownedAddressIds, contains(api.fixture['otherAddressId']));
+      expect(ownedAddressIds, isNot(contains(api.fixture['addressId'])));
+      try {
+        await tester.runAsync(
+          () => otherClient.getJson(
+            '/api/customer/offers?addressId=${api.fixture['addressId']}',
+            authenticated: true,
+          ),
+        );
+        fail('A customer must not read offers for another customer address.');
+      } on ApiClientException catch (error) {
+        expect(error.statusCode, anyOf(400, 422));
+      }
+
+      await tester.pumpWidget(
+        DeliveryMarketplaceApp(
+          environmentConfig: api.environment,
+          locale: const Locale('ar'),
+          tokenStore: store,
+          httpClient: httpClient,
+        ),
+      );
+      await _waitFor(tester, find.byKey(const Key('customer-home-navigation')));
+      expect(
+        Directionality.of(
+          tester.element(find.byKey(const Key('customer-home-navigation'))),
+        ),
+        TextDirection.rtl,
+      );
+
+      await tester.tap(find.byKey(const Key('customer-navigation-addresses')));
+      await _waitFor(tester, find.byKey(const Key('customer-addresses-list')));
+      expect(
+        find.byKey(Key('customer-address-select-${api.fixture['addressId']}')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('customer-navigation-catalog')));
+      await _waitFor(
+        tester,
+        find.byKey(const Key('customer-catalog-favorites')),
+      );
+      await tester.tap(find.byKey(const Key('customer-catalog-favorites')));
+      await _waitFor(
+        tester,
+        find.byKey(const Key('customer-favorites-offers-screen')),
+      );
+      await _selectDropdownValue(
+        tester,
+        find.byKey(const Key('customer-offers-address-selector')),
+        api.fixture['addressId'] as int,
+      );
+      await _waitFor(
+        tester,
+        find.byKey(
+          Key('customer-offer-row-${api.fixture['promotionVersionId']}'),
+        ),
+      );
+      expect(find.text(api.fixture['offerName'] as String), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await _waitFor(tester, find.byKey(const Key('customer-catalog-store')));
+      await _selectDropdownIndex(
+        tester,
+        find.byKey(const Key('customer-catalog-store')),
+        0,
+      );
+      await _waitFor(tester, find.byKey(const Key('customer-catalog-branch')));
+      await _selectDropdownIndex(
+        tester,
+        find.byKey(const Key('customer-catalog-branch')),
+        0,
+      );
+      await _waitFor(
+        tester,
+        find.byKey(Key('customer-cart-add-${api.fixture['productId']}')),
+      );
+      await tester.tap(
+        find.byKey(Key('customer-cart-add-${api.fixture['productId']}')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('customer-catalog-store')));
+      await _selectDropdownIndex(
+        tester,
+        find.byKey(const Key('customer-catalog-store')),
+        1,
+      );
+      await _waitFor(tester, find.byKey(const Key('customer-catalog-branch')));
+      await _selectDropdownIndex(
+        tester,
+        find.byKey(const Key('customer-catalog-branch')),
+        1,
+      );
+      final secondStoreAdd = find.byKey(
+        Key('customer-cart-add-${api.fixture['productId']}'),
+      );
+      await _waitFor(tester, secondStoreAdd);
+      await tester.tap(secondStoreAdd);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('customer-catalog-cart')));
+      await _waitFor(
+        tester,
+        find.byKey(const Key('customer-cart-custom-item-editor')),
+      );
+      final customLine = api.fixture['customLine'] as Map<String, dynamic>;
+      await tester.enterText(
+        find.byKey(const Key('customer-cart-custom-store-name')),
+        customLine['storeName'] as String,
+      );
+      await tester.enterText(
+        find.byKey(const Key('customer-cart-custom-description')),
+        customLine['description'] as String,
+      );
+      await tester.tap(find.byKey(const Key('customer-cart-custom-add')));
+      await _waitFor(tester, find.byKey(const Key('customer-cart-checkout')));
+
+      // A custom line cannot be quoted until a scoped staff price exists.
+      await tester.tap(find.byKey(const Key('customer-cart-checkout')));
+      await _waitFor(
+        tester,
+        find.byKey(const Key('customer-checkout-request-quote')),
+      );
+      await _selectDropdownValue(
+        tester,
+        find.byKey(const Key('customer-checkout-address')),
+        api.fixture['addressId'] as int,
+      );
+      final blockedQuote = tester.widget<FilledButton>(
+        find.byKey(const Key('customer-checkout-request-quote')),
+      );
+      expect(blockedQuote.onPressed, isNull);
+      expect(find.textContaining('سعر موثوق من موظف'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const Key('customer-checkout-request-quote')),
+        warnIfMissed: false,
+      );
+      expect(
+        find.byKey(const Key('customer-checkout-quote-review')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('customer-checkout-confirmed-order')),
+        findsNothing,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Custom requests are unpriced. Remove this draft before the authoritative quote.
+      final customRemove = find.byWidgetPredicate(
+        (widget) =>
+            widget.key is ValueKey<String> &&
+            (widget.key! as ValueKey<String>).value.startsWith(
+              'customer-cart-custom-remove-',
+            ),
+      );
+      if (customRemove.evaluate().isNotEmpty) {
+        await tester.tap(customRemove.first);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byKey(const Key('customer-cart-checkout')));
+      await _waitFor(
+        tester,
+        find.byKey(const Key('customer-checkout-address')),
+      );
+      expect(
+        find.byKey(const Key('customer-checkout-request-quote')),
+        findsOneWidget,
+      );
+      await _selectDropdownValue(
+        tester,
+        find.byKey(const Key('customer-checkout-address')),
+        api.fixture['addressId'] as int,
+      );
+      await _selectDropdownValue(
+        tester,
+        find.byKey(const Key('customer-checkout-currency')),
+        'USD',
+      );
+      await _selectDropdownValue(
+        tester,
+        find.byKey(const Key('customer-checkout-payment-method')),
+        'cash_on_delivery',
+      );
+      await _selectDropdownValue(
+        tester,
+        find.byKey(const Key('customer-checkout-payment-currency')),
+        'USD',
+      );
+      await _selectDropdownValue(
+        tester,
+        find.byKey(const Key('customer-checkout-delivery-timing')),
+        'immediate',
+      );
+      await tester.tap(
+        find.byKey(const Key('customer-checkout-request-quote')),
+      );
+      await _waitFor(
+        tester,
+        find.byKey(const Key('customer-checkout-quote-review')),
+      );
+      expect(find.text('USD 1.25'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const Key('customer-checkout-validate-quote')),
+      );
+      await _waitFor(
+        tester,
+        find.byKey(const Key('customer-checkout-quote-validation')),
+      );
+      await tester.tap(
+        find.byKey(const Key('customer-checkout-confirm-disabled')),
+      );
+      await _waitFor(
+        tester,
+        find.byKey(const Key('customer-checkout-confirmed-order')),
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const Key('customer-navigation-order-history')),
+      );
+      await _waitFor(
+        tester,
+        find.byKey(const Key('customer-order-history-list')),
+      );
+      final orderRow = find.byWidgetPredicate(
+        (widget) =>
+            widget.key is ValueKey<String> &&
+            (widget.key! as ValueKey<String>).value.startsWith(
+              'customer-order-history-',
+            ),
+      );
+      await _waitFor(tester, orderRow.first);
+      await tester.tap(orderRow.first);
+      await _waitFor(tester, find.byKey(const Key('customer-order-detail')));
+      await tester.tap(find.byKey(const Key('customer-order-reorder')));
+      await _waitFor(
+        tester,
+        find.byKey(const Key('customer-order-reorder-result')),
+      );
+      expect(tester.takeException(), isNull);
+    },
+    skip: setup == null,
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+}
+
+Future<void> _waitFor(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 150; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (finder.evaluate().isNotEmpty) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+  }
+  expect(finder, findsOneWidget);
+}
+
+Future<void> _selectDropdownValue<T>(
+  WidgetTester tester,
+  Finder field,
+  T value,
+) async {
+  await tester.tap(field);
+  await tester.pumpAndSettle();
+  final option = find.byWidgetPredicate(
+    (widget) => widget is DropdownMenuItem<T> && widget.value == value,
+  );
+  await tester.tap(option.last);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _selectDropdownIndex(
+  WidgetTester tester,
+  Finder field,
+  int index,
+) async {
+  await tester.tap(field);
+  await tester.pumpAndSettle();
+  final options = find.byType(DropdownMenuItem<int>);
+  await tester.tap(options.at(index));
+  await tester.pumpAndSettle();
+}
