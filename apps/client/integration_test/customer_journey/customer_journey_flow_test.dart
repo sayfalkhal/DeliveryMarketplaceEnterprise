@@ -138,7 +138,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(firstStoreAdd);
       await tester.pumpAndSettle();
-      await _waitForCount(tester, _cartLineFinder(), 1);
 
       await _selectDropdownLabel(
         tester,
@@ -163,12 +162,28 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(secondStoreAdd);
       await tester.pumpAndSettle();
-      await _waitForCount(tester, _cartLineFinder(), 2);
 
       await tester.tap(find.byKey(const Key('customer-catalog-cart')));
       await _waitFor(
         tester,
         find.byKey(const Key('customer-cart-custom-item-editor')),
+      );
+      await _waitForCount(tester, _cartLineFinder(), 2);
+      expect(
+        find.textContaining((api.fixture['storeNameAr'] as List)[0] as String),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining((api.fixture['storeNameAr'] as List)[1] as String),
+        findsOneWidget,
+      );
+      expect(
+        find.text((api.fixture['branchAddressEn'] as List)[0] as String),
+        findsOneWidget,
+      );
+      expect(
+        find.text((api.fixture['branchAddressEn'] as List)[1] as String),
+        findsOneWidget,
       );
       final customLine = api.fixture['customLine'] as Map<String, dynamic>;
       await tester.enterText(
