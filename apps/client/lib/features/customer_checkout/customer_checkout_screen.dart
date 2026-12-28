@@ -239,6 +239,7 @@ final class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
     final cart = _cart;
     final locale = Localizations.localeOf(context).languageCode;
     return Scaffold(
+      key: const Key('customer-checkout-screen'),
       appBar: AppBar(
         title: Text(featureCopy(context, 'Review order', 'مراجعة الطلب')),
       ),

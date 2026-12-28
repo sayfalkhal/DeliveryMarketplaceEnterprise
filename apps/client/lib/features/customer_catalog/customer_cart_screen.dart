@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_cart_service.dart';
 import 'package:delivery_marketplace_client/core/network/api_client.dart';
+import 'package:delivery_marketplace_client/features/customer_addresses/customer_addresses_service.dart';
+import 'package:delivery_marketplace_client/features/customer_checkout/customer_checkout_screen.dart';
 import 'package:intl/intl.dart';
 import 'package:delivery_marketplace_client/features/promotions_admin/feature_copy.dart';
 // ignore: deprecated_member_use
@@ -344,7 +346,31 @@ final class _CustomerCartScreenState extends State<CustomerCartScreen> {
     final locale = Localizations.localeOf(context).languageCode;
     final cart = _cart;
     return Scaffold(
-      appBar: AppBar(title: Text(featureCopy(context, 'Your cart', 'سلتك'))),
+      appBar: AppBar(
+        title: Text(featureCopy(context, 'Your cart', 'سلتك')),
+        actions: [
+          if (cart != null &&
+              (cart.lines.isNotEmpty || cart.customLines.isNotEmpty))
+            IconButton(
+              key: const Key('customer-cart-checkout'),
+              tooltip: featureCopy(context, 'Review order', 'مراجعة الطلب'),
+              onPressed: _working
+                  ? null
+                  : () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => CustomerCheckoutScreen(
+                          apiClient: widget.service.apiClient,
+                          addresses: CustomerAddressesService(
+                            widget.service.apiClient,
+                          ),
+                          cartService: widget.service,
+                        ),
+                      ),
+                    ),
+              icon: const Icon(Icons.shopping_bag_outlined),
+            ),
+        ],
+      ),
       body: _loading
           ? const Center(
               child: CircularProgressIndicator(
