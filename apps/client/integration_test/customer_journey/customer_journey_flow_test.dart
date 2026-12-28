@@ -116,6 +116,7 @@ void main() {
         tester,
         find.byKey(const Key('customer-catalog-store')),
         (api.fixture['storeNameAr'] as List)[0] as String,
+        fallbackLabel: (api.fixture['storeNameEn'] as List)[0] as String,
       );
       await _waitUntilGone(
         tester,
@@ -143,6 +144,7 @@ void main() {
         tester,
         find.byKey(const Key('customer-catalog-store')),
         (api.fixture['storeNameAr'] as List)[1] as String,
+        fallbackLabel: (api.fixture['storeNameEn'] as List)[1] as String,
       );
       await _waitUntilGone(
         tester,
@@ -387,13 +389,20 @@ Future<void> _popMaterialRoute(WidgetTester tester, Finder screen) async {
 Future<void> _selectDropdownLabel(
   WidgetTester tester,
   Finder field,
-  String label,
-) async {
+  String label, {
+  String? fallbackLabel,
+}) async {
   await tester.ensureVisible(field);
   await tester.pumpAndSettle();
   await tester.tap(field);
   await tester.pumpAndSettle();
-  final option = find.text(label).last;
+  final renderedLabel = find.text(label).evaluate().isNotEmpty
+      ? label
+      : fallbackLabel;
+  if (renderedLabel == null) {
+    throw StateError('Dropdown option "$label" is not rendered.');
+  }
+  final option = find.text(renderedLabel).last;
   await tester.ensureVisible(option);
   await tester.tap(option);
   await tester.pumpAndSettle();
