@@ -541,26 +541,38 @@ Future<void> _waitForCount(
 }
 
 Future<void> _waitForCheckoutReady(WidgetTester tester) async {
-  final quoteButton = find.byKey(const Key('customer-checkout-request-quote'));
-  final retryButton = find.byKey(const Key('customer-checkout-retry'));
+  final checkoutScreen = find.byKey(const Key('customer-checkout-screen'));
+  final quoteButton = find.descendant(
+    of: checkoutScreen,
+    matching: find.byKey(const Key('customer-checkout-request-quote')),
+  );
+  final retryButton = find.descendant(
+    of: checkoutScreen,
+    matching: find.byKey(const Key('customer-checkout-retry')),
+  );
   for (var i = 0; i < 150; i++) {
     await tester.pump(const Duration(milliseconds: 100));
     if (quoteButton.evaluate().isNotEmpty) return;
     if (retryButton.evaluate().isNotEmpty) {
-      throw StateError('Checkout load failed: ${_visibleTextSummary(tester)}');
+      throw StateError(
+        'Checkout load failed: '
+        '${_visibleCheckoutTextSummary(tester, checkoutScreen)}',
+      );
     }
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
   }
   throw StateError(
-    'Checkout did not finish loading: ${_visibleTextSummary(tester)}',
+    'Checkout did not finish loading: '
+    '${_visibleCheckoutTextSummary(tester, checkoutScreen)}',
   );
 }
 
-String _visibleTextSummary(WidgetTester tester) => tester.allWidgets
-    .whereType<Text>()
-    .map((widget) => widget.data)
+String _visibleCheckoutTextSummary(WidgetTester tester, Finder screen) => find
+    .descendant(of: screen, matching: find.byType(Text))
+    .evaluate()
+    .map((element) => (element.widget as Text).data)
     .whereType<String>()
     .take(30)
     .join(' | ');
