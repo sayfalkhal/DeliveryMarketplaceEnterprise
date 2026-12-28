@@ -49,6 +49,7 @@ final class CustomerCheckoutQuoteService {
     int? pricingRequestId,
     int? pricingRequestRevision,
   }) async {
+    final policyOptions = await _policySettings?.readCustomerOptions();
     final checkout = await _repository.loadOwnedCart(
       customerAccountId: customerAccountId,
       customerAddressId: customerAddressId,
@@ -66,6 +67,9 @@ final class CustomerCheckoutQuoteService {
     } else {
       if (pricingRequestId == null ||
           pricingRequestRevision == null ||
+          policyOptions == null ||
+          policyOptions.customItemPricingPolicy !=
+              CheckoutCustomItemPricingPolicy.pending_pricing ||
           !await _repository.hasCurrentPricedCustomRequest(
             customerAccountId: customerAccountId,
             requestId: pricingRequestId,
@@ -74,6 +78,7 @@ final class CustomerCheckoutQuoteService {
             addressId: checkout.address.addressId,
             reportCurrency: reportCurrency.name,
             customLineIds: customLineIds,
+            checkoutSettingsRevision: policyOptions.settingsRevision,
           )) {
         throw const CustomerCheckoutUnknownCustomPriceException();
       }
@@ -108,6 +113,7 @@ final class CustomerCheckoutQuoteService {
       customerAccountId: customerAccountId,
       customerCartVersion: checkout.cart.version,
       customerAddressId: checkout.address.addressId,
+      checkoutSettingsRevision: policyOptions?.settingsRevision ?? 0,
       pricingRequestId: pricingRequestId,
       pricingRequestRevision: pricingRequestRevision,
     );
@@ -129,9 +135,13 @@ final class CustomerCheckoutQuoteService {
       quoteId: quoteId,
       customerAccountId: customerAccountId,
     );
+    final policyOptions = await _policySettings?.readCustomerOptions();
     if (quoteContext == null ||
         quoteContext.customerCartVersion != expectedCartVersion ||
-        quoteContext.customerAddressId != checkout.address.addressId) {
+        quoteContext.customerAddressId != checkout.address.addressId ||
+        (policyOptions != null &&
+            policyOptions.settingsRevision !=
+                quoteContext.checkoutSettingsRevision)) {
       throw const CustomerCheckoutQuoteContextMismatchException();
     }
     final stored = await _quoteService.getQuote(
@@ -143,6 +153,12 @@ final class CustomerCheckoutQuoteService {
             .map((line) => line.customLineId)
             .toList(growable: false)
           ..sort();
+    if (customLineIds.isNotEmpty &&
+        (policyOptions == null ||
+            policyOptions.customItemPricingPolicy !=
+                CheckoutCustomItemPricingPolicy.pending_pricing)) {
+      throw const CustomerCheckoutQuoteContextMismatchException();
+    }
     if (stored.request.pricingRequestId != quoteContext.pricingRequestId ||
         stored.request.pricingRequestRevision !=
             quoteContext.pricingRequestRevision ||
@@ -158,6 +174,8 @@ final class CustomerCheckoutQuoteService {
                   addressId: checkout.address.addressId,
                   reportCurrency: stored.request.reportCurrency.name,
                   customLineIds: customLineIds,
+                  checkoutSettingsRevision:
+                      quoteContext.checkoutSettingsRevision,
                 )))) {
       throw const CustomerCheckoutQuoteContextMismatchException();
     }

@@ -5,13 +5,13 @@ import 'package:delivery_marketplace_api/promotions/definitions/promotion_defini
 import 'package:postgres/postgres.dart';
 
 final class PromotionDefinitionRepository {
-  PromotionDefinitionRepository(Connection connection)
+  PromotionDefinitionRepository(dynamic connection)
     : _connection = connection,
       _auditEvents = AuditEventStore(connection);
 
   static const resourceKey = 'promotion.definition.version';
 
-  final Connection _connection;
+  final dynamic _connection;
   final AuditEventStore _auditEvents;
 
   Future<T> transaction<T>(Future<T> Function(TxSession transaction) action) =>

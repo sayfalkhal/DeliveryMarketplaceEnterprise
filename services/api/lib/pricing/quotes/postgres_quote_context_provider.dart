@@ -6,9 +6,10 @@ import 'package:postgres/postgres.dart';
 
 /// Resolves customer-selected destination regions against currently visible
 /// delivery zones. It never accepts a customer-supplied distance or segment.
-final class PostgresQuoteContextProvider implements QuoteContextProvider {
+final class PostgresQuoteContextProvider
+    implements QuoteContextProvider, TransactionalQuoteContextProvider {
   PostgresQuoteContextProvider(
-    Connection connection, {
+    dynamic connection, {
     DateTime Function()? utcNow,
     CustomerPromotionContextProvider? promotionContextProvider,
   }) : _connection = connection,
@@ -17,7 +18,7 @@ final class PostgresQuoteContextProvider implements QuoteContextProvider {
            promotionContextProvider ??
            PostgresCustomerPromotionContextProvider(connection);
 
-  final Connection _connection;
+  final dynamic _connection;
   final DateTime Function() _utcNow;
   final CustomerPromotionContextProvider _promotionContextProvider;
 
@@ -110,12 +111,25 @@ final class PostgresQuoteContextProvider implements QuoteContextProvider {
       invoiceBasisByStoreBranch: const {},
     );
   }
+
+  @override
+  Future<QuoteTrustedContext> resolveInTransaction({
+    required Session session,
+    required int customerAccountId,
+    required QuoteRequest request,
+  }) => PostgresQuoteContextProvider(
+    session,
+    utcNow: _utcNow,
+    promotionContextProvider: PostgresCustomerPromotionContextProvider(session),
+  ).resolve(customerAccountId: customerAccountId, request: request);
 }
 
 /// Read-only adapter for the customer's current points balance.
 final class PostgresQuotePointsBalanceProvider
-    implements QuotePointsBalanceProvider {
-  PostgresQuotePointsBalanceProvider(Connection connection)
+    implements
+        QuotePointsBalanceProvider,
+        TransactionalQuotePointsBalanceProvider {
+  PostgresQuotePointsBalanceProvider(dynamic connection)
     : _loyalty = LoyaltyRepository(connection);
 
   final LoyaltyRepository _loyalty;
@@ -123,4 +137,10 @@ final class PostgresQuotePointsBalanceProvider
   @override
   Future<BigInt> balanceForCustomer(int customerAccountId) =>
       _loyalty.balanceForCustomer(customerAccountId);
+
+  @override
+  Future<BigInt> balanceForCustomerInTransaction({
+    required Session session,
+    required int customerAccountId,
+  }) => LoyaltyRepository(session).balanceForCustomer(customerAccountId);
 }

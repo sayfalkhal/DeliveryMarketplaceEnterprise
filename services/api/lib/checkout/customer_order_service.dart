@@ -19,16 +19,19 @@ final class CustomerOrderService {
     required CustomerCheckoutRepository checkoutRepository,
     required QuoteService quoteService,
     required CheckoutPolicySettingsRepository settingsRepository,
+    Future<void> Function()? afterPreflightValidation,
   }) : _connection = connection,
        _checkoutRepository = checkoutRepository,
        _quoteService = quoteService,
        _settingsRepository = settingsRepository,
+       _afterPreflightValidation = afterPreflightValidation,
        _audit = AuditEventStore(connection);
 
   final Connection _connection;
   final CustomerCheckoutRepository _checkoutRepository;
   final QuoteService _quoteService;
   final CheckoutPolicySettingsRepository _settingsRepository;
+  final Future<void> Function()? _afterPreflightValidation;
   final AuditEventStore _audit;
 
   Future<CustomerOrderConfirmationResult> confirmCustomerOrder(
@@ -114,98 +117,182 @@ final class CustomerOrderService {
     if (context.cart.customLines.isEmpty && request.pricingRequestId != null) {
       throw const CustomerOrderValidationException('pricing_request_invalid');
     }
-    final deliveryTiming = await _resolveTiming(request, settings);
-    final snapshot = <String, Object?>{
-      'quote': quote.toJson(),
-      'cart': context.cart.toJson(),
-      'address': context.address.toJson(),
-      'settingsRevision': settings.revision,
-      'paymentMethod': request.paymentMethod.name,
-      'paymentCurrency': request.paymentCurrency.name,
-      'deliveryTiming': deliveryTiming,
-    };
+    await _afterPreflightValidation?.call();
     try {
-      return await _connection.runTx((tx) async {
-        final lockedSettings = await _settingsRepository.readInTransaction(
-          tx,
-          forShare: true,
-        );
-        if (lockedSettings.revision != request.settingsRevision ||
-            !lockedSettings.cashOnDeliveryCurrencies.contains(
-              request.paymentCurrency.name,
-            ) ||
-            (request.deliveryTiming.mode ==
-                    CustomerDeliveryTimingMode.immediate &&
-                !lockedSettings.immediateEnabled) ||
-            (request.deliveryTiming.mode ==
-                    CustomerDeliveryTimingMode.scheduled &&
-                !lockedSettings.effectiveScheduledEnabled)) {
-          throw const CustomerOrderConflictException('settings_changed');
-        }
-        final duplicate = await tx.execute(
-          Sql.named('''
+      return await _connection.runTx(
+        (tx) async {
+          // Establish all source locks before the first snapshot-bearing
+          // SELECT. SERIALIZABLE fixes its snapshot at that first read.
+          await _lockQuoteSources(tx);
+          final duplicate = await tx.execute(
+            Sql.named('''
           SELECT request_hash, snapshot FROM customer_orders
           WHERE customer_account_id=@customer AND idempotency_key=@key
           FOR UPDATE
         '''),
-          parameters: {
-            'customer': customerAccountId,
-            'key': request.idempotencyKey,
-          },
-        );
-        if (duplicate.isNotEmpty) {
-          if (duplicate.single[0] != requestHash) {
-            throw const CustomerOrderConflictException(
-              'idempotency_key_conflict',
+            parameters: {
+              'customer': customerAccountId,
+              'key': request.idempotencyKey,
+            },
+          );
+          if (duplicate.isNotEmpty) {
+            if (duplicate.single[0] != requestHash) {
+              throw const CustomerOrderConflictException(
+                'idempotency_key_conflict',
+              );
+            }
+            return _loadReplay(
+              tx,
+              customerAccountId,
+              request.idempotencyKey,
+              duplicate.single[1],
             );
           }
-          return _loadReplay(
+          final lockedSettings = await _settingsRepository.readInTransaction(
             tx,
-            customerAccountId,
-            request.idempotencyKey,
-            duplicate.single[1],
+            forShare: true,
           );
-        }
-        final cartCheck = await tx.execute(
-          Sql.named('''
+          if (lockedSettings.revision != request.settingsRevision ||
+              !lockedSettings.cashOnDeliveryCurrencies.contains(
+                request.paymentCurrency.name,
+              ) ||
+              (request.deliveryTiming.mode ==
+                      CustomerDeliveryTimingMode.immediate &&
+                  !lockedSettings.immediateEnabled) ||
+              (request.deliveryTiming.mode ==
+                      CustomerDeliveryTimingMode.scheduled &&
+                  !lockedSettings.effectiveScheduledEnabled)) {
+            throw const CustomerOrderConflictException('settings_changed');
+          }
+          final cartCheck = await tx.execute(
+            Sql.named('''
           SELECT version FROM customer_carts
           WHERE customer_account_id=@customer FOR UPDATE
         '''),
-          parameters: {'customer': customerAccountId},
-        );
-        if (cartCheck.isEmpty ||
-            cartCheck.single[0] != request.expectedCartVersion) {
-          throw const CustomerOrderConflictException('cart_version_conflict');
-        }
-        final addressCheck = await tx.execute(
-          Sql.named('''
-          SELECT address_id FROM customer_addresses
+            parameters: {'customer': customerAccountId},
+          );
+          if (cartCheck.isEmpty ||
+              cartCheck.single[0] != request.expectedCartVersion) {
+            throw const CustomerOrderConflictException('cart_version_conflict');
+          }
+          final addressCheck = await tx.execute(
+            Sql.named('''
+          SELECT address_id, updated_at FROM customer_addresses
           WHERE address_id=@addressId AND customer_account_id=@customer
           FOR SHARE
         '''),
-          parameters: {
-            'addressId': request.customerAddressId,
-            'customer': customerAccountId,
-          },
-        );
-        if (addressCheck.isEmpty) {
-          throw const CustomerOrderConflictException('address_changed');
-        }
-        final contextRow = await tx.execute(
-          Sql.named('''
-          SELECT customer_cart_version, customer_address_id
+            parameters: {
+              'addressId': request.customerAddressId,
+              'customer': customerAccountId,
+            },
+          );
+          if (addressCheck.isEmpty) {
+            throw const CustomerOrderConflictException('address_changed');
+          }
+          final contextRow = await tx.execute(
+            Sql.named('''
+          SELECT customer_cart_version, customer_address_id,
+                 checkout_settings_revision, customer_address_updated_at,
+                 pricing_request_id, pricing_request_revision
           FROM customer_checkout_quote_context
           WHERE quote_id=@quote AND customer_account_id=@customer
         '''),
-          parameters: {'quote': request.quoteId, 'customer': customerAccountId},
-        );
-        if (contextRow.isEmpty ||
-            contextRow.single[0] != request.expectedCartVersion ||
-            contextRow.single[1] != request.customerAddressId) {
-          throw const CustomerOrderConflictException('quote_context_changed');
-        }
-        final orderRows = await tx.execute(
-          Sql.named('''
+            parameters: {
+              'quote': request.quoteId,
+              'customer': customerAccountId,
+            },
+          );
+          if (contextRow.isEmpty ||
+              contextRow.single[0] != request.expectedCartVersion ||
+              contextRow.single[1] != request.customerAddressId ||
+              contextRow.single[2] != request.settingsRevision ||
+              contextRow.single[3] != addressCheck.single[1] ||
+              contextRow.single[4] != request.pricingRequestId ||
+              contextRow.single[5] != request.pricingRequestRevision) {
+            throw const CustomerOrderConflictException('quote_context_changed');
+          }
+          if (request.pricingRequestId != null &&
+              lockedSettings.customItemPricingPolicy.name !=
+                  'pending_pricing') {
+            throw const CustomerOrderConflictException(
+              'custom_pricing_settings_changed',
+            );
+          }
+          if (request.pricingRequestId != null) {
+            final pricingRequest = await tx.execute(
+              Sql.named('''
+              SELECT pricing_request_id FROM customer_checkout_pricing_requests
+              WHERE pricing_request_id=@requestId
+                AND customer_account_id=@customer
+                AND revision=@revision
+                AND settings_revision=@settingsRevision
+                AND status='priced_waiting_for_customer_quote'
+              FOR SHARE
+            '''),
+              parameters: {
+                'requestId': request.pricingRequestId,
+                'customer': customerAccountId,
+                'revision': request.pricingRequestRevision,
+                'settingsRevision': request.settingsRevision,
+              },
+            );
+            if (pricingRequest.isEmpty) {
+              throw const CustomerOrderConflictException(
+                'custom_pricing_settings_changed',
+              );
+            }
+            await tx.execute(
+              Sql.named('''
+              SELECT pricing_request_item_id
+              FROM customer_checkout_pricing_request_items
+              WHERE pricing_request_id=@requestId
+              FOR SHARE
+            '''),
+              parameters: {'requestId': request.pricingRequestId},
+            );
+          }
+          final finalQuoteValidation = await _quoteService
+              .validateQuoteInTransaction(
+                session: tx,
+                customerAccountId: customerAccountId,
+                quoteId: request.quoteId,
+              );
+          if (finalQuoteValidation.status != QuoteValidationStatus.current) {
+            throw const CustomerOrderConflictException('quote_changed');
+          }
+          final confirmedCartVersion = await tx.execute(
+            Sql.named('''
+            SELECT order_id FROM customer_orders
+            WHERE customer_account_id=@customer
+              AND customer_cart_version=@cartVersion
+            LIMIT 1
+          '''),
+            parameters: {
+              'customer': customerAccountId,
+              'cartVersion': request.expectedCartVersion,
+            },
+          );
+          if (confirmedCartVersion.isNotEmpty) {
+            throw const CustomerOrderConflictException(
+              'cart_version_already_confirmed',
+            );
+          }
+          final deliveryTiming = await _resolveTiming(
+            request,
+            lockedSettings,
+            tx,
+          );
+          final snapshot = <String, Object?>{
+            'quote': quote.toJson(),
+            'cart': context.cart.toJson(),
+            'address': context.address.toJson(),
+            'settingsRevision': lockedSettings.revision,
+            'paymentMethod': request.paymentMethod.name,
+            'paymentCurrency': request.paymentCurrency.name,
+            'deliveryTiming': deliveryTiming,
+          };
+          final orderRows = await tx.execute(
+            Sql.named('''
           INSERT INTO customer_orders
             (customer_account_id, quote_id, idempotency_key, request_hash,
              settings_revision, customer_cart_version, customer_address_id,
@@ -218,85 +305,87 @@ final class CustomerOrderService {
                   @deliveryAtUtc, @deliveryAtLocal, @timezone, 'confirmed')
           RETURNING order_id, created_at
         '''),
-          parameters: {
-            'customer': customerAccountId,
-            'quote': request.quoteId,
-            'key': request.idempotencyKey,
-            'hash': requestHash,
-            'settingsRevision': settings.revision,
-            'cartVersion': request.expectedCartVersion,
-            'addressId': request.customerAddressId,
-            'pricingRequestId': request.pricingRequestId,
-            'pricingRevision': request.pricingRequestRevision,
-            'snapshot': jsonEncode(snapshot),
-            'paymentMethod': request.paymentMethod.name,
-            'currency': request.paymentCurrency.name,
-            'deliveryMode': request.deliveryTiming.mode.name,
-            'deliveryAtUtc': deliveryTiming['scheduledAtUtc'],
-            'deliveryAtLocal': request.deliveryTiming.scheduledAtLocal,
-            'timezone': settings.timezone,
-          },
-        );
-        final orderId = orderRows.single[0] as int;
-        final reservedEligibilityKeys = <String>{};
-        for (final promotion in quote.publicSnapshot.promotions) {
-          final rawKey = promotion['firstOrderEligibilityKey'];
-          if (rawKey is! String ||
-              rawKey.trim().isEmpty ||
-              !reservedEligibilityKeys.add(rawKey)) {
-            continue;
-          }
-          final priorSuccess = await tx.execute(
-            Sql.named('''
+            parameters: {
+              'customer': customerAccountId,
+              'quote': request.quoteId,
+              'key': request.idempotencyKey,
+              'hash': requestHash,
+              'settingsRevision': lockedSettings.revision,
+              'cartVersion': request.expectedCartVersion,
+              'addressId': request.customerAddressId,
+              'pricingRequestId': request.pricingRequestId,
+              'pricingRevision': request.pricingRequestRevision,
+              'snapshot': jsonEncode(snapshot),
+              'paymentMethod': request.paymentMethod.name,
+              'currency': request.paymentCurrency.name,
+              'deliveryMode': request.deliveryTiming.mode.name,
+              'deliveryAtUtc': deliveryTiming['scheduledAtUtc'],
+              'deliveryAtLocal': request.deliveryTiming.scheduledAtLocal,
+              'timezone': lockedSettings.timezone,
+            },
+          );
+          final orderId = orderRows.single[0] as int;
+          final reservedEligibilityKeys = <String>{};
+          for (final promotion in quote.publicSnapshot.promotions) {
+            final rawKey = promotion['firstOrderEligibilityKey'];
+            if (rawKey is! String ||
+                rawKey.trim().isEmpty ||
+                !reservedEligibilityKeys.add(rawKey)) {
+              continue;
+            }
+            final priorSuccess = await tx.execute(
+              Sql.named('''
             SELECT 1 FROM customer_orders
             WHERE customer_account_id=@customer AND status='delivered'
             LIMIT 1
           '''),
-            parameters: {'customer': customerAccountId},
-          );
-          if (priorSuccess.isNotEmpty) {
-            throw const CustomerOrderConflictException(
-              'first_order_ineligible',
+              parameters: {'customer': customerAccountId},
             );
-          }
-          final reserved = await tx.execute(
-            Sql.named('''
+            if (priorSuccess.isNotEmpty) {
+              throw const CustomerOrderConflictException(
+                'first_order_ineligible',
+              );
+            }
+            final reserved = await tx.execute(
+              Sql.named('''
             INSERT INTO first_order_promotion_reservations
               (customer_account_id, first_order_eligibility_key, order_id)
             VALUES (@customer, @eligibilityKey, @orderId)
             ON CONFLICT DO NOTHING
             RETURNING reservation_id
           '''),
-            parameters: {
-              'customer': customerAccountId,
-              'eligibilityKey': rawKey,
-              'orderId': orderId,
-            },
-          );
-          if (reserved.isEmpty) {
-            throw const CustomerOrderConflictException('first_order_reserved');
-          }
-          await tx.execute(
-            Sql.named('''
+              parameters: {
+                'customer': customerAccountId,
+                'eligibilityKey': rawKey,
+                'orderId': orderId,
+              },
+            );
+            if (reserved.isEmpty) {
+              throw const CustomerOrderConflictException(
+                'first_order_reserved',
+              );
+            }
+            await tx.execute(
+              Sql.named('''
             INSERT INTO first_order_promotion_reservation_events
               (reservation_id, event_key, event_kind, trusted_source)
             VALUES (@reservationId, @eventKey, 'reserved', 'customer_checkout')
           '''),
-            parameters: {
-              'reservationId': reserved.single[0],
-              'eventKey': 'reserve:$orderId:$rawKey',
-            },
-          );
-          await _audit.appendInTransaction(
-            tx,
-            actorAccountId: customerAccountId,
-            operationKey: 'promotion.first_order.reserve',
-            resultKey: 'success',
-          );
-        }
-        if (request.pricingRequestId != null) {
-          final converted = await tx.execute(
-            Sql.named('''
+              parameters: {
+                'reservationId': reserved.single[0],
+                'eventKey': 'reserve:$orderId:$rawKey',
+              },
+            );
+            await _audit.appendInTransaction(
+              tx,
+              actorAccountId: customerAccountId,
+              operationKey: 'promotion.first_order.reserve',
+              resultKey: 'success',
+            );
+          }
+          if (request.pricingRequestId != null) {
+            final converted = await tx.execute(
+              Sql.named('''
             UPDATE customer_checkout_pricing_requests
             SET status='converted_to_order', converted_order_id=@orderId,
                 revision=revision+1, updated_at=now()
@@ -310,64 +399,79 @@ final class CustomerOrderService {
               )
             RETURNING pricing_request_id
           '''),
-            parameters: {
-              'requestId': request.pricingRequestId,
-              'customer': customerAccountId,
-              'revision': request.pricingRequestRevision,
-              'orderId': orderId,
-            },
-          );
-          if (converted.isEmpty) {
-            throw const CustomerOrderConflictException('custom_price_changed');
+              parameters: {
+                'requestId': request.pricingRequestId,
+                'customer': customerAccountId,
+                'revision': request.pricingRequestRevision,
+                'orderId': orderId,
+              },
+            );
+            if (converted.isEmpty) {
+              throw const CustomerOrderConflictException(
+                'custom_price_changed',
+              );
+            }
           }
-        }
-        final unitRows = await tx.execute(
-          Sql.named('''
+          final unitRows = await tx.execute(
+            Sql.named('''
           INSERT INTO delivery_units (order_id, unit_number, status, snapshot)
           VALUES (@orderId, 1, 'available', @snapshot::jsonb)
           RETURNING delivery_unit_id
         '''),
-          parameters: {'orderId': orderId, 'snapshot': jsonEncode(snapshot)},
-        );
-        await tx.execute(
-          Sql.named('''
+            parameters: {'orderId': orderId, 'snapshot': jsonEncode(snapshot)},
+          );
+          await tx.execute(
+            Sql.named('''
           INSERT INTO customer_order_events
             (order_id, event_key, event_kind, actor_account_id, event_snapshot)
           VALUES (@orderId, @eventKey, 'confirmed', @customer, @snapshot::jsonb)
         '''),
-          parameters: {
-            'orderId': orderId,
-            'eventKey': 'customer-confirm:$requestHash',
-            'customer': customerAccountId,
-            'snapshot': jsonEncode({'quoteId': request.quoteId}),
-          },
-        );
-        await _audit.appendInTransaction(
-          tx,
-          actorAccountId: customerAccountId,
-          operationKey: 'customer.orders.confirm',
-          resultKey: 'success',
-        );
-        final order = ConfirmedCustomerOrder(
-          orderId: orderId,
-          customerAccountId: customerAccountId,
-          quoteId: request.quoteId,
-          deliveryUnitId: unitRows.single[0] as int,
-          status: CustomerOrderStatus.confirmed,
-          amountMinor: quote.publicSnapshot.totalMinor.toString(),
-          currency: request.paymentCurrency,
-          paymentMethod: request.paymentMethod,
-          paymentStatus: 'unpaid',
-          deliveryTiming: deliveryTiming,
-          createdAtUtc: (orderRows.single[1] as DateTime).toUtc(),
-          snapshot: snapshot,
-        );
-        return CustomerOrderConfirmationResult(
-          order: order,
-          idempotentReplay: false,
-        );
-      });
+            parameters: {
+              'orderId': orderId,
+              'eventKey': 'customer-confirm:$requestHash',
+              'customer': customerAccountId,
+              'snapshot': jsonEncode({'quoteId': request.quoteId}),
+            },
+          );
+          await _audit.appendInTransaction(
+            tx,
+            actorAccountId: customerAccountId,
+            operationKey: 'customer.orders.confirm',
+            resultKey: 'success',
+          );
+          final order = ConfirmedCustomerOrder(
+            orderId: orderId,
+            customerAccountId: customerAccountId,
+            quoteId: request.quoteId,
+            deliveryUnitId: unitRows.single[0] as int,
+            status: CustomerOrderStatus.confirmed,
+            amountMinor: quote.publicSnapshot.totalMinor.toString(),
+            currency: request.paymentCurrency,
+            paymentMethod: request.paymentMethod,
+            paymentStatus: 'unpaid',
+            deliveryTiming: deliveryTiming,
+            createdAtUtc: (orderRows.single[1] as DateTime).toUtc(),
+            snapshot: snapshot,
+          );
+          return CustomerOrderConfirmationResult(
+            order: order,
+            idempotentReplay: false,
+          );
+        },
+        settings: TransactionSettings(
+          isolationLevel: IsolationLevel.serializable,
+        ),
+      );
     } on ServerException catch (error) {
+      if (error.code == '40001') {
+        final concurrentReplay = await _findReplay(
+          customerAccountId,
+          request.idempotencyKey,
+          requestHash,
+        );
+        if (concurrentReplay != null) return concurrentReplay;
+        throw const CustomerOrderConflictException('quote_changed');
+      }
       if (error.code == '23505') {
         final concurrentReplay = await _findReplay(
           customerAccountId,
@@ -375,10 +479,60 @@ final class CustomerOrderService {
           requestHash,
         );
         if (concurrentReplay != null) return concurrentReplay;
+        final confirmedIntent = await _connection.execute(
+          Sql.named('''
+            SELECT quote_id FROM customer_orders
+            WHERE customer_account_id=@customer
+              AND customer_cart_version=@cartVersion
+          '''),
+          parameters: {
+            'customer': customerAccountId,
+            'cartVersion': request.expectedCartVersion,
+          },
+        );
+        if (confirmedIntent.isNotEmpty &&
+            confirmedIntent.single[0] == request.quoteId) {
+          throw const CustomerOrderConflictException('quote_already_confirmed');
+        }
+        if (confirmedIntent.isNotEmpty) {
+          throw const CustomerOrderConflictException(
+            'cart_version_already_confirmed',
+          );
+        }
         throw const CustomerOrderConflictException('quote_already_confirmed');
       }
       rethrow;
     }
+  }
+
+  Future<void> _lockQuoteSources(dynamic transaction) async {
+    // First-order eligibility reads delivered orders as a predicate, including
+    // the case where no delivered row exists yet. Serialize that predicate
+    // with order writes so it cannot become stale before reservation/commit.
+    await transaction.execute(
+      'LOCK TABLE customer_orders IN SHARE ROW EXCLUSIVE MODE',
+    );
+    await transaction.execute('''
+      LOCK TABLE
+        checkout_policy_settings,
+        stores,
+        store_branches,
+        branch_items,
+        catalog_products,
+        branch_item_prices,
+        delivery_fee_versions,
+        fx_rate_versions,
+        promotion_definition_versions,
+        customer_promotion_segments,
+        customer_promotion_segment_memberships,
+        loyalty_program_versions,
+        loyalty_customer_balances,
+        loyalty_ledger_entries,
+        merchant_agreement_versions,
+        merchant_subscription_versions,
+        first_order_promotion_reservations
+      IN SHARE MODE
+    ''');
   }
 
   Future<CustomerOrderConfirmationResult?> _findReplay(
@@ -467,6 +621,7 @@ final class CustomerOrderService {
   Future<Map<String, Object?>> _resolveTiming(
     CustomerOrderConfirmationRequest request,
     CheckoutPolicySettings settings,
+    dynamic transaction,
   ) async {
     if (request.deliveryTiming.mode == CustomerDeliveryTimingMode.immediate) {
       return const {'mode': 'immediate'};
@@ -496,7 +651,7 @@ final class CustomerOrderService {
         settings.maximumBookingDays == null) {
       throw const CustomerOrderConflictException('delivery_window_unavailable');
     }
-    final rows = await _connection.execute(
+    final rows = await transaction.execute(
       Sql.named('''
         WITH candidates AS (
           SELECT instant

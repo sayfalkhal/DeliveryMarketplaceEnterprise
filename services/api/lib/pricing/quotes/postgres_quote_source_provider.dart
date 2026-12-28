@@ -18,15 +18,16 @@ import 'package:postgres/postgres.dart';
 /// Context-dependent facts (destination region, distance quantities, customer
 /// segments, first-order evidence, and invoice basis) remain the responsibility
 /// of [QuoteContextProvider]; this class never derives them from request JSON.
-final class PostgresQuoteSourceProvider implements QuoteSourceProvider {
-  PostgresQuoteSourceProvider(Connection connection)
+final class PostgresQuoteSourceProvider
+    implements QuoteSourceProvider, TransactionalQuoteSourceProvider {
+  PostgresQuoteSourceProvider(dynamic connection)
     : _connection = connection,
       _fees = DeliveryFeeRepository(connection),
       _fx = FxRateRepository(connection),
       _agreements = MerchantAgreementRepository(connection),
       _promotionDefinitions = PromotionDefinitionRepository(connection);
 
-  final Connection _connection;
+  final dynamic _connection;
   final DeliveryFeeRepository _fees;
   final FxRateRepository _fx;
   final MerchantAgreementRepository _agreements;
@@ -112,6 +113,15 @@ final class PostgresQuoteSourceProvider implements QuoteSourceProvider {
       },
     );
   }
+
+  @override
+  Future<QuoteSourceBundle> loadInTransaction({
+    required Session session,
+    required QuoteRequest request,
+    required QuoteTrustedContext context,
+  }) =>
+      PostgresQuoteSourceProvider(session)
+          .load(request: request, context: context);
 
   Future<List<QuotePricedLine>> _loadLines(QuoteRequest request) async {
     final result = <QuotePricedLine>[];

@@ -104,9 +104,7 @@ void main() {
             WHERE permission_row.screen_key = 'admin.checkout.settings'""",
         );
         expect(
-          checkoutSettingsGrants
-              .map((row) => '${row[0]}:${row[1]}')
-              .toSet(),
+          checkoutSettingsGrants.map((row) => '${row[0]}:${row[1]}').toSet(),
           {'super_admin:edit', 'super_admin:view'},
         );
 
@@ -122,19 +120,16 @@ void main() {
                 'customer_checkout_pricing_request_item_price_history'
               )""",
         );
-        expect(
-          orderRelations.map((row) => row[0]).toSet(),
-          {
-            'customer_orders',
-            'delivery_units',
-            'customer_order_events',
-            'first_order_promotion_reservations',
-            'first_order_promotion_reservation_events',
-            'customer_checkout_pricing_requests',
-            'customer_checkout_pricing_request_items',
-            'customer_checkout_pricing_request_item_price_history',
-          },
-        );
+        expect(orderRelations.map((row) => row[0]).toSet(), {
+          'customer_orders',
+          'delivery_units',
+          'customer_order_events',
+          'first_order_promotion_reservations',
+          'first_order_promotion_reservation_events',
+          'customer_checkout_pricing_requests',
+          'customer_checkout_pricing_request_items',
+          'customer_checkout_pricing_request_item_price_history',
+        });
         final appendOnlyTriggers = await firstConnection.execute(
           """SELECT tgname FROM pg_trigger
             WHERE tgrelid IN (
@@ -142,34 +137,30 @@ void main() {
               'customer_order_events'::regclass
             ) AND NOT tgisinternal""",
         );
-        expect(
-          appendOnlyTriggers.map((row) => row[0]).toSet(),
-          {
-            'checkout_custom_price_history_append_only_guard',
-            'checkout_custom_price_history_no_truncate',
-            'customer_order_events_append_only_guard',
-            'customer_order_events_no_truncate',
-          },
-        );
+        expect(appendOnlyTriggers.map((row) => row[0]).toSet(), {
+          'checkout_custom_price_history_append_only_guard',
+          'checkout_custom_price_history_no_truncate',
+          'customer_order_events_append_only_guard',
+          'customer_order_events_no_truncate',
+        });
         final orderIndexes = await firstConnection.execute(
           """SELECT indexname FROM pg_indexes
             WHERE schemaname = current_schema()
               AND indexname IN (
                 'customer_orders_quote_id_key',
                 'customer_orders_customer_account_id_idempotency_key_key',
+                'customer_orders_one_checkout_per_cart_version',
                 'first_order_promotion_reservations_active_unique',
                 'delivery_units_order_id_key'
               )""",
         );
-        expect(
-          orderIndexes.map((row) => row[0]).toSet(),
-          {
-            'customer_orders_quote_id_key',
-            'customer_orders_customer_account_id_idempotency_key_key',
-            'first_order_promotion_reservations_active_unique',
-            'delivery_units_order_id_key',
-          },
-        );
+        expect(orderIndexes.map((row) => row[0]).toSet(), {
+          'customer_orders_quote_id_key',
+          'customer_orders_customer_account_id_idempotency_key_key',
+          'customer_orders_one_checkout_per_cart_version',
+          'first_order_promotion_reservations_active_unique',
+          'delivery_units_order_id_key',
+        });
 
         final firstRunVersions = await _readVersions(firstConnection);
         expect(firstRunVersions, [
@@ -208,6 +199,7 @@ void main() {
           '0033_customer_checkout_quote_context.sql',
           '0034_checkout_policy_settings.sql',
           '0035_customer_checkout_orders.sql',
+          '0036_t058_checkout_atomicity.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -314,6 +306,7 @@ void main() {
           '0033_customer_checkout_quote_context.sql',
           '0034_checkout_policy_settings.sql',
           '0035_customer_checkout_orders.sql',
+          '0036_t058_checkout_atomicity.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',

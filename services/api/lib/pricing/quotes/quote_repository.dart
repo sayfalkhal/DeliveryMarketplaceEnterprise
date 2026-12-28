@@ -6,7 +6,7 @@ import 'package:postgres/postgres.dart';
 final class QuoteRepository {
   QuoteRepository(this._connection);
 
-  final Connection _connection;
+  final Session _connection;
 
   Future<QuoteSnapshot> createSnapshot({
     required int customerAccountId,

@@ -20,6 +20,8 @@ final class CustomerCheckoutQuoteContextRecord {
     required this.customerAccountId,
     required this.customerCartVersion,
     required this.customerAddressId,
+    required this.checkoutSettingsRevision,
+    required this.customerAddressUpdatedAt,
     required this.pricingRequestId,
     required this.pricingRequestRevision,
   });
@@ -28,6 +30,8 @@ final class CustomerCheckoutQuoteContextRecord {
   final int customerAccountId;
   final int customerCartVersion;
   final int customerAddressId;
+  final int checkoutSettingsRevision;
+  final DateTime customerAddressUpdatedAt;
   final int? pricingRequestId;
   final int? pricingRequestRevision;
 }
@@ -51,6 +55,7 @@ final class CustomerCheckoutRepository {
     required int customerAccountId,
     required int customerCartVersion,
     required int customerAddressId,
+    required int checkoutSettingsRevision,
     int? pricingRequestId,
     int? pricingRequestRevision,
   }) async {
@@ -58,28 +63,37 @@ final class CustomerCheckoutRepository {
         customerAccountId <= 0 ||
         customerCartVersion < 0 ||
         customerAddressId <= 0 ||
+        checkoutSettingsRevision < 0 ||
         ((pricingRequestId == null) != (pricingRequestRevision == null)) ||
         (pricingRequestId != null && pricingRequestId <= 0) ||
         (pricingRequestRevision != null && pricingRequestRevision < 0)) {
       throw const CustomerCheckoutInputException();
     }
-    await _connection.execute(
+    final inserted = await _connection.execute(
       Sql.named('''
         INSERT INTO customer_checkout_quote_context
           (quote_id, customer_account_id, customer_cart_version,
-           customer_address_id, pricing_request_id, pricing_request_revision)
-        VALUES (@quoteId, @customerAccountId, @customerCartVersion,
-                @customerAddressId, @pricingRequestId, @pricingRequestRevision)
+           customer_address_id, pricing_request_id, pricing_request_revision,
+           checkout_settings_revision, customer_address_updated_at)
+        SELECT @quoteId, @customerAccountId, @customerCartVersion,
+               address.address_id, @pricingRequestId, @pricingRequestRevision,
+               @settingsRevision, address.updated_at
+        FROM customer_addresses address
+        WHERE address.address_id=@customerAddressId
+          AND address.customer_account_id=@customerAccountId
+        RETURNING quote_id
       '''),
       parameters: {
         'quoteId': quoteId,
         'customerAccountId': customerAccountId,
         'customerCartVersion': customerCartVersion,
         'customerAddressId': customerAddressId,
+        'settingsRevision': checkoutSettingsRevision,
         'pricingRequestId': pricingRequestId,
         'pricingRequestRevision': pricingRequestRevision,
       },
     );
+    if (inserted.isEmpty) throw const CustomerCheckoutInputException();
   }
 
   Future<CustomerCheckoutQuoteContextRecord?> findQuoteContext({
@@ -93,7 +107,8 @@ final class CustomerCheckoutRepository {
       Sql.named('''
         SELECT quote_id, customer_account_id, customer_cart_version,
                customer_address_id, pricing_request_id,
-               pricing_request_revision
+               pricing_request_revision, checkout_settings_revision,
+               customer_address_updated_at
         FROM customer_checkout_quote_context
         WHERE quote_id=@quoteId AND customer_account_id=@customerAccountId
       '''),
@@ -106,6 +121,8 @@ final class CustomerCheckoutRepository {
       customerAccountId: row[1] as int,
       customerCartVersion: row[2] as int,
       customerAddressId: row[3] as int,
+      checkoutSettingsRevision: row[6] as int,
+      customerAddressUpdatedAt: (row[7] as DateTime).toUtc(),
       pricingRequestId: row[4] as int?,
       pricingRequestRevision: row[5] as int?,
     );
@@ -121,11 +138,12 @@ final class CustomerCheckoutRepository {
     required int addressId,
     required String reportCurrency,
     required List<int> customLineIds,
+    required int checkoutSettingsRevision,
   }) async {
     final requestRows = await _connection.execute(
       Sql.named('''
         SELECT revision, customer_cart_version, customer_address_id,
-               report_currency, status
+               report_currency, status, settings_revision
         FROM customer_checkout_pricing_requests
         WHERE pricing_request_id=@requestId AND customer_account_id=@customer
       '''),
@@ -140,6 +158,7 @@ final class CustomerCheckoutRepository {
         request[4] != 'priced_waiting_for_customer_quote') {
       return false;
     }
+    if (request[5] != checkoutSettingsRevision) return false;
     final itemRows = await _connection.execute(
       Sql.named('''
         SELECT custom_line_id, status, unit_price_minor, currency

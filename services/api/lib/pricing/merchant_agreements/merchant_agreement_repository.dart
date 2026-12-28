@@ -4,7 +4,7 @@ import 'package:delivery_marketplace_api/pricing/money/fx_money_policy.dart';
 import 'package:postgres/postgres.dart';
 
 final class MerchantAgreementRepository {
-  MerchantAgreementRepository(Connection connection)
+  MerchantAgreementRepository(dynamic connection)
     : _connection = connection,
       _auditEvents = AuditEventStore(connection);
 
@@ -12,7 +12,7 @@ final class MerchantAgreementRepository {
   static const subscriptionResourceKey =
       'pricing.merchant_subscription.version';
 
-  final Connection _connection;
+  final dynamic _connection;
   final AuditEventStore _auditEvents;
 
   Future<T> transaction<T>(Future<T> Function(TxSession transaction) action) =>

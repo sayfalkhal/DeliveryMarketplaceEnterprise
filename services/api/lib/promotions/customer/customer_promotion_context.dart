@@ -18,7 +18,7 @@ final class PostgresCustomerPromotionContextProvider
     implements CustomerPromotionContextProvider {
   const PostgresCustomerPromotionContextProvider(this._connection);
 
-  final Connection _connection;
+  final dynamic _connection;
 
   @override
   Future<Set<String>> segmentKeysForCustomer(int customerAccountId) async {

@@ -4,6 +4,7 @@ import 'package:delivery_marketplace_api/pricing/money/fx_money_policy.dart';
 import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_models.dart';
 import 'package:delivery_marketplace_api/promotions/evaluation/promotion_evaluator_models.dart';
 import 'package:delivery_marketplace_api/promotions/funding/promotion_funding_attributor.dart';
+import 'package:postgres/postgres.dart' show Session;
 
 enum QuoteValidationStatus { current, stale }
 
@@ -76,12 +77,14 @@ final class QuoteRequest {
        customLineIds = List.unmodifiable(customLineIds);
 
   final List<QuoteLineRequest> lines;
+
   /// Customer-owned custom cart item identifiers. Prices are never accepted
   /// from this request; the server source provider resolves them by owner and
   /// pending-pricing request.
   final List<int> customLineIds;
   final int? pricingRequestId;
   final int? pricingRequestRevision;
+
   /// Customer-owned delivery address that anchors trusted quote context.
   /// Null is retained only so historical snapshots from the older B05 request
   /// shape remain readable; new requests must provide a positive address ID.
@@ -229,8 +232,25 @@ abstract interface class QuoteContextProvider {
   });
 }
 
+/// Transaction-scoped quote adapters guarantee that current trusted context
+/// and source reads use the caller's order-confirmation transaction.
+abstract interface class TransactionalQuoteContextProvider {
+  Future<QuoteTrustedContext> resolveInTransaction({
+    required Session session,
+    required int customerAccountId,
+    required QuoteRequest request,
+  });
+}
+
 abstract interface class QuotePointsBalanceProvider {
   Future<BigInt> balanceForCustomer(int customerAccountId);
+}
+
+abstract interface class TransactionalQuotePointsBalanceProvider {
+  Future<BigInt> balanceForCustomerInTransaction({
+    required Session session,
+    required int customerAccountId,
+  });
 }
 
 final class QuotePricedLine {
@@ -311,6 +331,22 @@ abstract interface class QuoteSourceProvider {
   Future<QuoteSourceBundle> load({
     required QuoteRequest request,
     required QuoteTrustedContext context,
+  });
+}
+
+abstract interface class TransactionalQuoteSourceProvider {
+  Future<QuoteSourceBundle> loadInTransaction({
+    required Session session,
+    required QuoteRequest request,
+    required QuoteTrustedContext context,
+  });
+}
+
+abstract interface class TransactionalQuoteCustomLinePriceSourceProvider {
+  Future<QuoteCustomLinePriceBundle> loadInTransaction({
+    required Session session,
+    required int customerAccountId,
+    required QuoteRequest request,
   });
 }
 

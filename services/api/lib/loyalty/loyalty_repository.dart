@@ -6,7 +6,7 @@ import 'package:postgres/postgres.dart';
 final class LoyaltyRepository {
   LoyaltyRepository(this._connection);
 
-  final Connection _connection;
+  final dynamic _connection;
 
   Future<T> transaction<T>(Future<T> Function(TxSession transaction) action) =>
       _connection.runTx<T>(action);

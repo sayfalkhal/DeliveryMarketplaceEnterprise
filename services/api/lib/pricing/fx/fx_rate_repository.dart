@@ -4,13 +4,13 @@ import 'package:delivery_marketplace_api/pricing/money/fx_money_policy.dart';
 import 'package:postgres/postgres.dart';
 
 final class FxRateRepository {
-  FxRateRepository(Connection connection)
+  FxRateRepository(dynamic connection)
     : _connection = connection,
       _auditEvents = AuditEventStore(connection);
 
   static const resourceKey = 'pricing.fx.version';
 
-  final Connection _connection;
+  final dynamic _connection;
   final AuditEventStore _auditEvents;
 
   Future<T> transaction<T>(Future<T> Function(TxSession transaction) action) =>
