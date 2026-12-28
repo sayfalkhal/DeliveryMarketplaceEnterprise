@@ -394,11 +394,12 @@ void main() {
         await tester.pumpAndSettle();
       }
       await tester.tap(find.byKey(const Key('customer-cart-checkout')));
+      await _waitFor(tester, find.byKey(const Key('customer-checkout-screen')));
+      await _waitForCheckoutReady(tester);
       await _waitFor(
         tester,
         find.byKey(const Key('customer-checkout-address')),
       );
-      await _waitForCheckoutReady(tester);
       expect(
         find.byKey(const Key('customer-checkout-request-quote')),
         findsOneWidget,
