@@ -51,7 +51,9 @@ final class CustomerJourneyTestApi {
       'storeIds',
       'branchIds',
       'storeNameAr',
+      'storeNameEn',
       'branchAddressAr',
+      'branchAddressEn',
       'productId',
       'offerName',
       'promotionVersionId',
@@ -63,13 +65,41 @@ final class CustomerJourneyTestApi {
     if (decoded['storeIds'] is! List ||
         decoded['branchIds'] is! List ||
         decoded['storeNameAr'] is! List ||
+        decoded['storeNameEn'] is! List ||
         decoded['branchAddressAr'] is! List ||
+        decoded['branchAddressEn'] is! List ||
         (decoded['storeIds'] as List).length < 2 ||
         (decoded['branchIds'] as List).length < 2 ||
+        (decoded['storeIds'] as List).length !=
+            (decoded['branchIds'] as List).length ||
         (decoded['storeNameAr'] as List).length < 2 ||
+        (decoded['storeNameEn'] as List).length < 2 ||
         (decoded['branchAddressAr'] as List).length < 2 ||
+        (decoded['branchAddressEn'] as List).length < 2 ||
+        (decoded['storeNameAr'] as List).length !=
+            (decoded['storeIds'] as List).length ||
+        (decoded['storeNameEn'] as List).length !=
+            (decoded['storeIds'] as List).length ||
+        (decoded['branchAddressAr'] as List).length !=
+            (decoded['branchIds'] as List).length ||
+        (decoded['branchAddressEn'] as List).length !=
+            (decoded['branchIds'] as List).length ||
+        (decoded['storeIds'] as List).toSet().length !=
+            (decoded['storeIds'] as List).length ||
+        (decoded['branchIds'] as List).toSet().length !=
+            (decoded['branchIds'] as List).length ||
         (decoded['storeNameAr'] as List).any((name) => name is! String) ||
+        (decoded['storeNameEn'] as List).any((name) => name is! String) ||
         (decoded['branchAddressAr'] as List).any((name) => name is! String) ||
+        (decoded['branchAddressEn'] as List).any((name) => name is! String) ||
+        (decoded['storeNameAr'] as List).toSet().length !=
+            (decoded['storeNameAr'] as List).length ||
+        (decoded['storeNameEn'] as List).toSet().length !=
+            (decoded['storeNameEn'] as List).length ||
+        (decoded['branchAddressAr'] as List).toSet().length !=
+            (decoded['branchAddressAr'] as List).length ||
+        (decoded['branchAddressEn'] as List).toSet().length !=
+            (decoded['branchAddressEn'] as List).length ||
         decoded['productId'] is! int ||
         decoded['addressId'] is! int ||
         decoded['otherAddressId'] is! int ||

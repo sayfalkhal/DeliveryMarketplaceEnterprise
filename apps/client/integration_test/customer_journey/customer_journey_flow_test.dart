@@ -125,7 +125,7 @@ void main() {
       await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-catalog-branch')),
-        (api.fixture['branchAddressAr'] as List)[0] as String,
+        (api.fixture['branchAddressEn'] as List)[0] as String,
       );
       await _waitFor(
         tester,
@@ -149,7 +149,7 @@ void main() {
       await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-catalog-branch')),
-        (api.fixture['branchAddressAr'] as List)[1] as String,
+        (api.fixture['branchAddressEn'] as List)[1] as String,
       );
       final secondStoreAdd = find.byKey(
         Key('customer-cart-add-${api.fixture['productId']}'),
