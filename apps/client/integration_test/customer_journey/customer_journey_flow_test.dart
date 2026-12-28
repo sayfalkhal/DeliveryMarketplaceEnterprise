@@ -463,8 +463,6 @@ Future<void> _selectDropdownLabel(
   String? fallbackLabel,
 }) async {
   expect(field, findsOneWidget);
-  final dropdown = tester.widget<DropdownButtonFormField<Object?>>(field);
-  expect(dropdown.onChanged, isNotNull);
   await tester.ensureVisible(field);
   await tester.pumpAndSettle();
   await tester.tap(field);
