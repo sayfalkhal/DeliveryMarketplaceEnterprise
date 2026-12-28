@@ -410,14 +410,36 @@ void main() {
       expect(customRemove, findsOneWidget);
       await tester.ensureVisible(customRemove.first);
       await tester.pumpAndSettle();
+      final removeButton = tester.widget<IconButton>(customRemove.first);
+      expect(removeButton.onPressed, isNotNull);
+      expect(customRemove.hitTestable(), findsOneWidget);
       await tester.tap(customRemove.first);
-      await _waitForCount(tester, _customCartLineFinder(), 0);
+      final customRemoveError = find.byKey(
+        const Key('customer-cart-custom-error'),
+      );
+      for (var i = 0; i < 150; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        if (_customCartLineFinder().evaluate().isEmpty ||
+            customRemoveError.evaluate().isNotEmpty) {
+          break;
+        }
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+      }
       final cartAfterCustomRemoval = await tester.runAsync(
         () => customerClient.getJson('/api/customer/cart', authenticated: true),
       );
       expect(cartAfterCustomRemoval, isNotNull);
       expect((cartAfterCustomRemoval!['lines'] as List), hasLength(2));
-      expect((cartAfterCustomRemoval['customLines'] as List), isEmpty);
+      expect(
+        (cartAfterCustomRemoval['customLines'] as List),
+        isEmpty,
+        reason:
+            'Custom removal did not complete. UI error: '
+            '${customRemoveError.evaluate().isEmpty ? "none" : tester.widget<Text>(customRemoveError).data}; '
+            'cart version: ${cartAfterCustomRemoval['version']}',
+      );
       await tester.tap(find.byKey(const Key('customer-cart-checkout')));
       await _waitFor(tester, find.byKey(const Key('customer-checkout-screen')));
       await _waitForCheckoutReady(tester);
