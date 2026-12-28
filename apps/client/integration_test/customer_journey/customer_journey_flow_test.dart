@@ -132,7 +132,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('customer-catalog-store')));
       await _selectDropdownIndex(
         tester,
         find.byKey(const Key('customer-catalog-store')),
