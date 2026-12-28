@@ -280,6 +280,17 @@ void main() {
       await tester.ensureVisible(customAddButton);
       await tester.pumpAndSettle();
       await tester.tap(customAddButton);
+      await _waitForCustomAddResult(tester);
+      final cartAfterCustomAdd = await tester.runAsync(
+        () => customerClient.getJson('/api/customer/cart', authenticated: true),
+      );
+      expect(cartAfterCustomAdd, isNotNull);
+      final customRows = cartAfterCustomAdd!['customLines'] as List;
+      expect(customRows, hasLength(1));
+      expect(
+        (customRows.single as Map<String, dynamic>)['description'],
+        customLine['description'],
+      );
       await _waitForCount(tester, _customCartLineFinder(), 1);
       await _waitFor(tester, find.byKey(const Key('customer-cart-checkout')));
 
@@ -476,6 +487,35 @@ Future<void> _waitForCount(
   }
   expect(finder, findsNWidgets(expectedCount));
 }
+
+Future<void> _waitForCustomAddResult(WidgetTester tester) async {
+  final customRows = _customCartLineFinder();
+  final error = find.byKey(const Key('customer-cart-custom-error'));
+  for (var i = 0; i < 150; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (customRows.evaluate().isNotEmpty || error.evaluate().isNotEmpty) {
+      if (error.evaluate().isNotEmpty) {
+        final message = tester.widget<Text>(error).data;
+        throw StateError('Custom request was rejected by the UI: $message');
+      }
+      return;
+    }
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+  }
+  throw StateError(
+    'Custom request add completed without a row or error. '
+    'Mounted keys: ${_visibleKeySummary(tester)}',
+  );
+}
+
+String _visibleKeySummary(WidgetTester tester) => tester.allWidgets
+    .map((widget) => widget.key)
+    .whereType<Key>()
+    .map((key) => key.toString())
+    .take(40)
+    .join(', ');
 
 Future<String> _loadBranchAddress(
   WidgetTester tester,
