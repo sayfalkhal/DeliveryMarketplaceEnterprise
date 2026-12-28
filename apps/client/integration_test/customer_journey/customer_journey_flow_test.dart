@@ -149,7 +149,7 @@ void main() {
       await _selectDropdownIndex(
         tester,
         find.byKey(const Key('customer-catalog-branch')),
-        1,
+        0,
       );
       final secondStoreAdd = find.byKey(
         Key('customer-cart-add-${api.fixture['productId']}'),
