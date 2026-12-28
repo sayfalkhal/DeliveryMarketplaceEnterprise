@@ -156,6 +156,18 @@ void main() {
       await tester.tap(firstStoreAdd);
       await tester.pumpAndSettle();
 
+      final storesAfterFirstAdd = await tester.runAsync(
+        () => customerClient.getJson('/api/stores'),
+      );
+      expect(storesAfterFirstAdd, isNotNull);
+      final storeIdsAfterFirstAdd = (storesAfterFirstAdd!['stores'] as List)
+          .map((row) => (row as Map<String, dynamic>)['storeId'])
+          .toSet();
+      expect(
+        storeIdsAfterFirstAdd,
+        containsAll(api.fixture['storeIds'] as List),
+      );
+
       await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-catalog-store')),
@@ -450,9 +462,16 @@ Future<void> _selectDropdownLabel(
   String label, {
   String? fallbackLabel,
 }) async {
-  await tester.ensureVisible(field);
+  final innerDropdown = find.descendant(
+    of: field,
+    matching: find.byWidgetPredicate((widget) => widget is DropdownButton),
+  );
+  final tapTarget = innerDropdown.evaluate().isNotEmpty
+      ? innerDropdown.first
+      : field;
+  await tester.ensureVisible(tapTarget);
   await tester.pumpAndSettle();
-  await tester.tap(field);
+  await tester.tap(tapTarget);
   await tester.pumpAndSettle();
   final primaryOption = find.text(label).hitTestable();
   final fallbackOption = fallbackLabel == null
