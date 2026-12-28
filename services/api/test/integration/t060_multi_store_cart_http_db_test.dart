@@ -369,6 +369,24 @@ void main() {
       expect(checkoutCart.statusCode, HttpStatus.ok);
       expect((checkoutCart.body['lines'] as List), hasLength(2));
       expect((checkoutCart.body['customLines'] as List), isEmpty);
+      final settingsRevisionBefore = (await settingsRepository.read()).revision;
+      final cartVersionBefore = checkoutCart.body['version'];
+      final unauthenticatedOptions = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/checkout/options',
+        token: '',
+      );
+      expect(unauthenticatedOptions.statusCode, HttpStatus.unauthorized);
+      expect(
+        (await settingsRepository.read()).revision,
+        settingsRevisionBefore,
+      );
+      expect(
+        (await CustomerCartRepository(connection).read(customer)).version,
+        cartVersionBefore,
+      );
     } finally {
       client?.close(force: true);
       if (server != null) await server.close(force: true);
