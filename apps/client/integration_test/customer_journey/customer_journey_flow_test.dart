@@ -363,7 +363,19 @@ void main() {
         find.byKey(const Key('customer-checkout-request-quote')),
       );
       expect(blockedQuote.onPressed, isNull);
-      expect(find.textContaining('سعر موثوق من موظف'), findsOneWidget);
+      final blockedPricingNotice = find.byKey(
+        const Key('customer-checkout-custom-pricing-blocked'),
+      );
+      expect(blockedPricingNotice, findsOneWidget);
+      expect(
+        find.descendant(
+          of: blockedPricingNotice,
+          matching: find.textContaining(
+            'تحتاج الأصناف المخصصة إلى سعر من موظف مخوّل',
+          ),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(
         find.byKey(const Key('customer-checkout-request-quote')),
         warnIfMissed: false,
