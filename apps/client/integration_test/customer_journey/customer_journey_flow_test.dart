@@ -168,13 +168,26 @@ void main() {
         containsAll(api.fixture['storeIds'] as List),
       );
 
-      final catalogStoreField = find.byKey(const Key('customer-catalog-store'));
-      if (catalogStoreField.evaluate().isEmpty) {
-        throw StateError(
-          'Catalog store selector disappeared after cart add. '
-          'Mounted keys: ${_visibleKeySummary(tester)}',
-        );
-      }
+      expect(
+        find.byKey(
+          const Key('active-customer-catalog-screen'),
+          skipOffstage: false,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<NavigationBar>(
+              find.byKey(const Key('customer-home-navigation')),
+            )
+            .selectedIndex,
+        0,
+      );
+      final catalogStoreField = find.byKey(
+        const Key('customer-catalog-store'),
+        skipOffstage: false,
+      );
+      expect(catalogStoreField, findsOneWidget);
       await _waitFor(tester, catalogStoreField);
       await _selectDropdownLabel(
         tester,
@@ -422,13 +435,6 @@ Future<void> _waitForCount(
   }
   expect(finder, findsNWidgets(expectedCount));
 }
-
-String _visibleKeySummary(WidgetTester tester) => tester.allWidgets
-    .map((widget) => widget.key)
-    .whereType<Key>()
-    .map((key) => key.toString())
-    .take(40)
-    .join(', ');
 
 Future<String> _loadBranchAddress(
   WidgetTester tester,
