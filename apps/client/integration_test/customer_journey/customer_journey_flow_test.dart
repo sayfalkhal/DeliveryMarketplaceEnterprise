@@ -229,6 +229,12 @@ void main() {
         tester,
         find.byKey(const Key('customer-cart-custom-item-editor')),
       );
+      final cartBeforeCustomAdd = await tester.runAsync(
+        () => customerClient.getJson('/api/customer/cart', authenticated: true),
+      );
+      expect(cartBeforeCustomAdd, isNotNull);
+      expect((cartBeforeCustomAdd!['lines'] as List), hasLength(2));
+      expect((cartBeforeCustomAdd['customLines'] as List), isEmpty);
       final cartLines = _cartLineFinder();
       await _waitForCount(tester, cartLines, 2);
       expect(
@@ -280,12 +286,43 @@ void main() {
       await tester.ensureVisible(customAddButton);
       await tester.pumpAndSettle();
       await tester.tap(customAddButton);
-      await _waitForCustomAddResult(tester);
+      final customAddUiError = await _waitForCustomAddResult(tester);
       final cartAfterCustomAdd = await tester.runAsync(
         () => customerClient.getJson('/api/customer/cart', authenticated: true),
       );
       expect(cartAfterCustomAdd, isNotNull);
       final customRows = cartAfterCustomAdd!['customLines'] as List;
+      if (customAddUiError != null) {
+        if (customRows.isNotEmpty) {
+          throw StateError(
+            'UI displayed "$customAddUiError" but API cart contains '
+            '${customRows.length} custom line(s).',
+          );
+        }
+        try {
+          final directResult = await tester.runAsync(
+            () => customerClient.postJson('/api/customer/cart/custom-lines', {
+              'expectedVersion': cartAfterCustomAdd['version'] as int,
+              'sourceStoreName': customLine['storeName'] as String,
+              'description': customLine['description'] as String,
+              'quantity': 1,
+              'customerNote': '',
+            }, authenticated: true),
+          );
+          throw StateError(
+            'UI rejected custom add: "$customAddUiError"; cart had version '
+            '${cartAfterCustomAdd['version']} and two standard lines; direct '
+            'endpoint accepted the same payload '
+            '(${directResult!['customLines']}).',
+          );
+        } on ApiClientException catch (error) {
+          throw StateError(
+            'UI rejected custom add: "$customAddUiError"; cart had version '
+            '${cartAfterCustomAdd['version']} and two standard lines; direct '
+            'endpoint returned ${error.statusCode}/${error.code}.',
+          );
+        }
+      }
       expect(customRows, hasLength(1));
       expect(
         (customRows.single as Map<String, dynamic>)['description'],
@@ -488,7 +525,7 @@ Future<void> _waitForCount(
   expect(finder, findsNWidgets(expectedCount));
 }
 
-Future<void> _waitForCustomAddResult(WidgetTester tester) async {
+Future<String?> _waitForCustomAddResult(WidgetTester tester) async {
   final customRows = _customCartLineFinder();
   final error = find.byKey(const Key('customer-cart-custom-error'));
   for (var i = 0; i < 150; i++) {
@@ -496,9 +533,9 @@ Future<void> _waitForCustomAddResult(WidgetTester tester) async {
     if (customRows.evaluate().isNotEmpty || error.evaluate().isNotEmpty) {
       if (error.evaluate().isNotEmpty) {
         final message = tester.widget<Text>(error).data;
-        throw StateError('Custom request was rejected by the UI: $message');
+        return message;
       }
-      return;
+      return null;
     }
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
