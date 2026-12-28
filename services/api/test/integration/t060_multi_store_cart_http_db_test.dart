@@ -24,6 +24,7 @@ import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_repos
 import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_service.dart';
 import 'package:delivery_marketplace_api/checkout/customer_checkout_quote_service.dart';
 import 'package:delivery_marketplace_api/checkout/customer_checkout_repository.dart';
+import 'package:delivery_marketplace_api/checkout/customer_order_history_service.dart';
 import 'package:delivery_marketplace_api/customer_addresses/customer_address.dart';
 import 'package:delivery_marketplace_api/customer_addresses/customer_address_repository.dart';
 import 'package:delivery_marketplace_api/customer_addresses/customer_address_service.dart';
@@ -34,6 +35,7 @@ import 'package:delivery_marketplace_api/http/cart/customer_cart_routes.dart';
 import 'package:delivery_marketplace_api/http/cart/customer_custom_cart_routes.dart';
 import 'package:delivery_marketplace_api/http/customer_addresses/customer_addresses_routes.dart';
 import 'package:delivery_marketplace_api/http/customer_checkout/customer_checkout_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/customer_order_history_routes.dart';
 import 'package:delivery_marketplace_api/http/server.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/postgres_quote_context_provider.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/postgres_quote_source_provider.dart';
@@ -215,6 +217,12 @@ void main() {
           CustomerAddressService(addressRepository),
         ),
         customerCheckoutRoutes: CustomerCheckoutRoutes(checkoutService),
+        customerOrderHistoryRoutes: CustomerOrderHistoryRoutes(
+          CustomerOrderHistoryService(
+            connection: connection,
+            cartRepository: CustomerCartRepository(connection),
+          ),
+        ),
         allowInsecureHttpForTests: true,
         port: 0,
         address: InternetAddress.loopbackIPv4,
@@ -363,12 +371,36 @@ void main() {
         '/api/customer/cart',
         token: customerSession.token,
       );
+      final emptyOrderHistory = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/orders',
+        token: customerSession.token,
+      );
+      final anonymousOrderHistory = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/orders',
+        token: '',
+      );
       expect(checkoutOptions.statusCode, HttpStatus.ok);
       expect(ownAddresses.statusCode, HttpStatus.ok);
       expect((ownAddresses.body['addresses'] as List), hasLength(1));
       expect(checkoutCart.statusCode, HttpStatus.ok);
       expect((checkoutCart.body['lines'] as List), hasLength(2));
       expect((checkoutCart.body['customLines'] as List), isEmpty);
+      expect(emptyOrderHistory.statusCode, HttpStatus.ok);
+      expect(emptyOrderHistory.body['orders'], isEmpty);
+      expect(anonymousOrderHistory.statusCode, HttpStatus.unauthorized);
+      final customerOrderCount = await connection.execute(
+        Sql.named(
+          'SELECT count(*) FROM customer_orders WHERE customer_account_id=@customerId',
+        ),
+        parameters: {'customerId': customer},
+      );
+      expect(customerOrderCount.single[0], 0);
       final settingsRevisionBefore = (await settingsRepository.read()).revision;
       final cartVersionBefore = checkoutCart.body['version'];
       final unauthenticatedOptions = await _send(
