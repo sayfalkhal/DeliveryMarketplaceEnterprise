@@ -94,10 +94,10 @@ void main() {
         tester,
         find.byKey(const Key('customer-favorites-offers-screen')),
       );
-      await _selectDropdownValue(
+      await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-offers-address-selector')),
-        api.fixture['addressId'] as int,
+        api.fixture['addressLabel'] as String,
       );
       await _waitFor(
         tester,
@@ -112,20 +112,20 @@ void main() {
         find.byKey(const Key('customer-favorites-offers-screen')),
       );
       await _waitFor(tester, find.byKey(const Key('customer-catalog-store')));
-      await _selectDropdownIndex(
+      await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-catalog-store')),
-        0,
+        (api.fixture['storeNameAr'] as List)[0] as String,
       );
       await _waitUntilGone(
         tester,
         find.byKey(const Key('customer-catalog-branches-loading')),
       );
       await _waitFor(tester, find.byKey(const Key('customer-catalog-branch')));
-      await _selectDropdownIndex(
+      await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-catalog-branch')),
-        0,
+        (api.fixture['branchAddressAr'] as List)[0] as String,
       );
       await _waitFor(
         tester,
@@ -136,20 +136,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await _selectDropdownIndex(
+      await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-catalog-store')),
-        1,
+        (api.fixture['storeNameAr'] as List)[1] as String,
       );
       await _waitUntilGone(
         tester,
         find.byKey(const Key('customer-catalog-branches-loading')),
       );
       await _waitFor(tester, find.byKey(const Key('customer-catalog-branch')));
-      await _selectDropdownIndex(
+      await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-catalog-branch')),
-        0,
+        (api.fixture['branchAddressAr'] as List)[1] as String,
       );
       final secondStoreAdd = find.byKey(
         Key('customer-cart-add-${api.fixture['productId']}'),
@@ -181,10 +181,10 @@ void main() {
         tester,
         find.byKey(const Key('customer-checkout-request-quote')),
       );
-      await _selectDropdownValue(
+      await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-checkout-address')),
-        api.fixture['addressId'] as int,
+        '${api.fixture['addressLabel']}: ${api.fixture['addressText']}',
       );
       final blockedQuote = tester.widget<FilledButton>(
         find.byKey(const Key('customer-checkout-request-quote')),
@@ -229,30 +229,30 @@ void main() {
         find.byKey(const Key('customer-checkout-request-quote')),
         findsOneWidget,
       );
-      await _selectDropdownValue(
+      await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-checkout-address')),
-        api.fixture['addressId'] as int,
+        '${api.fixture['addressLabel']}: ${api.fixture['addressText']}',
       );
-      await _selectDropdownValue(
+      await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-checkout-currency')),
         'USD',
       );
-      await _selectDropdownValue(
+      await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-checkout-payment-method')),
-        'cash_on_delivery',
+        'الدفع النقدي عند التسليم',
       );
-      await _selectDropdownValue(
+      await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-checkout-payment-currency')),
         'USD',
       );
-      await _selectDropdownValue(
+      await _selectDropdownLabel(
         tester,
         find.byKey(const Key('customer-checkout-delivery-timing')),
-        'immediate',
+        'فوري',
       );
       await tester.tap(
         find.byKey(const Key('customer-checkout-request-quote')),
@@ -341,16 +341,11 @@ Future<void> _popMaterialRoute(WidgetTester tester, Finder screen) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _selectDropdownValue<T>(
+Future<void> _selectDropdownLabel(
   WidgetTester tester,
   Finder field,
-  T value,
+  String label,
 ) async {
-  final dropdown = tester.widget<DropdownButton<T>>(
-    find.descendant(of: field, matching: find.byType(DropdownButton<T>)),
-  );
-  final item = dropdown.items!.firstWhere((item) => item.value == value);
-  final label = _dropdownItemLabel(item);
   await tester.ensureVisible(field);
   await tester.pumpAndSettle();
   await tester.tap(field);
@@ -359,29 +354,4 @@ Future<void> _selectDropdownValue<T>(
   await tester.ensureVisible(option);
   await tester.tap(option);
   await tester.pumpAndSettle();
-}
-
-Future<void> _selectDropdownIndex(
-  WidgetTester tester,
-  Finder field,
-  int index,
-) async {
-  final dropdown = tester.widget<DropdownButton<int>>(
-    find.descendant(of: field, matching: find.byType(DropdownButton<int>)),
-  );
-  final label = _dropdownItemLabel(dropdown.items![index]);
-  await tester.ensureVisible(field);
-  await tester.pumpAndSettle();
-  await tester.tap(field);
-  await tester.pumpAndSettle();
-  final option = find.text(label).last;
-  await tester.ensureVisible(option);
-  await tester.tap(option);
-  await tester.pumpAndSettle();
-}
-
-String _dropdownItemLabel<T>(DropdownMenuItem<T> item) {
-  final child = item.child;
-  if (child is Text && child.data != null) return child.data!;
-  throw StateError('T060 dropdown item must expose a text label.');
 }

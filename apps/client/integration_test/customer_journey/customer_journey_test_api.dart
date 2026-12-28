@@ -50,6 +50,8 @@ final class CustomerJourneyTestApi {
       'addressText',
       'storeIds',
       'branchIds',
+      'storeNameAr',
+      'branchAddressAr',
       'productId',
       'offerName',
       'promotionVersionId',
@@ -60,8 +62,14 @@ final class CustomerJourneyTestApi {
     }
     if (decoded['storeIds'] is! List ||
         decoded['branchIds'] is! List ||
+        decoded['storeNameAr'] is! List ||
+        decoded['branchAddressAr'] is! List ||
         (decoded['storeIds'] as List).length < 2 ||
         (decoded['branchIds'] as List).length < 2 ||
+        (decoded['storeNameAr'] as List).length < 2 ||
+        (decoded['branchAddressAr'] as List).length < 2 ||
+        (decoded['storeNameAr'] as List).any((name) => name is! String) ||
+        (decoded['branchAddressAr'] as List).any((name) => name is! String) ||
         decoded['productId'] is! int ||
         decoded['addressId'] is! int ||
         decoded['otherAddressId'] is! int ||
