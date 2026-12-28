@@ -66,7 +66,7 @@ final class CheckoutPricingRequestService {
         }
         final existing = await tx.execute(
           Sql.named('''
-            SELECT pricing_request_id, request_hash
+            SELECT pricing_request_id, request_hash, settings_revision
             FROM customer_checkout_pricing_requests
             WHERE customer_account_id=@customerId AND idempotency_key=@key
             FOR UPDATE
@@ -80,6 +80,11 @@ final class CheckoutPricingRequestService {
           if (existing.single[1] != requestHash) {
             throw const CustomerOrderConflictException(
               'idempotency_key_conflict',
+            );
+          }
+          if (existing.single[2] != lockedSettings.revision) {
+            throw const CustomerOrderConflictException(
+              'custom_pricing_settings_changed',
             );
           }
           return CheckoutPricingRequestResult(
@@ -130,9 +135,10 @@ final class CheckoutPricingRequestService {
           Sql.named('''
             INSERT INTO customer_checkout_pricing_requests
               (customer_account_id, customer_cart_version, customer_address_id,
-               report_currency, idempotency_key, request_hash, request_snapshot)
-            VALUES (@customerId, @cartVersion, @addressId, @currency, @key,
-                    @hash, @snapshot::jsonb)
+               report_currency, settings_revision, idempotency_key, request_hash,
+               request_snapshot)
+            VALUES (@customerId, @cartVersion, @addressId, @currency,
+                    @settingsRevision, @key, @hash, @snapshot::jsonb)
             RETURNING pricing_request_id
           '''),
           parameters: {
@@ -140,6 +146,7 @@ final class CheckoutPricingRequestService {
             'cartVersion': request.expectedCartVersion,
             'addressId': request.customerAddressId,
             'currency': request.reportCurrency.name,
+            'settingsRevision': lockedSettings.revision,
             'key': request.idempotencyKey,
             'hash': requestHash,
             'snapshot': jsonEncode({
@@ -193,7 +200,7 @@ final class CheckoutPricingRequestService {
       return result;
     } on ServerException catch (error) {
       if (error.code == '23505') {
-        final existing = await _connection.execute(
+        final Result existing = await _connection.execute(
           Sql.named('''
             SELECT pricing_request_id, request_hash
             FROM customer_checkout_pricing_requests
@@ -238,7 +245,7 @@ final class CheckoutPricingRequestService {
       throw const CustomerOrderValidationException('invalid_request');
     }
     try {
-      final rows = await _connection.execute(
+      final Result rows = await _connection.execute(
         Sql.named('''
           SELECT pricing_request_id FROM customer_checkout_pricing_requests
           WHERE pricing_request_id=@requestId AND customer_account_id=@customerId
@@ -270,7 +277,7 @@ final class CheckoutPricingRequestService {
     _validateStatus(status);
     await _requireScope(actorAccountId, AuthorizationAction.view, _queueKey);
     try {
-      final ids = await _connection.execute(
+      final Result ids = await _connection.execute(
         Sql.named('''
           SELECT pricing_request_id FROM customer_checkout_pricing_requests
           WHERE status=@status ORDER BY created_at, pricing_request_id
@@ -320,6 +327,10 @@ final class CheckoutPricingRequestService {
     );
     try {
       final updated = await _connection.runTx((tx) async {
+        final lockedSettings = await _settingsRepository.readInTransaction(
+          tx,
+          forShare: true,
+        );
         final scoped = await _hasLockedScope(
           tx,
           actorAccountId,
@@ -338,7 +349,7 @@ final class CheckoutPricingRequestService {
         }
         final rows = await tx.execute(
           Sql.named('''
-            SELECT pricing_request_id, revision, status
+            SELECT pricing_request_id, revision, status, settings_revision
             FROM customer_checkout_pricing_requests
             WHERE pricing_request_id=@requestId FOR UPDATE
           '''),
@@ -349,6 +360,12 @@ final class CheckoutPricingRequestService {
         final row = rows.single;
         if (row[1] != expectedRevision || row[2] != 'pending_pricing') {
           throw const CustomerOrderConflictException('revision_conflict');
+        }
+        if (row[3] != lockedSettings.revision ||
+            lockedSettings.customItemPricingPolicy.name != 'pending_pricing') {
+          throw const CustomerOrderConflictException(
+            'custom_pricing_settings_changed',
+          );
         }
         final itemRows = await tx.execute(
           Sql.named('''
@@ -502,7 +519,7 @@ final class CheckoutPricingRequestService {
     dynamic executor,
     int requestId,
   ) async {
-    final rows = await executor.execute(
+    final Result rows = await executor.execute(
       Sql.named('''
         SELECT pricing_request_id, customer_account_id, status, revision,
                customer_cart_version, customer_address_id, report_currency,
@@ -513,7 +530,7 @@ final class CheckoutPricingRequestService {
     );
     if (rows.isEmpty) throw const CustomerOrderNotFoundException('not_found');
     final parent = rows.single;
-    final items = await executor.execute(
+    final Result items = await executor.execute(
       Sql.named('''
         SELECT custom_line_id, status, unit_price_minor, currency,
                price_revision, priced_at

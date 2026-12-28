@@ -5,11 +5,13 @@ import 'package:postgres/postgres.dart';
 /// Loads only staff-entered prices for custom lines still owned by the
 /// requesting customer and present in the exact cart snapshot that was priced.
 final class PostgresCheckoutCustomLinePriceSource
-    implements QuoteCustomLinePriceSourceProvider {
-  PostgresCheckoutCustomLinePriceSource(Connection connection)
+    implements
+        QuoteCustomLinePriceSourceProvider,
+        TransactionalQuoteCustomLinePriceSourceProvider {
+  PostgresCheckoutCustomLinePriceSource(dynamic connection)
     : _connection = connection;
 
-  final Connection _connection;
+  final dynamic _connection;
 
   @override
   Future<QuoteCustomLinePriceBundle> load({
@@ -31,7 +33,7 @@ final class PostgresCheckoutCustomLinePriceSource
       throw const QuoteValidationException('pricingRequest');
     }
 
-    final result = await _connection.execute(
+    final Result result = await _connection.execute(
       Sql.named('''
         SELECT pr.pricing_request_id, pr.revision,
                pr.customer_cart_version, pr.customer_address_id,
@@ -108,4 +110,13 @@ final class PostgresCheckoutCustomLinePriceSource
       lines: lines,
     );
   }
+
+  @override
+  Future<QuoteCustomLinePriceBundle> loadInTransaction({
+    required Session session,
+    required int customerAccountId,
+    required QuoteRequest request,
+  }) =>
+      PostgresCheckoutCustomLinePriceSource(session)
+          .load(customerAccountId: customerAccountId, request: request);
 }

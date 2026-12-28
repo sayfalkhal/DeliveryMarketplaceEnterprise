@@ -11,6 +11,7 @@ import 'package:delivery_marketplace_api/promotions/definitions/promotion_defini
 import 'package:delivery_marketplace_api/promotions/evaluation/promotion_evaluator.dart';
 import 'package:delivery_marketplace_api/promotions/evaluation/promotion_evaluator_models.dart';
 import 'package:delivery_marketplace_api/promotions/funding/promotion_funding_attributor.dart';
+import 'package:postgres/postgres.dart' show Session;
 
 final class QuoteService {
   QuoteService({
@@ -121,6 +122,62 @@ final class QuoteService {
     );
   }
 
+  /// Revalidates a quote using the caller's transaction session. Every
+  /// current-source read is performed through [session], so the confirmation
+  /// transaction's row/table locks cover the check through commit.
+  Future<QuoteValidationResult> validateQuoteInTransaction({
+    required Session session,
+    required int customerAccountId,
+    required int quoteId,
+  }) async {
+    _validateOwnerAndId(customerAccountId, quoteId);
+    final stored = await QuoteRepository(session)
+        .findOwned(customerAccountId: customerAccountId, quoteId: quoteId);
+    if (stored == null) throw const QuoteNotFoundException();
+    final context = await _context(
+      customerAccountId,
+      stored.request,
+      session: session,
+    );
+    late final _CalculatedQuote current;
+    try {
+      current = await _calculate(
+        customerAccountId,
+        stored.request,
+        context,
+        session: session,
+      );
+    } on QuotePricingException catch (error) {
+      if (error.code != QuoteError.conflict ||
+          stored.request.customLineIds.isEmpty) {
+        rethrow;
+      }
+      return const QuoteValidationResult(
+        status: QuoteValidationStatus.stale,
+        repriceRequired: true,
+        changedPublicVersionRefs: ['pricingRequestRevision'],
+      );
+    }
+    final changedRefs = _changedVersionRefs(
+      stored.publicSnapshot.publicVersionRefs,
+      current.publicSnapshot.publicVersionRefs,
+    );
+    if (!_sameJson(
+          stored.publicSnapshot.toJson(),
+          current.publicSnapshot.toJson(),
+        ) ||
+        !_sameJson(stored.sourceVersions, current.sourceVersions)) {
+      changedRefs.add('quotePricing');
+    }
+    return QuoteValidationResult(
+      status: changedRefs.isEmpty
+          ? QuoteValidationStatus.current
+          : QuoteValidationStatus.stale,
+      repriceRequired: changedRefs.isNotEmpty,
+      changedPublicVersionRefs: List.unmodifiable(changedRefs),
+    );
+  }
+
   Future<QuoteRepriceResult> repriceQuote({
     required int customerAccountId,
     required int quoteId,
@@ -166,12 +223,22 @@ final class QuoteService {
 
   Future<QuoteTrustedContext> _context(
     int customerAccountId,
-    QuoteRequest request,
-  ) async {
-    final context = await _contextProvider.resolve(
-      customerAccountId: customerAccountId,
-      request: request,
-    );
+    QuoteRequest request, {
+    Session? session,
+  }) async {
+    final context = session == null
+        ? await _contextProvider.resolve(
+            customerAccountId: customerAccountId,
+            request: request,
+          )
+        : await (_contextProvider is TransactionalQuoteContextProvider
+              ? (_contextProvider as TransactionalQuoteContextProvider)
+                    .resolveInTransaction(
+                      session: session,
+                      customerAccountId: customerAccountId,
+                      request: request,
+                    )
+              : throw const QuoteContextUnavailableException());
     if (!context.atUtc.isUtc || context.regionKey.trim().isEmpty) {
       throw const QuoteContextUnavailableException();
     }
@@ -181,27 +248,54 @@ final class QuoteService {
   Future<_CalculatedQuote> _calculate(
     int customerAccountId,
     QuoteRequest request,
-    QuoteTrustedContext context,
-  ) async {
-    final loyaltyPointsBalance = await _pointsBalanceProvider
-        .balanceForCustomer(customerAccountId);
+    QuoteTrustedContext context, {
+    Session? session,
+  }) async {
+    final loyaltyPointsBalance = session == null
+        ? await _pointsBalanceProvider.balanceForCustomer(customerAccountId)
+        : await (_pointsBalanceProvider
+                  is TransactionalQuotePointsBalanceProvider
+              ? (_pointsBalanceProvider
+                        as TransactionalQuotePointsBalanceProvider)
+                    .balanceForCustomerInTransaction(
+                      session: session,
+                      customerAccountId: customerAccountId,
+                    )
+              : throw const QuoteSourceUnavailableException());
     if (loyaltyPointsBalance < BigInt.zero) {
       throw const QuoteSourceUnavailableException();
     }
-    final sources = await _sourceProvider.load(
-      request: request,
-      context: context,
-    );
+    final sources = session == null
+        ? await _sourceProvider.load(request: request, context: context)
+        : await (_sourceProvider is TransactionalQuoteSourceProvider
+              ? (_sourceProvider as TransactionalQuoteSourceProvider)
+                    .loadInTransaction(
+                      session: session,
+                      request: request,
+                      context: context,
+                    )
+              : throw const QuoteSourceUnavailableException());
     QuoteCustomLinePriceBundle? customPrices;
     if (request.customLineIds.isNotEmpty) {
       final customPriceSource = _customLinePriceSource;
       if (customPriceSource == null) {
         throw const QuoteSourceUnavailableException();
       }
-      customPrices = await customPriceSource.load(
-        customerAccountId: customerAccountId,
-        request: request,
-      );
+      customPrices = session == null
+          ? await customPriceSource.load(
+              customerAccountId: customerAccountId,
+              request: request,
+            )
+          : await (customPriceSource
+                    is TransactionalQuoteCustomLinePriceSourceProvider
+                ? (customPriceSource
+                          as TransactionalQuoteCustomLinePriceSourceProvider)
+                      .loadInTransaction(
+                        session: session,
+                        customerAccountId: customerAccountId,
+                        request: request,
+                      )
+                : throw const QuoteSourceUnavailableException());
       final requestedCustomIds = request.customLineIds.toSet();
       if (customPrices.pricingRequestId != request.pricingRequestId ||
           customPrices.pricingRequestRevision !=

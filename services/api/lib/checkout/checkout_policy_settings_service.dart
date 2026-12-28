@@ -73,10 +73,7 @@ final class CheckoutPolicySettingsService
             ? settings.maximumBookingDays
             : null,
       },
-      // The admin selection is persisted for T058, but pending pricing must
-      // remain unavailable to customers until its full workflow is live.
-      customItemPricingPolicy:
-          CheckoutCustomItemPricingPolicy.block_confirmation,
+      customItemPricingPolicy: settings.customItemPricingPolicy,
     );
   }
 

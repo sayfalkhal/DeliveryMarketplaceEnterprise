@@ -4,7 +4,7 @@ import 'package:delivery_marketplace_api/pricing/money/fx_money_policy.dart';
 import 'package:postgres/postgres.dart';
 
 final class MerchantAgreementRepository {
-  MerchantAgreementRepository(Connection connection)
+  MerchantAgreementRepository(dynamic connection)
     : _connection = connection,
       _auditEvents = AuditEventStore(connection);
 
@@ -12,7 +12,7 @@ final class MerchantAgreementRepository {
   static const subscriptionResourceKey =
       'pricing.merchant_subscription.version';
 
-  final Connection _connection;
+  final dynamic _connection;
   final AuditEventStore _auditEvents;
 
   Future<T> transaction<T>(Future<T> Function(TxSession transaction) action) =>
@@ -21,7 +21,7 @@ final class MerchantAgreementRepository {
   Future<List<MerchantAgreementVersion>> listVisible({
     required int actorAccountId,
   }) async {
-    final rows = await _connection.execute(
+    final Result rows = await _connection.execute(
       Sql.named('''
         SELECT ${_agreementColumns('version')}
         FROM merchant_agreement_versions version
@@ -48,7 +48,7 @@ final class MerchantAgreementRepository {
     bool forUpdate = false,
   }) async {
     final executor = session ?? _connection;
-    final rows = await executor.execute(
+    final Result rows = await executor.execute(
       Sql.named('''
         SELECT ${_agreementColumns()}
         FROM merchant_agreement_versions
@@ -67,7 +67,7 @@ final class MerchantAgreementRepository {
     required int? branchId,
     required DateTime occurredAtUtc,
   }) async {
-    final rows = await _connection.execute(
+    final Result rows = await _connection.execute(
       Sql.named('''
         SELECT ${_agreementColumns('version')}
         FROM merchant_agreement_versions version
@@ -114,7 +114,7 @@ final class MerchantAgreementRepository {
     required DateTime? effectiveUntilUtc,
     required bool? includeEffectiveUntil,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         INSERT INTO merchant_agreement_versions
           (store_id, scope, branch_id, kind, amount_numerator,
@@ -171,7 +171,7 @@ final class MerchantAgreementRepository {
     required int versionId,
     required int approvalId,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         UPDATE merchant_agreement_versions
         SET state = 'pending', approval_id = @approvalId
@@ -206,7 +206,7 @@ final class MerchantAgreementRepository {
     int approvalId,
     String state,
   ) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         UPDATE merchant_agreement_versions SET state = @state
         WHERE agreement_version_id = @versionId AND state = 'pending'
@@ -228,7 +228,7 @@ final class MerchantAgreementRepository {
     required int actorAccountId,
     required int storeId,
   }) async {
-    final rows = await _connection.execute(
+    final Result rows = await _connection.execute(
       Sql.named('''
         SELECT ${_subscriptionColumns('version')}
         FROM merchant_subscription_versions version
@@ -256,7 +256,7 @@ final class MerchantAgreementRepository {
     bool forUpdate = false,
   }) async {
     final executor = session ?? _connection;
-    final rows = await executor.execute(
+    final Result rows = await executor.execute(
       Sql.named('''
         SELECT ${_subscriptionColumns()}
         FROM merchant_subscription_versions
@@ -282,7 +282,7 @@ final class MerchantAgreementRepository {
     required DateTime? effectiveUntilUtc,
     required bool? includeEffectiveUntil,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         INSERT INTO merchant_subscription_versions
           (store_id, fee_minor, fee_currency, status, effective_from,
@@ -326,7 +326,7 @@ final class MerchantAgreementRepository {
     required int versionId,
     required int approvalId,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         UPDATE merchant_subscription_versions
         SET state = 'pending', approval_id = @approvalId
@@ -361,7 +361,7 @@ final class MerchantAgreementRepository {
     int approvalId,
     String state,
   ) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         UPDATE merchant_subscription_versions SET state = @state
         WHERE subscription_version_id = @versionId AND state = 'pending'
@@ -380,7 +380,7 @@ final class MerchantAgreementRepository {
   }
 
   Future<bool> storeExists(int storeId, {Session? session}) async {
-    final rows = await (session ?? _connection).execute(
+    final Result rows = await (session ?? _connection).execute(
       Sql.named(
         'SELECT EXISTS (SELECT 1 FROM stores WHERE store_id = @storeId)',
       ),
@@ -394,7 +394,7 @@ final class MerchantAgreementRepository {
     required int branchId,
     Session? session,
   }) async {
-    final rows = await (session ?? _connection).execute(
+    final Result rows = await (session ?? _connection).execute(
       Sql.named('''
         SELECT EXISTS (SELECT 1 FROM store_branches
         WHERE store_id = @storeId AND branch_id = @branchId)
@@ -408,7 +408,7 @@ final class MerchantAgreementRepository {
     int fxVersionId, {
     Session? session,
   }) async {
-    final rows = await (session ?? _connection).execute(
+    final Result rows = await (session ?? _connection).execute(
       Sql.named('''
         SELECT source_currency FROM fx_rate_versions
         WHERE fx_rate_version_id = @versionId AND state = 'approved'

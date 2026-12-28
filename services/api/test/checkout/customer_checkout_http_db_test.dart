@@ -12,8 +12,10 @@ import 'package:delivery_marketplace_api/cart/customer_custom_cart_service.dart'
 import 'package:delivery_marketplace_api/checkout/customer_checkout_quote_service.dart';
 import 'package:delivery_marketplace_api/checkout/customer_checkout_repository.dart';
 import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_repository.dart';
+import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_service.dart';
 import 'package:delivery_marketplace_api/checkout/checkout_pricing_request_service.dart';
 import 'package:delivery_marketplace_api/checkout/customer_order_service.dart';
+import 'package:delivery_marketplace_api/checkout/order_confirmation_models.dart';
 import 'package:delivery_marketplace_api/checkout/delivery_available_orders_service.dart';
 import 'package:delivery_marketplace_api/checkout/postgres_checkout_custom_line_price_source.dart';
 import 'package:delivery_marketplace_api/customer_addresses/customer_address.dart';
@@ -54,6 +56,14 @@ void main() {
         connection: connection,
         migrationsDirectory: Directory('lib/database/migrations'),
       );
+      final checkoutMigrationVersions = await connection.execute('''
+        SELECT count(*) FROM schema_migrations
+        WHERE version IN (
+          '0035_customer_checkout_orders.sql',
+          '0036_t058_checkout_atomicity.sql'
+        )
+      ''');
+      expect(checkoutMigrationVersions.single[0], 2);
 
       final accounts = AccountRepository(connection);
       final customer = await accounts.createAccount(
@@ -135,6 +145,13 @@ void main() {
       );
 
       final cartRepository = CustomerCartRepository(connection);
+      final settingsRepository = CheckoutPolicySettingsRepository(connection);
+      final checkoutPolicySettings = CheckoutPolicySettingsService(
+        repository: settingsRepository,
+        authorization: AuthorizationService(
+          AuthorizationRepository(connection),
+        ),
+      );
       final cart = await cartRepository.add(
         customerAccountId: customer.accountId,
         expectedVersion: 0,
@@ -163,6 +180,7 @@ void main() {
           addressRepository: addressRepository,
         ),
         quoteService: quoteService,
+        policySettings: checkoutPolicySettings,
       );
       final routes = CustomerCheckoutRoutes(checkoutService);
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -205,7 +223,12 @@ void main() {
         'paymentMethods': [],
         'paymentCurrencies': [],
         'deliveryTimingModes': [],
-        'deliverySchedule': {'timezone': 'Asia/Beirut', 'windows': <Object?>[]},
+        'deliverySchedule': {
+          'timezone': 'Asia/Beirut',
+          'windows': <Object?>[],
+          'minimumLeadMinutes': null,
+          'maximumBookingDays': null,
+        },
         'customItemPricingPolicy': 'block_confirmation',
         'confirmationAvailable': false,
       });
@@ -250,6 +273,17 @@ void main() {
       );
       expect(unsupportedLoyalty.statusCode, HttpStatus.badRequest);
       expect(sourceProvider.loadCount, 0);
+      final unsupportedIntentWrites = await connection.execute('''
+        SELECT
+          (SELECT count(*) FROM promotion_coupon_uses),
+          (SELECT count(*) FROM loyalty_ledger_entries)
+      ''');
+      expect(
+        unsupportedIntentWrites.single.toList(),
+        [0, 0],
+        reason:
+            'Unsupported coupon and loyalty intents must not consume value.',
+      );
 
       final injectedLines = await _send(
         client,
@@ -395,7 +429,6 @@ void main() {
           }),
         },
       );
-      final settingsRepository = CheckoutPolicySettingsRepository(connection);
       final pricingService = CheckoutPricingRequestService(
         connection: connection,
         authorization: AuthorizationService(
@@ -963,6 +996,511 @@ void main() {
         );
         expect(noReservation.single[0], 0);
 
+        // Reconfirming a cart version with another quote and another key is
+        // forbidden even when both attempts use independent PostgreSQL sessions.
+        final raceCustomer = await accounts.createAccount(
+          roleKey: 'customer',
+          status: 't058-race-customer-active',
+        );
+        final raceAddress = await addressRepository.createOwned(
+          customerAccountId: raceCustomer.accountId,
+          input: const CustomerAddressInput(
+            label: 'Race',
+            addressText: 'Concurrent checkout fixture',
+            deliveryRegionKey: 'fixture-region',
+            latitude: null,
+            longitude: null,
+            locationSource: CustomerAddressLocationSource.manual,
+          ),
+        );
+        final raceCart = await cartRepository.add(
+          customerAccountId: raceCustomer.accountId,
+          expectedVersion: 0,
+          input: CustomerCartLineInput(
+            storeId: storeId,
+            branchId: branchId,
+            productId: productId,
+            quantity: 1,
+          ),
+        );
+        sourceProvider.promotions = const [];
+        final raceQuote1 = await checkoutService.createQuote(
+          customerAccountId: raceCustomer.accountId,
+          expectedCartVersion: raceCart.version,
+          customerAddressId: raceAddress.addressId,
+          reportCurrency: FxCurrency.LBP,
+          optionalCustomerFeeAccepted: false,
+        );
+        final raceQuote2 = await checkoutService.createQuote(
+          customerAccountId: raceCustomer.accountId,
+          expectedCartVersion: raceCart.version,
+          customerAddressId: raceAddress.addressId,
+          reportCurrency: FxCurrency.LBP,
+          optionalCustomerFeeAccepted: false,
+        );
+        expect(raceQuote1.quoteId, isNot(raceQuote2.quoteId));
+        final raceConnection = await _connect(Platform.environment);
+        try {
+          await raceConnection.execute('SET search_path TO "$schema"');
+          final raceOrderService = CustomerOrderService(
+            connection: raceConnection,
+            checkoutRepository: CustomerCheckoutRepository(
+              connection: raceConnection,
+              cartRepository: CustomerCartRepository(raceConnection),
+              addressRepository: CustomerAddressRepository(raceConnection),
+            ),
+            quoteService: QuoteService(
+              repository: QuoteRepository(raceConnection),
+              contextProvider: contextProvider,
+              sourceProvider: sourceProvider,
+              pointsBalanceProvider: _ZeroPointsBalanceProvider(),
+              customLinePriceSource: PostgresCheckoutCustomLinePriceSource(
+                raceConnection,
+              ),
+            ),
+            settingsRepository: CheckoutPolicySettingsRepository(
+              raceConnection,
+            ),
+          );
+          final primaryRaceOrderService = CustomerOrderService(
+            connection: connection,
+            checkoutRepository: CustomerCheckoutRepository(
+              connection: connection,
+              cartRepository: cartRepository,
+              addressRepository: addressRepository,
+            ),
+            quoteService: quoteService,
+            settingsRepository: settingsRepository,
+          );
+          Future<Object> confirm(
+            CustomerOrderService service,
+            int quoteId,
+            String key,
+          ) async {
+            try {
+              return await service.confirmCustomerOrder(
+                raceCustomer.accountId,
+                CustomerOrderConfirmationRequest(
+                  quoteId: quoteId,
+                  expectedCartVersion: raceCart.version,
+                  customerAddressId: raceAddress.addressId,
+                  settingsRevision: 1,
+                  paymentMethod: CustomerPaymentMethod.cash_on_delivery,
+                  paymentCurrency: FxCurrency.LBP,
+                  deliveryTiming:
+                      const CustomerDeliveryTimingSelection.immediate(),
+                  idempotencyKey: key,
+                ),
+              );
+            } on CustomerOrderConflictException catch (error) {
+              return error;
+            }
+          }
+
+          final results = await Future.wait([
+            confirm(
+              raceOrderService,
+              raceQuote1.quoteId,
+              '00000000-0000-4000-8000-000000000061',
+            ),
+            confirm(
+              primaryRaceOrderService,
+              raceQuote2.quoteId,
+              '00000000-0000-4000-8000-000000000062',
+            ),
+          ]);
+          expect(
+            results.whereType<CustomerOrderConfirmationResult>().length,
+            1,
+          );
+          expect(results.whereType<CustomerOrderConflictException>().length, 1);
+          final raceOrders = await connection.execute(
+            Sql.named('''
+              SELECT count(*) FROM customer_orders
+              WHERE customer_account_id = @customerId
+                AND customer_cart_version = @cartVersion
+            '''),
+            parameters: {
+              'customerId': raceCustomer.accountId,
+              'cartVersion': raceCart.version,
+            },
+          );
+          expect(raceOrders.single[0], 1);
+        } finally {
+          await closePostgresConnection(raceConnection);
+        }
+
+        final driftCart = await cartRepository.update(
+          customerAccountId: raceCustomer.accountId,
+          expectedVersion: raceCart.version,
+          cartLineId: raceCart.lines.single.cartLineId,
+          quantity: raceCart.lines.single.quantity,
+          customerNote: raceCart.lines.single.customerNote,
+        );
+        sourceProvider.promotions = const [];
+        final driftQuote = await checkoutService.createQuote(
+          customerAccountId: raceCustomer.accountId,
+          expectedCartVersion: driftCart.version,
+          customerAddressId: raceAddress.addressId,
+          reportCurrency: FxCurrency.LBP,
+          optionalCustomerFeeAccepted: false,
+        );
+        // Make a trusted source revision change after quote creation but
+        // before confirm. Transaction-local fresh validation must reject it.
+        sourceProvider.promotions = [_firstOrderPromotion(productId)];
+        final driftOrderService = CustomerOrderService(
+          connection: connection,
+          checkoutRepository: CustomerCheckoutRepository(
+            connection: connection,
+            cartRepository: cartRepository,
+            addressRepository: addressRepository,
+          ),
+          quoteService: quoteService,
+          settingsRepository: settingsRepository,
+        );
+        await expectLater(
+          driftOrderService.confirmCustomerOrder(
+            raceCustomer.accountId,
+            CustomerOrderConfirmationRequest(
+              quoteId: driftQuote.quoteId,
+              expectedCartVersion: driftCart.version,
+              customerAddressId: raceAddress.addressId,
+              settingsRevision: 1,
+              paymentMethod: CustomerPaymentMethod.cash_on_delivery,
+              paymentCurrency: FxCurrency.LBP,
+              deliveryTiming: const CustomerDeliveryTimingSelection.immediate(),
+              idempotencyKey: '00000000-0000-4000-8000-000000000063',
+            ),
+          ),
+          throwsA(
+            isA<CustomerOrderConflictException>().having(
+              (error) => error.code,
+              'code',
+              'quote_changed',
+            ),
+          ),
+        );
+        sourceProvider.promotions = const [];
+
+        final addressDriftQuote = await checkoutService.createQuote(
+          customerAccountId: raceCustomer.accountId,
+          expectedCartVersion: driftCart.version,
+          customerAddressId: raceAddress.addressId,
+          reportCurrency: FxCurrency.LBP,
+          optionalCustomerFeeAccepted: false,
+        );
+        final preflightFinished = Completer<void>();
+        final continueConfirmation = Completer<void>();
+        final barrierOrderService = CustomerOrderService(
+          connection: connection,
+          checkoutRepository: CustomerCheckoutRepository(
+            connection: connection,
+            cartRepository: cartRepository,
+            addressRepository: addressRepository,
+          ),
+          quoteService: quoteService,
+          settingsRepository: settingsRepository,
+          afterPreflightValidation: () {
+            preflightFinished.complete();
+            return continueConfirmation.future;
+          },
+        );
+        final addressWriter = await _connect(Platform.environment);
+        try {
+          await addressWriter.execute('SET search_path TO "$schema"');
+          final confirmation = barrierOrderService.confirmCustomerOrder(
+            raceCustomer.accountId,
+            CustomerOrderConfirmationRequest(
+              quoteId: addressDriftQuote.quoteId,
+              expectedCartVersion: driftCart.version,
+              customerAddressId: raceAddress.addressId,
+              settingsRevision: 1,
+              paymentMethod: CustomerPaymentMethod.cash_on_delivery,
+              paymentCurrency: FxCurrency.LBP,
+              deliveryTiming: const CustomerDeliveryTimingSelection.immediate(),
+              idempotencyKey: '00000000-0000-4000-8000-000000000064',
+            ),
+          );
+          await preflightFinished.future;
+          await addressWriter.execute(
+            Sql.named('''
+              UPDATE customer_addresses
+              SET updated_at = updated_at + interval '1 second'
+              WHERE address_id = @addressId AND customer_account_id = @customerId
+            '''),
+            parameters: {
+              'addressId': raceAddress.addressId,
+              'customerId': raceCustomer.accountId,
+            },
+          );
+          continueConfirmation.complete();
+          await expectLater(
+            confirmation,
+            throwsA(
+              isA<CustomerOrderConflictException>().having(
+                (error) => error.code,
+                'code',
+                'quote_context_changed',
+              ),
+            ),
+          );
+          final staleAddressOrders = await connection.execute(
+            Sql.named('''
+              SELECT count(*) FROM customer_orders
+              WHERE customer_account_id = @customerId
+                AND customer_cart_version = @cartVersion
+            '''),
+            parameters: {
+              'customerId': raceCustomer.accountId,
+              'cartVersion': driftCart.version,
+            },
+          );
+          expect(staleAddressOrders.single[0], 0);
+          final staleAddressSideEffects = await connection.execute(
+            Sql.named('''
+              SELECT
+                (SELECT count(*) FROM delivery_units unit
+                 JOIN customer_orders orders USING (order_id)
+                 WHERE orders.customer_account_id = @customerId
+                   AND orders.customer_cart_version = @cartVersion),
+                (SELECT count(*) FROM customer_order_events event
+                 JOIN customer_orders orders USING (order_id)
+                 WHERE orders.customer_account_id = @customerId
+                   AND orders.customer_cart_version = @cartVersion),
+                (SELECT count(*) FROM first_order_promotion_reservations
+                 WHERE customer_account_id = @customerId
+                   AND order_id IN (SELECT order_id FROM customer_orders
+                     WHERE customer_account_id = @customerId
+                       AND customer_cart_version = @cartVersion))
+            '''),
+            parameters: {
+              'customerId': raceCustomer.accountId,
+              'cartVersion': driftCart.version,
+            },
+          );
+          expect(staleAddressSideEffects.single.toList(), [0, 0, 0]);
+        } finally {
+          if (!continueConfirmation.isCompleted)
+            continueConfirmation.complete();
+          await closePostgresConnection(addressWriter);
+        }
+
+        // A pending request is tied to the policy revision at creation. A
+        // later policy change must require reapproval and reject quoting it.
+        final policyChangeCart =
+            await CustomerCustomCartService(repository: cartRepository).add(
+              customerAccountId: raceCustomer.accountId,
+              expectedVersion: driftCart.version,
+              sourceStoreName: 'Policy fixture shop',
+              itemDescription: 'Pending-price item',
+              quantity: 1,
+              customerNote: '',
+            );
+        final policyChangeLine = policyChangeCart.customLines.single;
+        final policyChangeRequest = await pricingService.create(
+          raceCustomer.accountId,
+          CheckoutPricingRequestCreateRequest(
+            expectedCartVersion: policyChangeCart.version,
+            customerAddressId: raceAddress.addressId,
+            reportCurrency: FxCurrency.LBP,
+            customLineIds: [policyChangeLine.customLineId],
+            idempotencyKey: 't058-policy-revision-request',
+          ),
+        );
+        await connection.execute('''
+          UPDATE checkout_policy_settings
+          SET revision = revision + 1,
+              settings = jsonb_set(settings, '{customItemPricingPolicy}', '"block_confirmation"'::jsonb),
+              updated_at = now()
+          WHERE settings_id = 1
+        ''');
+        await expectLater(
+          checkoutService.createQuote(
+            customerAccountId: raceCustomer.accountId,
+            expectedCartVersion: policyChangeCart.version,
+            customerAddressId: raceAddress.addressId,
+            reportCurrency: FxCurrency.LBP,
+            optionalCustomerFeeAccepted: false,
+            pricingRequestId: policyChangeRequest.request.requestId,
+            pricingRequestRevision: policyChangeRequest.request.revision,
+          ),
+          throwsA(isA<CustomerCheckoutUnknownCustomPriceException>()),
+        );
+        final pricingRequestState = await connection.execute(
+          Sql.named('''
+            SELECT status, settings_revision
+            FROM customer_checkout_pricing_requests
+            WHERE pricing_request_id = @requestId
+          '''),
+          parameters: {'requestId': policyChangeRequest.request.requestId},
+        );
+        expect(pricingRequestState.single.toList(), ['pending_pricing', 1]);
+        await connection.execute('''
+          UPDATE checkout_policy_settings
+          SET revision = revision + 1,
+              settings = jsonb_set(settings, '{customItemPricingPolicy}', '"pending_pricing"'::jsonb),
+              updated_at = now()
+          WHERE settings_id = 1
+        ''');
+        final reapprovedRequest = await pricingService.create(
+          raceCustomer.accountId,
+          CheckoutPricingRequestCreateRequest(
+            expectedCartVersion: policyChangeCart.version,
+            customerAddressId: raceAddress.addressId,
+            reportCurrency: FxCurrency.LBP,
+            customLineIds: [policyChangeLine.customLineId],
+            idempotencyKey: 't058-policy-revision-reapproved',
+          ),
+        );
+        expect(
+          reapprovedRequest.request.requestId,
+          isNot(policyChangeRequest.request.requestId),
+        );
+        final reapprovedSettingsRevision = await connection.execute(
+          Sql.named('''
+            SELECT settings_revision
+            FROM customer_checkout_pricing_requests
+            WHERE pricing_request_id = @requestId
+          '''),
+          parameters: {'requestId': reapprovedRequest.request.requestId},
+        );
+        expect(reapprovedSettingsRevision.single[0], 3);
+        final pricedReapproval = await pricingService.setPrice(
+          actorAccountId: pricingStaff.accountId,
+          requestId: reapprovedRequest.request.requestId,
+          customLineId: policyChangeLine.customLineId,
+          expectedRevision: 0,
+          unitPriceMinor: BigInt.from(250),
+          currency: FxCurrency.LBP,
+        );
+        final pricedReapprovalQuote = await checkoutService.createQuote(
+          customerAccountId: raceCustomer.accountId,
+          expectedCartVersion: policyChangeCart.version,
+          customerAddressId: raceAddress.addressId,
+          reportCurrency: FxCurrency.LBP,
+          optionalCustomerFeeAccepted: false,
+          pricingRequestId: reapprovedRequest.request.requestId,
+          pricingRequestRevision: pricedReapproval.revision,
+        );
+        await connection.execute('''
+          UPDATE checkout_policy_settings
+          SET revision = revision + 1,
+              settings = jsonb_set(settings, '{customItemPricingPolicy}', '"block_confirmation"'::jsonb),
+              updated_at = now()
+          WHERE settings_id = 1
+        ''');
+        await expectLater(
+          driftOrderService.confirmCustomerOrder(
+            raceCustomer.accountId,
+            CustomerOrderConfirmationRequest(
+              quoteId: pricedReapprovalQuote.quoteId,
+              expectedCartVersion: policyChangeCart.version,
+              customerAddressId: raceAddress.addressId,
+              settingsRevision: 3,
+              paymentMethod: CustomerPaymentMethod.cash_on_delivery,
+              paymentCurrency: FxCurrency.LBP,
+              deliveryTiming: const CustomerDeliveryTimingSelection.immediate(),
+              idempotencyKey: '00000000-0000-4000-8000-000000000065',
+              pricingRequestId: reapprovedRequest.request.requestId,
+              pricingRequestRevision: pricedReapproval.revision,
+            ),
+          ),
+          throwsA(
+            isA<CustomerOrderConflictException>().having(
+              (error) => error.code,
+              'code',
+              'settings_changed',
+            ),
+          ),
+        );
+
+        // Exercise a real DB-backed settings-source change in the exact gap
+        // after preflight validation and before the confirmation transaction.
+        final settingsDriftCart = await cartRepository.add(
+          customerAccountId: otherCustomer.accountId,
+          expectedVersion: 0,
+          input: CustomerCartLineInput(
+            storeId: storeId,
+            branchId: branchId,
+            productId: productId,
+            quantity: 1,
+          ),
+        );
+        final settingsDriftQuote = await checkoutService.createQuote(
+          customerAccountId: otherCustomer.accountId,
+          expectedCartVersion: settingsDriftCart.version,
+          customerAddressId: otherAddress.addressId,
+          reportCurrency: FxCurrency.LBP,
+          optionalCustomerFeeAccepted: false,
+        );
+        final settingsPreflightFinished = Completer<void>();
+        final continueSettingsConfirmation = Completer<void>();
+        final settingsBarrierOrderService = CustomerOrderService(
+          connection: connection,
+          checkoutRepository: CustomerCheckoutRepository(
+            connection: connection,
+            cartRepository: cartRepository,
+            addressRepository: addressRepository,
+          ),
+          quoteService: quoteService,
+          settingsRepository: settingsRepository,
+          afterPreflightValidation: () {
+            settingsPreflightFinished.complete();
+            return continueSettingsConfirmation.future;
+          },
+        );
+        final settingsWriter = await _connect(Platform.environment);
+        try {
+          await settingsWriter.execute('SET search_path TO "$schema"');
+          final confirmation = settingsBarrierOrderService.confirmCustomerOrder(
+            otherCustomer.accountId,
+            CustomerOrderConfirmationRequest(
+              quoteId: settingsDriftQuote.quoteId,
+              expectedCartVersion: settingsDriftCart.version,
+              customerAddressId: otherAddress.addressId,
+              settingsRevision: 4,
+              paymentMethod: CustomerPaymentMethod.cash_on_delivery,
+              paymentCurrency: FxCurrency.LBP,
+              deliveryTiming: const CustomerDeliveryTimingSelection.immediate(),
+              idempotencyKey: '00000000-0000-4000-8000-000000000066',
+            ),
+          );
+          await settingsPreflightFinished.future;
+          await settingsWriter.execute('''
+            UPDATE checkout_policy_settings
+            SET revision = revision + 1, updated_at = now()
+            WHERE settings_id = 1
+          ''');
+          continueSettingsConfirmation.complete();
+          await expectLater(
+            confirmation,
+            throwsA(
+              isA<CustomerOrderConflictException>().having(
+                (error) => error.code,
+                'code',
+                'settings_changed',
+              ),
+            ),
+          );
+          final settingsDriftOrders = await connection.execute(
+            Sql.named('''
+              SELECT count(*) FROM customer_orders
+              WHERE customer_account_id = @customerId
+                AND customer_cart_version = @cartVersion
+            '''),
+            parameters: {
+              'customerId': otherCustomer.accountId,
+              'cartVersion': settingsDriftCart.version,
+            },
+          );
+          expect(settingsDriftOrders.single[0], 0);
+        } finally {
+          if (!continueSettingsConfirmation.isCompleted) {
+            continueSettingsConfirmation.complete();
+          }
+          await closePostgresConnection(settingsWriter);
+        }
+
         final deliveryEmployee = await accounts.createAccount(
           roleKey: 'admin',
           status: 't058-delivery-employee-active',
@@ -1048,7 +1586,7 @@ void main() {
             token: 'fixture-delivery-employee',
           );
           expect(available.statusCode, HttpStatus.ok);
-          expect((available.body['orders'] as List).length, 1);
+          expect((available.body['orders'] as List).length, 2);
           expect(available.body.toString(), isNot(contains('merchant')));
         } finally {
           await deliveryServer.close(force: true);
@@ -1127,7 +1665,8 @@ final class _HttpResult {
   final Map<String, dynamic> body;
 }
 
-final class _CheckoutContextProvider implements QuoteContextProvider {
+final class _CheckoutContextProvider
+    implements QuoteContextProvider, TransactionalQuoteContextProvider {
   Map<String, PromotionFirstOrderEvidence> firstOrderEvidenceByKey = const {};
 
   @override
@@ -1143,17 +1682,35 @@ final class _CheckoutContextProvider implements QuoteContextProvider {
     customerSegmentKeys: const {},
     firstOrderEvidenceByKey: firstOrderEvidenceByKey,
   );
+
+  @override
+  Future<QuoteTrustedContext> resolveInTransaction({
+    required Session session,
+    required int customerAccountId,
+    required QuoteRequest request,
+  }) => resolve(customerAccountId: customerAccountId, request: request);
 }
 
-final class _ZeroPointsBalanceProvider implements QuotePointsBalanceProvider {
+final class _ZeroPointsBalanceProvider
+    implements
+        QuotePointsBalanceProvider,
+        TransactionalQuotePointsBalanceProvider {
   @override
   Future<BigInt> balanceForCustomer(int customerAccountId) async => BigInt.zero;
+
+  @override
+  Future<BigInt> balanceForCustomerInTransaction({
+    required Session session,
+    required int customerAccountId,
+  }) => balanceForCustomer(customerAccountId);
 }
 
-final class _CheckoutSourceProvider implements QuoteSourceProvider {
+final class _CheckoutSourceProvider
+    implements QuoteSourceProvider, TransactionalQuoteSourceProvider {
   QuoteRequest? lastRequest;
   int loadCount = 0;
   List<PromotionDefinitionVersion> promotions = const [];
+  Future<void> Function()? onTransactionLoad;
   @override
   Future<QuoteSourceBundle> load({
     required QuoteRequest request,
@@ -1188,6 +1745,16 @@ final class _CheckoutSourceProvider implements QuoteSourceProvider {
       publicVersionRefs: const {'fixturePriceVersion': 1},
       privateSnapshot: const {},
     );
+  }
+
+  @override
+  Future<QuoteSourceBundle> loadInTransaction({
+    required Session session,
+    required QuoteRequest request,
+    required QuoteTrustedContext context,
+  }) async {
+    await onTransactionLoad?.call();
+    return load(request: request, context: context);
   }
 }
 

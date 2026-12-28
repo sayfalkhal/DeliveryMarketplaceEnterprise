@@ -103,7 +103,7 @@ final class AuditEventStore {
     'rejected',
   };
 
-  final Connection _connection;
+  final dynamic _connection;
 
   Future<AuditEvent> append({
     int? actorAccountId,
