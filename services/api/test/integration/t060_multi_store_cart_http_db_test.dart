@@ -20,278 +20,364 @@ import 'package:delivery_marketplace_api/cart/customer_custom_cart_image_reposit
 import 'package:delivery_marketplace_api/cart/customer_custom_cart_image_service.dart';
 import 'package:delivery_marketplace_api/cart/customer_custom_cart_service.dart';
 import 'package:delivery_marketplace_api/cart/customer_cart_service.dart';
+import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_repository.dart';
+import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_service.dart';
+import 'package:delivery_marketplace_api/checkout/customer_checkout_quote_service.dart';
+import 'package:delivery_marketplace_api/checkout/customer_checkout_repository.dart';
+import 'package:delivery_marketplace_api/customer_addresses/customer_address.dart';
+import 'package:delivery_marketplace_api/customer_addresses/customer_address_repository.dart';
+import 'package:delivery_marketplace_api/customer_addresses/customer_address_service.dart';
 import 'package:delivery_marketplace_api/catalog/product_media/product_media_config.dart';
 import 'package:delivery_marketplace_api/database/migrations/runner.dart';
 import 'package:delivery_marketplace_api/database/postgres.dart';
 import 'package:delivery_marketplace_api/http/cart/customer_cart_routes.dart';
 import 'package:delivery_marketplace_api/http/cart/customer_custom_cart_routes.dart';
+import 'package:delivery_marketplace_api/http/customer_addresses/customer_addresses_routes.dart';
+import 'package:delivery_marketplace_api/http/customer_checkout/customer_checkout_routes.dart';
 import 'package:delivery_marketplace_api/http/server.dart';
+import 'package:delivery_marketplace_api/pricing/quotes/postgres_quote_context_provider.dart';
+import 'package:delivery_marketplace_api/pricing/quotes/postgres_quote_source_provider.dart';
+import 'package:delivery_marketplace_api/pricing/quotes/quote_repository.dart';
+import 'package:delivery_marketplace_api/pricing/quotes/quote_service.dart';
 import 'package:delivery_marketplace_api/storage/object_storage.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
 void main() {
-  test(
-    'customer HTTP cart keeps visible items from two stores isolated',
-    () async {
-      final connection = await _connect(Platform.environment);
-      final schema =
-          't060_multi_store_${pid}_${DateTime.now().microsecondsSinceEpoch}';
-      var schemaCreated = false;
-      HttpServer? server;
-      HttpClient? client;
-      ObjectStorageClient? objectStorage;
-      try {
-        await connection.execute('CREATE SCHEMA "$schema"');
-        schemaCreated = true;
-        await connection.execute('SET search_path TO "$schema"');
-        await applyMigrations(
+  test('customer HTTP cart keeps visible items from two stores isolated', () async {
+    final connection = await _connect(Platform.environment);
+    final schema =
+        't060_multi_store_${pid}_${DateTime.now().microsecondsSinceEpoch}';
+    var schemaCreated = false;
+    HttpServer? server;
+    HttpClient? client;
+    ObjectStorageClient? objectStorage;
+    try {
+      await connection.execute('CREATE SCHEMA "$schema"');
+      schemaCreated = true;
+      await connection.execute('SET search_path TO "$schema"');
+      await applyMigrations(
+        connection: connection,
+        migrationsDirectory: Directory('lib/database/migrations'),
+      );
+      final customer = await _customer(
+        connection,
+        't060-customer',
+        '+15550600101',
+      );
+      final other = await _customer(connection, 't060-other', '+15550600102');
+      final customerEligibility = AccountEligibilityPolicy(
+        eligibleStatusKeys: {'t060-customer', 't060-other'},
+      );
+      final employeeEligibility = EmployeeAuthenticationPolicy(
+        eligibleStatusKeys: {'t060-staff'},
+        maxAttempts: 4,
+        window: const Duration(minutes: 15),
+        rateLimitKey: List.filled(32, 7),
+      );
+      final sessions = SessionService(
+        connection: connection,
+        auditEvents: AuditEventStore(connection),
+        policy: const SessionPolicy(ttl: Duration(minutes: 5)),
+        customerEligibilityPolicy: customerEligibility,
+        employeeEligibilityPolicy: employeeEligibility,
+      );
+      final customerSession = (await sessions.createSession(
+        customer: VerifiedCustomerPhone(
+          accountId: customer,
+          phoneNumber: '+15550600101',
+        ),
+      ))!;
+      final otherSession = (await sessions.createSession(
+        customer: VerifiedCustomerPhone(
+          accountId: other,
+          phoneNumber: '+15550600102',
+        ),
+      ))!;
+      final addressRepository = CustomerAddressRepository(connection);
+      await addressRepository.createOwned(
+        customerAccountId: customer,
+        input: const CustomerAddressInput(
+          label: 'T060 address',
+          addressText: 'T060 integration address',
+          deliveryRegionKey: 't060-region',
+          latitude: null,
+          longitude: null,
+          locationSource: CustomerAddressLocationSource.manual,
+        ),
+      );
+      final first = await _catalogItem(
+        connection,
+        'First store',
+        'First product',
+      );
+      final second = await _catalogItem(
+        connection,
+        'Second store',
+        'Second product',
+      );
+      final service = CustomerCartService(CustomerCartRepository(connection));
+      final audit = AuditEventStore(connection);
+      final employeeCredentials = EmployeeCredentialsRepository(connection);
+      final passwordHasher = Argon2idPasswordHasher();
+      final employeeAuthentication = EmployeeAuthenticationService(
+        auditEvents: audit,
+        credentials: employeeCredentials,
+        passwordHasher: passwordHasher,
+        policy: employeeEligibility,
+        sessions: sessions,
+        clock: DateTime.now,
+      );
+      final authorization = AuthorizationService(
+        AuthorizationRepository(connection),
+      );
+      final adminAccounts = AdminAccountManagementService(
+        connection: connection,
+        auditEventStore: audit,
+        authorization: authorization,
+        employeeCredentialsRepository: employeeCredentials,
+        employeeAuthenticationPolicy: employeeEligibility,
+        passwordHasher: passwordHasher,
+        roleScreenKey: 'admin.roles',
+        roleResourceKey: 'role',
+        accountScreenKey: 'admin.accounts',
+        accountResourceKey: 'account',
+      );
+      final otpService = CustomerOtpService(
+        auditEvents: audit,
+        challenges: CustomerOtpChallenges(
           connection: connection,
-          migrationsDirectory: Directory('lib/database/migrations'),
-        );
-        final customer = await _customer(
-          connection,
-          't060-customer',
-          '+15550600101',
-        );
-        final other = await _customer(connection, 't060-other', '+15550600102');
-        final customerEligibility = AccountEligibilityPolicy(
-          eligibleStatusKeys: {'t060-customer', 't060-other'},
-        );
-        final employeeEligibility = EmployeeAuthenticationPolicy(
-          eligibleStatusKeys: {'t060-staff'},
-          maxAttempts: 4,
-          window: const Duration(minutes: 15),
-          rateLimitKey: List.filled(32, 7),
-        );
-        final sessions = SessionService(
-          connection: connection,
-          auditEvents: AuditEventStore(connection),
-          policy: const SessionPolicy(ttl: Duration(minutes: 5)),
-          customerEligibilityPolicy: customerEligibility,
-          employeeEligibilityPolicy: employeeEligibility,
-        );
-        final customerSession = (await sessions.createSession(
-          customer: VerifiedCustomerPhone(
-            accountId: customer,
-            phoneNumber: '+15550600101',
-          ),
-        ))!;
-        final otherSession = (await sessions.createSession(
-          customer: VerifiedCustomerPhone(
-            accountId: other,
-            phoneNumber: '+15550600102',
-          ),
-        ))!;
-        final first = await _catalogItem(
-          connection,
-          'First store',
-          'First product',
-        );
-        final second = await _catalogItem(
-          connection,
-          'Second store',
-          'Second product',
-        );
-        final service = CustomerCartService(CustomerCartRepository(connection));
-        final audit = AuditEventStore(connection);
-        final employeeCredentials = EmployeeCredentialsRepository(connection);
-        final passwordHasher = Argon2idPasswordHasher();
-        final employeeAuthentication = EmployeeAuthenticationService(
           auditEvents: audit,
-          credentials: employeeCredentials,
-          passwordHasher: passwordHasher,
-          policy: employeeEligibility,
-          sessions: sessions,
-          clock: DateTime.now,
-        );
-        final authorization = AuthorizationService(
-          AuthorizationRepository(connection),
-        );
-        final adminAccounts = AdminAccountManagementService(
+          hmacKey: utf8.encode('t060-test-only-otp-hmac-key-32-bytes'),
+          eligibilityPolicy: customerEligibility,
+          now: DateTime.now,
+        ),
+        transport: _NoopOtpTransport(),
+        policy: OtpPolicy(
+          validFor: const Duration(minutes: 5),
+          maxAttempts: 3,
+          codeLength: 6,
+          requestWindow: const Duration(minutes: 5),
+          maxRequests: 3,
+        ),
+        codeGenerator: SecureOtpCodeGenerator(),
+      );
+      objectStorage = ObjectStorageClient(
+        endpoint: Uri.parse('http://127.0.0.1:1'),
+        accessKeyId: 't060-test-only-access-key',
+        secretAccessKey: 't060-test-only-secret-key',
+      );
+      final customCartImages = CustomerCustomCartImageService(
+        repository: CustomerCustomCartImageRepository(connection),
+        objectStorage: objectStorage,
+        bucket: 't060-unused-image-bucket',
+        config: ProductMediaConfig(
+          maxInputBytes: 4096,
+          allowedMimeTypes: const {'image/png'},
+          maxDimension: 64,
+          jpegQuality: 50,
+          webpQuality: 50,
+          pngCompressionLevel: 9,
+        ),
+      );
+      final quoteService = QuoteService(
+        repository: QuoteRepository(connection),
+        contextProvider: PostgresQuoteContextProvider(connection),
+        sourceProvider: PostgresQuoteSourceProvider(connection),
+        pointsBalanceProvider: PostgresQuotePointsBalanceProvider(connection),
+      );
+      final settingsRepository = CheckoutPolicySettingsRepository(connection);
+      final checkoutService = CustomerCheckoutQuoteService(
+        repository: CustomerCheckoutRepository(
           connection: connection,
-          auditEventStore: audit,
+          cartRepository: CustomerCartRepository(connection),
+          addressRepository: addressRepository,
+        ),
+        quoteService: quoteService,
+        policySettings: CheckoutPolicySettingsService(
+          repository: settingsRepository,
           authorization: authorization,
-          employeeCredentialsRepository: employeeCredentials,
-          employeeAuthenticationPolicy: employeeEligibility,
-          passwordHasher: passwordHasher,
-          roleScreenKey: 'admin.roles',
-          roleResourceKey: 'role',
-          accountScreenKey: 'admin.accounts',
-          accountResourceKey: 'account',
-        );
-        final otpService = CustomerOtpService(
-          auditEvents: audit,
-          challenges: CustomerOtpChallenges(
-            connection: connection,
-            auditEvents: audit,
-            hmacKey: utf8.encode('t060-test-only-otp-hmac-key-32-bytes'),
-            eligibilityPolicy: customerEligibility,
-            now: DateTime.now,
+        ),
+      );
+      server = await startApiServer(
+        customerOtpService: otpService,
+        sessionService: sessions,
+        employeeAuthenticationService: employeeAuthentication,
+        adminAccountManagementService: adminAccounts,
+        customerCartRoutes: CustomerCartRoutes(service),
+        customerCustomCartRoutes: CustomerCustomCartRoutes(
+          customCart: CustomerCustomCartService(
+            repository: CustomerCartRepository(connection),
           ),
-          transport: _NoopOtpTransport(),
-          policy: OtpPolicy(
-            validFor: const Duration(minutes: 5),
-            maxAttempts: 3,
-            codeLength: 6,
-            requestWindow: const Duration(minutes: 5),
-            maxRequests: 3,
-          ),
-          codeGenerator: SecureOtpCodeGenerator(),
-        );
-        objectStorage = ObjectStorageClient(
-          endpoint: Uri.parse('http://127.0.0.1:1'),
-          accessKeyId: 't060-test-only-access-key',
-          secretAccessKey: 't060-test-only-secret-key',
-        );
-        final customCartImages = CustomerCustomCartImageService(
-          repository: CustomerCustomCartImageRepository(connection),
-          objectStorage: objectStorage,
-          bucket: 't060-unused-image-bucket',
-          config: ProductMediaConfig(
-            maxInputBytes: 4096,
-            allowedMimeTypes: const {'image/png'},
-            maxDimension: 64,
-            jpegQuality: 50,
-            webpQuality: 50,
-            pngCompressionLevel: 9,
-          ),
-        );
-        server = await startApiServer(
-          customerOtpService: otpService,
-          sessionService: sessions,
-          employeeAuthenticationService: employeeAuthentication,
-          adminAccountManagementService: adminAccounts,
-          customerCartRoutes: CustomerCartRoutes(service),
-          customerCustomCartRoutes: CustomerCustomCartRoutes(
-            customCart: CustomerCustomCartService(
-              repository: CustomerCartRepository(connection),
-            ),
-            images: customCartImages,
-          ),
-          allowInsecureHttpForTests: true,
-          port: 0,
-          address: InternetAddress.loopbackIPv4,
-        );
-        client = HttpClient();
-        final unauthenticated = await _send(
-          client,
-          server.port,
-          'GET',
-          '/api/customer/cart',
-          token: '',
-        );
-        expect(unauthenticated.statusCode, HttpStatus.unauthorized);
-        final firstAdded = await _send(
-          client,
-          server.port,
-          'POST',
-          '/api/customer/cart',
-          token: customerSession.token,
-          body: {
-            'expectedVersion': 0,
-            'storeId': first.storeId,
-            'branchId': first.branchId,
-            'productId': first.productId,
-            'quantity': 2,
-            'customerNote': 'first store item',
-          },
-        );
-        expect(firstAdded.statusCode, HttpStatus.ok);
-        expect(firstAdded.body['version'], 1);
-        final secondAdded = await _send(
-          client,
-          server.port,
-          'POST',
-          '/api/customer/cart',
-          token: customerSession.token,
-          body: {
-            'expectedVersion': 1,
-            'storeId': second.storeId,
-            'branchId': second.branchId,
-            'productId': second.productId,
-            'quantity': 1,
-            'customerNote': 'second store item',
-          },
-        );
-        expect(secondAdded.statusCode, HttpStatus.ok);
-        expect(secondAdded.body['version'], 2);
-        final lines = (secondAdded.body['lines'] as List).cast<Map>();
-        expect(lines, hasLength(2));
-        expect(lines.map((line) => line['storeId']).toSet(), {
-          first.storeId,
-          second.storeId,
-        });
-        expect(lines.map((line) => line['customerNote']).toSet(), {
-          'first store item',
-          'second store item',
-        });
+          images: customCartImages,
+        ),
+        customerAddressesRoutes: CustomerAddressesRoutes(
+          CustomerAddressService(addressRepository),
+        ),
+        customerCheckoutRoutes: CustomerCheckoutRoutes(checkoutService),
+        allowInsecureHttpForTests: true,
+        port: 0,
+        address: InternetAddress.loopbackIPv4,
+      );
+      client = HttpClient();
+      final unauthenticated = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/cart',
+        token: '',
+      );
+      expect(unauthenticated.statusCode, HttpStatus.unauthorized);
+      final firstAdded = await _send(
+        client,
+        server.port,
+        'POST',
+        '/api/customer/cart',
+        token: customerSession.token,
+        body: {
+          'expectedVersion': 0,
+          'storeId': first.storeId,
+          'branchId': first.branchId,
+          'productId': first.productId,
+          'quantity': 2,
+          'customerNote': 'first store item',
+        },
+      );
+      expect(firstAdded.statusCode, HttpStatus.ok);
+      expect(firstAdded.body['version'], 1);
+      final secondAdded = await _send(
+        client,
+        server.port,
+        'POST',
+        '/api/customer/cart',
+        token: customerSession.token,
+        body: {
+          'expectedVersion': 1,
+          'storeId': second.storeId,
+          'branchId': second.branchId,
+          'productId': second.productId,
+          'quantity': 1,
+          'customerNote': 'second store item',
+        },
+      );
+      expect(secondAdded.statusCode, HttpStatus.ok);
+      expect(secondAdded.body['version'], 2);
+      final lines = (secondAdded.body['lines'] as List).cast<Map>();
+      expect(lines, hasLength(2));
+      expect(lines.map((line) => line['storeId']).toSet(), {
+        first.storeId,
+        second.storeId,
+      });
+      expect(lines.map((line) => line['customerNote']).toSet(), {
+        'first store item',
+        'second store item',
+      });
 
-        final ownerRead = await _send(
-          client,
-          server.port,
-          'GET',
-          '/api/customer/cart',
-          token: customerSession.token,
-        );
-        final otherRead = await _send(
-          client,
-          server.port,
-          'GET',
-          '/api/customer/cart',
-          token: otherSession.token,
-        );
-        expect((ownerRead.body['lines'] as List), hasLength(2));
-        expect((otherRead.body['lines'] as List), isEmpty);
+      final ownerRead = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/cart',
+        token: customerSession.token,
+      );
+      final otherRead = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/cart',
+        token: otherSession.token,
+      );
+      expect((ownerRead.body['lines'] as List), hasLength(2));
+      expect((otherRead.body['lines'] as List), isEmpty);
 
-        final forgedPrice = await _send(
-          client,
-          server.port,
-          'POST',
-          '/api/customer/cart',
-          token: customerSession.token,
-          body: {
-            'expectedVersion': 2,
-            'storeId': first.storeId,
-            'branchId': first.branchId,
-            'productId': first.productId,
-            'quantity': 1,
-            'customerNote': '',
-            'unitPriceMinor': 1,
-          },
-        );
-        expect(forgedPrice.statusCode, HttpStatus.badRequest);
-        expect(
-          (await CustomerCartRepository(connection).read(customer)).version,
-          2,
-        );
-        final customAdded = await _send(
-          client,
-          server.port,
-          'POST',
-          '/api/customer/cart/custom-lines',
-          token: customerSession.token,
-          body: {
-            'expectedVersion': 2,
-            'sourceStoreName': 'Synthetic custom item',
-            'description': 'No image needed for this route-registration check',
-            'quantity': 1,
-            'customerNote': '',
-          },
-        );
-        expect(customAdded.statusCode, HttpStatus.ok);
-        expect(customAdded.body['version'], 3);
-        expect(customAdded.body['customLines'], hasLength(1));
-      } finally {
-        client?.close(force: true);
-        if (server != null) await server.close(force: true);
-        if (objectStorage != null) await objectStorage.close();
-        if (schemaCreated)
-          await connection.execute('DROP SCHEMA "$schema" CASCADE');
-        await closePostgresConnection(connection);
-      }
-    },
-  );
+      final forgedPrice = await _send(
+        client,
+        server.port,
+        'POST',
+        '/api/customer/cart',
+        token: customerSession.token,
+        body: {
+          'expectedVersion': 2,
+          'storeId': first.storeId,
+          'branchId': first.branchId,
+          'productId': first.productId,
+          'quantity': 1,
+          'customerNote': '',
+          'unitPriceMinor': 1,
+        },
+      );
+      expect(forgedPrice.statusCode, HttpStatus.badRequest);
+      expect(
+        (await CustomerCartRepository(connection).read(customer)).version,
+        2,
+      );
+      final customAdded = await _send(
+        client,
+        server.port,
+        'POST',
+        '/api/customer/cart/custom-lines',
+        token: customerSession.token,
+        body: {
+          'expectedVersion': 2,
+          'sourceStoreName': 'Synthetic custom item',
+          'description': 'No image needed for this route-registration check',
+          'quantity': 1,
+          'customerNote': '',
+        },
+      );
+      expect(customAdded.statusCode, HttpStatus.ok);
+      expect(customAdded.body['version'], 3);
+      expect(customAdded.body['customLines'], hasLength(1));
+      final customLine =
+          (customAdded.body['customLines'] as List).single as Map;
+      final customRemoved = await _send(
+        client,
+        server.port,
+        'DELETE',
+        '/api/customer/cart/custom-lines/${customLine['customLineId']}?expectedVersion=3',
+        token: customerSession.token,
+        body: const {},
+      );
+      expect(customRemoved.statusCode, HttpStatus.ok);
+      expect(customRemoved.body['version'], 4);
+      expect(customRemoved.body['customLines'], isEmpty);
+
+      final checkoutOptions = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/checkout/options',
+        token: customerSession.token,
+      );
+      final ownAddresses = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/addresses',
+        token: customerSession.token,
+      );
+      final checkoutCart = await _send(
+        client,
+        server.port,
+        'GET',
+        '/api/customer/cart',
+        token: customerSession.token,
+      );
+      expect(checkoutOptions.statusCode, HttpStatus.ok);
+      expect(ownAddresses.statusCode, HttpStatus.ok);
+      expect((ownAddresses.body['addresses'] as List), hasLength(1));
+      expect(checkoutCart.statusCode, HttpStatus.ok);
+      expect((checkoutCart.body['lines'] as List), hasLength(2));
+      expect((checkoutCart.body['customLines'] as List), isEmpty);
+    } finally {
+      client?.close(force: true);
+      if (server != null) await server.close(force: true);
+      if (objectStorage != null) await objectStorage.close();
+      if (schemaCreated)
+        await connection.execute('DROP SCHEMA "$schema" CASCADE');
+      await closePostgresConnection(connection);
+    }
+  });
 }
 
 Future<int> _customer(
