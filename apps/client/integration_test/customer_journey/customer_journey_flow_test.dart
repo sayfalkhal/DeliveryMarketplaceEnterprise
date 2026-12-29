@@ -518,10 +518,6 @@ void main() {
         (appliedCouponTile.trailing as Text).data,
         _moneyFromMinor(couponDiscountMinor, 'USD'),
       );
-      final checkoutScroll = find.descendant(
-        of: find.byKey(const Key('customer-checkout-screen')),
-        matching: find.byType(Scrollable),
-      );
       final validateQuoteButton = find.byKey(
         const Key('customer-checkout-validate-quote'),
       );
