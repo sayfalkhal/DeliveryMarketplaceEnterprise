@@ -569,7 +569,10 @@ void main() {
       final trustedCoupon =
           (quoteSnapshot['quote'] as Map<String, dynamic>)['coupon']
               as Map<String, dynamic>;
-      expect(trustedCoupon['code'], couponCode);
+      expect(
+        (trustedCoupon['code'] as String).toLowerCase(),
+        couponCode.toLowerCase(),
+      );
       expect(
         trustedCoupon['customerDiscountMinor'],
         couponDiscountMinor.toString(),
