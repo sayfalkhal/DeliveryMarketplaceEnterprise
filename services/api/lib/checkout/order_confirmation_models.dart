@@ -108,6 +108,7 @@ final class ConfirmedCustomerOrder {
     'paymentMethod': paymentMethod.name,
     'paymentStatus': paymentStatus,
     'deliveryTiming': deliveryTiming,
+    'snapshot': snapshot,
     'createdAtUtc': createdAtUtc.toUtc().toIso8601String(),
   };
 }

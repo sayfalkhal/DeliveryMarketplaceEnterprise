@@ -19,6 +19,7 @@ enum QuoteError {
   missingDeliveryQuantity,
   missingFxVersion,
   unsupportedCouponIntent,
+  invalidCoupon,
   unsupportedLoyaltyIntent,
   promotionEvaluationFailed,
   fundingUnavailable,
@@ -362,6 +363,7 @@ final class QuotePublicSnapshot {
     required this.totalMinor,
     required this.loyaltyPointsBalance,
     required Map<String, Object?> publicVersionRefs,
+    this.coupon,
   }) : itemLines = List.unmodifiable(itemLines),
        deliveryFeeLines = List.unmodifiable(deliveryFeeLines),
        promotions = List.unmodifiable(promotions),
@@ -376,6 +378,9 @@ final class QuotePublicSnapshot {
   final BigInt discountMinor;
   final BigInt totalMinor;
   final BigInt loyaltyPointsBalance;
+
+  /// Server-evaluated coupon details; null when no coupon was accepted.
+  final Map<String, Object?>? coupon;
   final Map<String, Object?> publicVersionRefs;
 
   factory QuotePublicSnapshot.fromJson(Map<String, Object?> json) =>
@@ -391,6 +396,9 @@ final class QuotePublicSnapshot {
         loyaltyPointsBalance: BigInt.parse(
           json['loyaltyPointsBalance'] as String? ?? '0',
         ),
+        coupon: json['coupon'] is Map
+            ? Map<String, Object?>.from(json['coupon']! as Map)
+            : null,
         publicVersionRefs: Map<String, Object?>.from(
           json['sourceVersions']! as Map,
         ),
@@ -406,8 +414,25 @@ final class QuotePublicSnapshot {
     'discountMinor': discountMinor.toString(),
     'totalMinor': totalMinor.toString(),
     'loyaltyPointsBalance': loyaltyPointsBalance.toString(),
+    'coupon': coupon,
     'sourceVersions': publicVersionRefs,
   };
+}
+
+final class QuoteCouponReservationDraft {
+  const QuoteCouponReservationDraft({
+    required this.code,
+    required this.couponId,
+    required this.promotionVersionId,
+    required this.atUtc,
+    required this.discountByCurrency,
+  });
+
+  final String code;
+  final int couponId;
+  final int promotionVersionId;
+  final DateTime atUtc;
+  final Map<String, String> discountByCurrency;
 }
 
 final class QuoteSnapshot {

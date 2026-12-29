@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:delivery_marketplace_api/accounts/account_repository.dart';
+import 'package:delivery_marketplace_api/audit/audit_event_store.dart';
 import 'package:delivery_marketplace_api/authorization/authorization_repository.dart';
 import 'package:delivery_marketplace_api/authorization/authorization_service.dart';
 import 'package:delivery_marketplace_api/auth/sessions/session_service.dart';
@@ -36,6 +37,10 @@ import 'package:delivery_marketplace_api/pricing/quotes/quote_models.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_repository.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_service.dart';
 import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_models.dart';
+import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_repository.dart';
+import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_models.dart';
+import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_repository.dart';
+import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_service.dart';
 import 'package:delivery_marketplace_api/promotions/customer/customer_promotion_context.dart';
 import 'package:delivery_marketplace_api/promotions/evaluation/promotion_evaluator_models.dart';
 import 'package:delivery_marketplace_api/promotions/funding/promotion_funding_attributor.dart';
@@ -43,7 +48,7 @@ import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
 void main() {
-  test('checkout quotes use owned cart/address, preserve version context, and block unknown prices', () async {
+  test('checkout quote confirmation preserves multi-key first-order reservations and rolls back failures', () async {
     final connection = await _connect(Platform.environment);
     final schema =
         't057_checkout_${pid}_${DateTime.now().microsecondsSinceEpoch}';
@@ -75,6 +80,14 @@ void main() {
       final otherCustomer = await accounts.createAccount(
         roleKey: 'customer',
         status: 't057-customer-active',
+      );
+      final raceCustomerA = await accounts.createAccount(
+        roleKey: 'customer',
+        status: 't060-coupon-race-customer-active',
+      );
+      final raceCustomerB = await accounts.createAccount(
+        roleKey: 'customer',
+        status: 't060-coupon-race-customer-active',
       );
       final addressRepository = CustomerAddressRepository(connection);
       final address = await addressRepository.createOwned(
@@ -110,11 +123,129 @@ void main() {
           locationSource: CustomerAddressLocationSource.manual,
         ),
       );
+      final raceAddressA = await addressRepository.createOwned(
+        customerAccountId: raceCustomerA.accountId,
+        input: const CustomerAddressInput(
+          label: 'Race A',
+          addressText: 'Race customer A address',
+          deliveryRegionKey: 'fixture-region',
+          latitude: null,
+          longitude: null,
+          locationSource: CustomerAddressLocationSource.manual,
+        ),
+      );
+      final raceAddressB = await addressRepository.createOwned(
+        customerAccountId: raceCustomerB.accountId,
+        input: const CustomerAddressInput(
+          label: 'Race B',
+          addressText: 'Race customer B address',
+          deliveryRegionKey: 'fixture-region',
+          latitude: null,
+          longitude: null,
+          locationSource: CustomerAddressLocationSource.manual,
+        ),
+      );
 
       final storeRows = await connection.execute(
         "INSERT INTO stores(name_ar,name_en,status,is_visible) VALUES ('متجر','Fixture store','open',TRUE) RETURNING store_id",
       );
       final storeId = storeRows.single[0] as int;
+      final couponAdmin = await accounts.createAccount(
+        roleKey: 'admin',
+        status: 't060-coupon-fixture-active',
+      );
+      // Promotion approval validates that configured regions exist in the DB.
+      await connection.execute(
+        Sql.named('''INSERT INTO store_branches
+          (store_id,address,latitude,longitude,phone,opening_hours,delivery_zone,is_visible)
+          VALUES (@storeId,'Other region fixture',33.9,35.5,
+                  '+15550000001','always','fixture-other-region',TRUE)'''),
+        parameters: {'storeId': storeId},
+      );
+      final auditEvents = AuditEventStore(connection);
+      final promotionDefinitions = PromotionDefinitionRepository(connection);
+      final couponPromotionVersionId = await _approvedCouponPromotion(
+        connection: connection,
+        definitions: promotionDefinitions,
+        auditEvents: auditEvents,
+        actorAccountId: couponAdmin.accountId,
+        storeId: storeId,
+      );
+      final couponPromotion = await promotionDefinitions.findByVersionId(
+        couponPromotionVersionId,
+      );
+      expect(couponPromotion, isNotNull);
+      final ineligiblePromotionVersionId = await _approvedCouponPromotion(
+        connection: connection,
+        definitions: promotionDefinitions,
+        auditEvents: auditEvents,
+        actorAccountId: couponAdmin.accountId,
+        storeId: storeId,
+        regionKey: 'fixture-other-region',
+      );
+      final ineligiblePromotion = await promotionDefinitions.findByVersionId(
+        ineligiblePromotionVersionId,
+      );
+      expect(ineligiblePromotion, isNotNull);
+      final couponRepository = PromotionCouponRepository(connection);
+      final couponService = PromotionCouponService(
+        repository: couponRepository,
+        definitions: promotionDefinitions,
+        authorization: AuthorizationService(
+          AuthorizationRepository(connection),
+        ),
+        auditEvents: auditEvents,
+      );
+      final validCoupon = await couponRepository.create(
+        PromotionCouponTerms(
+          promotionVersionId: couponPromotionVersionId,
+          code: 'fixture-checkout-coupon',
+          enabled: true,
+          startsAtUtc: DateTime.utc(2026, 12, 24),
+          endsAtUtc: DateTime.utc(2026, 12, 26),
+          maximumUses: 1,
+        ),
+      );
+      final expiredCoupon = await couponRepository.create(
+        PromotionCouponTerms(
+          promotionVersionId: couponPromotionVersionId,
+          code: 'fixture-expired-checkout-coupon',
+          enabled: true,
+          startsAtUtc: DateTime.utc(2026, 12, 23),
+          endsAtUtc: DateTime.utc(2026, 12, 24),
+          maximumUses: 1,
+        ),
+      );
+      final rollbackCoupon = await couponRepository.create(
+        PromotionCouponTerms(
+          promotionVersionId: couponPromotionVersionId,
+          code: 'fixture-rollback-checkout-coupon',
+          enabled: true,
+          startsAtUtc: DateTime.utc(2026, 12, 24),
+          endsAtUtc: DateTime.utc(2026, 12, 26),
+          maximumUses: null,
+        ),
+      );
+      final ineligibleCoupon = await couponRepository.create(
+        PromotionCouponTerms(
+          promotionVersionId: ineligiblePromotionVersionId,
+          code: 'fixture-ineligible-checkout-coupon',
+          enabled: true,
+          startsAtUtc: DateTime.utc(2026, 12, 24),
+          endsAtUtc: DateTime.utc(2026, 12, 26),
+          maximumUses: 1,
+        ),
+      );
+      final raceCoupon = await couponRepository.create(
+        PromotionCouponTerms(
+          promotionVersionId: couponPromotionVersionId,
+          code: 'fixture-race-checkout-coupon',
+          enabled: true,
+          startsAtUtc: DateTime.utc(2026, 12, 24),
+          endsAtUtc: DateTime.utc(2026, 12, 26),
+          maximumUses: 1,
+        ),
+      );
       final branchRows = await connection.execute(
         Sql.named('''INSERT INTO store_branches
           (store_id,address,latitude,longitude,phone,opening_hours,delivery_zone,is_visible)
@@ -174,6 +305,7 @@ void main() {
         customLinePriceSource: PostgresCheckoutCustomLinePriceSource(
           connection,
         ),
+        couponService: couponService,
       );
       final checkoutService = CustomerCheckoutQuoteService(
         repository: CustomerCheckoutRepository(
@@ -257,15 +389,15 @@ void main() {
         'reportCurrency': 'LBP',
         'optionalCustomerFeeAccepted': false,
       };
-      final unsupportedCoupon = await _send(
+      final invalidCoupon = await _send(
         client,
         base,
         'POST',
         '/api/customer/checkout/quote',
         body: {...createBody, 'couponCode': 'fixture-coupon'},
       );
-      expect(unsupportedCoupon.statusCode, HttpStatus.unprocessableEntity);
-      expect(unsupportedCoupon.body['error'], 'unsupported_intent');
+      expect(invalidCoupon.statusCode, HttpStatus.unprocessableEntity);
+      expect(invalidCoupon.body['error'], 'invalidCoupon');
       final unsupportedLoyalty = await _send(
         client,
         base,
@@ -274,7 +406,7 @@ void main() {
         body: {...createBody, 'loyaltyRedemptionRequested': true},
       );
       expect(unsupportedLoyalty.statusCode, HttpStatus.badRequest);
-      expect(sourceProvider.loadCount, 0);
+      expect(sourceProvider.loadCount, 1);
       final unsupportedIntentWrites = await connection.execute('''
         SELECT
           (SELECT count(*) FROM promotion_coupon_uses),
@@ -286,6 +418,9 @@ void main() {
         reason:
             'Unsupported coupon and loyalty intents must not consume value.',
       );
+      // Invalid coupon validation loads trusted sources before rejecting it;
+      // clear that observation so the injected-line assertion stays scoped.
+      sourceProvider.lastRequest = null;
 
       final injectedLines = await _send(
         client,
@@ -384,6 +519,7 @@ void main() {
             quantity: 1,
             customerNote: '',
           );
+      final sourceLoadCountBeforeUnknownPrice = sourceProvider.loadCount;
       final unknownPrice = await _send(
         client,
         base,
@@ -400,7 +536,7 @@ void main() {
       expect(unknownPrice.body['error'], 'custom_item_price_unknown');
       expect(
         sourceProvider.loadCount,
-        1,
+        sourceLoadCountBeforeUnknownPrice,
         reason:
             'Unknown custom items are rejected before reaching B05 pricing.',
       );
@@ -674,11 +810,83 @@ void main() {
         customerAddressId: address.addressId,
         reportCurrency: FxCurrency.LBP,
         optionalCustomerFeeAccepted: false,
+        couponCode: validCoupon.code,
       );
       contextProvider.firstOrderEvidenceByKey = {
         'fixture-first-order-benefit': PromotionFirstOrderEvidence.eligible,
+        'fixture-first-order-benefit-second':
+            PromotionFirstOrderEvidence.eligible,
       };
-      sourceProvider.promotions = [_firstOrderPromotion(productId)];
+      sourceProvider.promotions = [
+        _firstOrderPromotion(productId),
+        _firstOrderPromotion(
+          productId,
+          eligibilityKey: 'fixture-first-order-benefit-second',
+          promotionDefinitionId: 9002,
+          promotionVersionId: 9102,
+        ),
+        couponPromotion!,
+        ineligiblePromotion!,
+      ];
+      await expectLater(
+        quoteService.createQuote(
+          customerAccountId: customer.accountId,
+          request: QuoteRequest(
+            lines: customQuoteRequest.lines,
+            customLineIds: customQuoteRequest.customLineIds,
+            pricingRequestId: customQuoteRequest.pricingRequestId,
+            pricingRequestRevision: customQuoteRequest.pricingRequestRevision,
+            customerAddressId: customQuoteRequest.customerAddressId,
+            reportCurrency: customQuoteRequest.reportCurrency,
+            optionalCustomerFeeAccepted:
+                customQuoteRequest.optionalCustomerFeeAccepted,
+            couponCode: expiredCoupon.code,
+          ),
+        ),
+        throwsA(
+          isA<QuotePricingException>().having(
+            (error) => error.code,
+            'code',
+            QuoteError.invalidCoupon,
+          ),
+        ),
+      );
+      await expectLater(
+        quoteService.createQuote(
+          customerAccountId: customer.accountId,
+          request: QuoteRequest(
+            lines: customQuoteRequest.lines,
+            customLineIds: customQuoteRequest.customLineIds,
+            pricingRequestId: customQuoteRequest.pricingRequestId,
+            pricingRequestRevision: customQuoteRequest.pricingRequestRevision,
+            customerAddressId: customQuoteRequest.customerAddressId,
+            reportCurrency: customQuoteRequest.reportCurrency,
+            optionalCustomerFeeAccepted:
+                customQuoteRequest.optionalCustomerFeeAccepted,
+            couponCode: ineligibleCoupon.code,
+          ),
+        ),
+        throwsA(
+          isA<QuotePricingException>().having(
+            (error) => error.code,
+            'code',
+            QuoteError.invalidCoupon,
+          ),
+        ),
+      );
+      final baselineCustomQuote = await quoteService.createQuote(
+        customerAccountId: customer.accountId,
+        request: QuoteRequest(
+          lines: customQuoteRequest.lines,
+          customLineIds: customQuoteRequest.customLineIds,
+          pricingRequestId: customQuoteRequest.pricingRequestId,
+          pricingRequestRevision: customQuoteRequest.pricingRequestRevision,
+          customerAddressId: customQuoteRequest.customerAddressId,
+          reportCurrency: customQuoteRequest.reportCurrency,
+          optionalCustomerFeeAccepted:
+              customQuoteRequest.optionalCustomerFeeAccepted,
+        ),
+      );
       final customQuoteHttp = await _send(
         client,
         base,
@@ -691,6 +899,7 @@ void main() {
           'optionalCustomerFeeAccepted': false,
           'pricingRequestId': pricingRequestId,
           'pricingRequestRevision': 1,
+          'couponCode': validCoupon.code,
         },
       );
       expect(customQuoteHttp.statusCode, HttpStatus.created);
@@ -738,9 +947,32 @@ void main() {
           {'customLineId': customLine.customLineId, 'priceRevision': 1},
         ],
       );
-      expect(customQuote.publicSnapshot.promotions, [
-        containsPair('firstOrderEligibilityKey', 'fixture-first-order-benefit'),
-      ]);
+      expect(
+        customQuote.publicSnapshot.promotions,
+        containsAll([
+          containsPair(
+            'firstOrderEligibilityKey',
+            'fixture-first-order-benefit',
+          ),
+          containsPair(
+            'firstOrderEligibilityKey',
+            'fixture-first-order-benefit-second',
+          ),
+        ]),
+      );
+      final couponDiscount = BigInt.parse(
+        customQuote.publicSnapshot.coupon!['customerDiscountMinor']! as String,
+      );
+      expect(couponDiscount, greaterThan(BigInt.zero));
+      expect(
+        customQuote.publicSnapshot.discountMinor,
+        baselineCustomQuote.publicSnapshot.discountMinor + couponDiscount,
+        reason: 'The coupon contributes its discount exactly once.',
+      );
+      expect(
+        customQuote.publicSnapshot.totalMinor,
+        baselineCustomQuote.publicSnapshot.totalMinor - couponDiscount,
+      );
       await expectLater(
         quoteService.createQuote(
           customerAccountId: otherCustomer.accountId,
@@ -773,6 +1005,7 @@ void main() {
         ),
         quoteService: quoteService,
         settingsRepository: settingsRepository,
+        couponService: couponService,
       );
       final orderRoutes = CustomerOrderConfirmationRoutes(orderService);
       final historyService = CustomerOrderHistoryService(
@@ -871,6 +1104,38 @@ void main() {
           {false, true},
         );
         expect(concurrent.first.body.toString(), isNot(contains('merchant')));
+        final replayCouponReservation =
+            ((concurrent.first.body['order']
+                        as Map<String, dynamic>)['snapshot']
+                    as Map<String, dynamic>)['couponReservation']
+                as Map<String, dynamic>;
+        final replayOtherCouponReservation =
+            ((concurrent.last.body['order'] as Map<String, dynamic>)['snapshot']
+                    as Map<String, dynamic>)['couponReservation']
+                as Map<String, dynamic>;
+        expect(
+          replayOtherCouponReservation['couponUseId'],
+          replayCouponReservation['couponUseId'],
+        );
+        final couponUseCount = await connection.execute(
+          Sql.named('''SELECT count(*) FROM promotion_coupon_uses
+            WHERE coupon_id=@couponId AND status='reserved' '''),
+          parameters: {'couponId': validCoupon.couponId},
+        );
+        expect(couponUseCount.single[0], 1);
+        await expectLater(
+          quoteService.createQuote(
+            customerAccountId: customer.accountId,
+            request: customQuoteRequest,
+          ),
+          throwsA(
+            isA<QuotePricingException>().having(
+              (error) => error.code,
+              'code',
+              QuoteError.invalidCoupon,
+            ),
+          ),
+        );
 
         final changedReplay = await _send(
           client,
@@ -881,6 +1146,114 @@ void main() {
         );
         expect(changedReplay.statusCode, HttpStatus.conflict);
         expect(changedReplay.body['error'], 'idempotency_key_conflict');
+
+        // Two independently quoted customers race for a one-use coupon. Both
+        // previews are valid, but confirmation must reserve only one use.
+        contextProvider.firstOrderEvidenceByKey = const {};
+        sourceProvider.promotions = [couponPromotion];
+        final raceCartA = await cartRepository.add(
+          customerAccountId: raceCustomerA.accountId,
+          expectedVersion: 0,
+          input: CustomerCartLineInput(
+            storeId: storeId,
+            branchId: branchId,
+            productId: productId,
+            quantity: 1,
+          ),
+        );
+        final raceCartB = await cartRepository.add(
+          customerAccountId: raceCustomerB.accountId,
+          expectedVersion: 0,
+          input: CustomerCartLineInput(
+            storeId: storeId,
+            branchId: branchId,
+            productId: productId,
+            quantity: 1,
+          ),
+        );
+        final raceQuoteA = await checkoutService.createQuote(
+          customerAccountId: raceCustomerA.accountId,
+          expectedCartVersion: raceCartA.version,
+          customerAddressId: raceAddressA.addressId,
+          reportCurrency: FxCurrency.LBP,
+          optionalCustomerFeeAccepted: false,
+          couponCode: raceCoupon.code,
+        );
+        final raceQuoteB = await checkoutService.createQuote(
+          customerAccountId: raceCustomerB.accountId,
+          expectedCartVersion: raceCartB.version,
+          customerAddressId: raceAddressB.addressId,
+          reportCurrency: FxCurrency.LBP,
+          optionalCustomerFeeAccepted: false,
+          couponCode: raceCoupon.code,
+        );
+        Future<Object> raceConfirmation({
+          required int customerId,
+          required int addressId,
+          required int cartVersion,
+          required int quoteId,
+          required String idempotencyKey,
+        }) async {
+          try {
+            return await orderService.confirmCustomerOrder(
+              customerId,
+              CustomerOrderConfirmationRequest(
+                quoteId: quoteId,
+                expectedCartVersion: cartVersion,
+                customerAddressId: addressId,
+                settingsRevision: 1,
+                paymentMethod: CustomerPaymentMethod.cash_on_delivery,
+                paymentCurrency: FxCurrency.LBP,
+                deliveryTiming:
+                    const CustomerDeliveryTimingSelection.immediate(),
+                idempotencyKey: idempotencyKey,
+              ),
+            );
+          } catch (error) {
+            return error;
+          }
+        }
+
+        final racedConfirmations = await Future.wait([
+          raceConfirmation(
+            customerId: raceCustomerA.accountId,
+            addressId: raceAddressA.addressId,
+            cartVersion: raceCartA.version,
+            quoteId: raceQuoteA.quoteId,
+            idempotencyKey: '00000000-0000-4000-8000-000000000071',
+          ),
+          raceConfirmation(
+            customerId: raceCustomerB.accountId,
+            addressId: raceAddressB.addressId,
+            cartVersion: raceCartB.version,
+            quoteId: raceQuoteB.quoteId,
+            idempotencyKey: '00000000-0000-4000-8000-000000000072',
+          ),
+        ]);
+        expect(
+          racedConfirmations.whereType<CustomerOrderConfirmationResult>(),
+          hasLength(1),
+          reason:
+              'Race outcomes: ${racedConfirmations.map((r) => r is CustomerOrderConflictException ? '${r.runtimeType}: ${r.code}' : '${r.runtimeType}: $r').join(' | ')}',
+        );
+        final losingConfirmation = racedConfirmations
+            .whereType<CustomerOrderConflictException>()
+            .single;
+        expect(losingConfirmation.code, 'quote_changed');
+        final raceState = await connection.execute(
+          Sql.named('''SELECT
+              (SELECT count(*) FROM customer_orders
+               WHERE customer_account_id IN (@customerA,@customerB)),
+              (SELECT count(*) FROM promotion_coupon_uses
+               WHERE coupon_id=@couponId AND status='reserved')'''),
+          parameters: {
+            'customerA': raceCustomerA.accountId,
+            'customerB': raceCustomerB.accountId,
+            'couponId': raceCoupon.couponId,
+          },
+        );
+        expect(raceState.single.toList(), [1, 1]);
+
         final quoteReplay = await _send(
           client,
           orderBase,
@@ -894,6 +1267,20 @@ void main() {
         expect(quoteReplay.statusCode, HttpStatus.conflict);
         expect(quoteReplay.body['error'], 'quote_already_confirmed');
 
+        contextProvider.firstOrderEvidenceByKey = {
+          'fixture-first-order-benefit': PromotionFirstOrderEvidence.eligible,
+          'fixture-first-order-benefit-second':
+              PromotionFirstOrderEvidence.eligible,
+        };
+        sourceProvider.promotions = [
+          _firstOrderPromotion(productId),
+          _firstOrderPromotion(
+            productId,
+            eligibilityKey: 'fixture-first-order-benefit-second',
+            promotionDefinitionId: 9002,
+            promotionVersionId: 9102,
+          ),
+        ];
         final cartWithoutCustom = await cartRepository.removeCustomLine(
           customerAccountId: customer.accountId,
           expectedVersion: withCustomLine.version,
@@ -925,6 +1312,152 @@ void main() {
         expect(duplicateReservation.statusCode, HttpStatus.conflict);
         expect(duplicateReservation.body['error'], 'first_order_reserved');
 
+        // A different first-order eligibility key must not let the same
+        // customer reserve the benefit again on a later cart version/order.
+        final laterCart = await cartRepository.update(
+          customerAccountId: customer.accountId,
+          expectedVersion: cartWithoutCustom.version,
+          cartLineId: cartWithoutCustom.lines.single.cartLineId,
+          quantity: cartWithoutCustom.lines.single.quantity,
+          customerNote: cartWithoutCustom.lines.single.customerNote,
+        );
+        const secondFirstOrderKey = 'fixture-first-order-benefit-third';
+        contextProvider.firstOrderEvidenceByKey = {
+          'fixture-first-order-benefit': PromotionFirstOrderEvidence.ineligible,
+          secondFirstOrderKey: PromotionFirstOrderEvidence.eligible,
+        };
+        sourceProvider.promotions = [
+          _firstOrderPromotion(productId, eligibilityKey: secondFirstOrderKey),
+        ];
+        final secondKeyQuote = await checkoutService.createQuote(
+          customerAccountId: customer.accountId,
+          expectedCartVersion: laterCart.version,
+          customerAddressId: address.addressId,
+          reportCurrency: FxCurrency.LBP,
+          optionalCustomerFeeAccepted: false,
+        );
+        await expectLater(
+          orderService.confirmCustomerOrder(
+            customer.accountId,
+            CustomerOrderConfirmationRequest(
+              quoteId: secondKeyQuote.quoteId,
+              expectedCartVersion: laterCart.version,
+              customerAddressId: address.addressId,
+              settingsRevision: 1,
+              paymentMethod: CustomerPaymentMethod.cash_on_delivery,
+              paymentCurrency: FxCurrency.LBP,
+              deliveryTiming: const CustomerDeliveryTimingSelection.immediate(),
+              idempotencyKey: '00000000-0000-4000-8000-000000000061',
+            ),
+          ),
+          throwsA(
+            isA<CustomerOrderConflictException>().having(
+              (error) => error.code,
+              'code',
+              'first_order_reserved',
+            ),
+          ),
+        );
+
+        // Force a failure after first-order reservation insertion but before
+        // order completion. The transaction must roll back the order,
+        // reservation, reservation event, and reservation audit together.
+        final rollbackCart = await cartRepository.add(
+          customerAccountId: otherCustomer.accountId,
+          expectedVersion: 0,
+          input: CustomerCartLineInput(
+            storeId: storeId,
+            branchId: branchId,
+            productId: productId,
+            quantity: 1,
+          ),
+        );
+        const rollbackFirstOrderKey = 'fixture-first-order-rollback';
+        contextProvider.firstOrderEvidenceByKey = {
+          rollbackFirstOrderKey: PromotionFirstOrderEvidence.eligible,
+        };
+        sourceProvider.promotions = [
+          _firstOrderPromotion(
+            productId,
+            eligibilityKey: rollbackFirstOrderKey,
+          ),
+          couponPromotion,
+        ];
+        final rollbackQuote = await checkoutService.createQuote(
+          customerAccountId: otherCustomer.accountId,
+          expectedCartVersion: rollbackCart.version,
+          customerAddressId: otherAddress.addressId,
+          reportCurrency: FxCurrency.LBP,
+          optionalCustomerFeeAccepted: false,
+          couponCode: rollbackCoupon.code,
+        );
+        await connection.execute('''
+          CREATE FUNCTION fixture_fail_delivery_unit_insert() RETURNS trigger
+          LANGUAGE plpgsql AS \$\$
+          BEGIN
+            RAISE EXCEPTION 'fixture failure after first-order reservation';
+          END;
+          \$\$
+        ''');
+        await connection.execute('''
+          CREATE TRIGGER fixture_fail_delivery_unit_insert
+          BEFORE INSERT ON delivery_units
+          FOR EACH ROW EXECUTE FUNCTION fixture_fail_delivery_unit_insert()
+        ''');
+        try {
+          await expectLater(
+            orderService.confirmCustomerOrder(
+              otherCustomer.accountId,
+              CustomerOrderConfirmationRequest(
+                quoteId: rollbackQuote.quoteId,
+                expectedCartVersion: rollbackCart.version,
+                customerAddressId: otherAddress.addressId,
+                settingsRevision: 1,
+                paymentMethod: CustomerPaymentMethod.cash_on_delivery,
+                paymentCurrency: FxCurrency.LBP,
+                deliveryTiming:
+                    const CustomerDeliveryTimingSelection.immediate(),
+                idempotencyKey: '00000000-0000-4000-8000-000000000062',
+              ),
+            ),
+            throwsA(isA<ServerException>()),
+          );
+        } finally {
+          await connection.execute('''
+            DROP TRIGGER fixture_fail_delivery_unit_insert ON delivery_units
+          ''');
+          await connection.execute('''
+            DROP FUNCTION fixture_fail_delivery_unit_insert()
+          ''');
+        }
+        final rollbackCounts = await connection.execute(
+          Sql.named('''
+            SELECT
+              (SELECT count(*) FROM customer_orders
+               WHERE customer_account_id=@customerId),
+              (SELECT count(*) FROM delivery_units unit
+               JOIN customer_orders orders USING (order_id)
+               WHERE orders.customer_account_id=@customerId),
+              (SELECT count(*) FROM first_order_promotion_reservations
+               WHERE customer_account_id=@customerId),
+              (SELECT count(*) FROM first_order_promotion_reservation_events event
+               JOIN first_order_promotion_reservations reservation
+                 USING (reservation_id)
+               WHERE reservation.customer_account_id=@customerId),
+              (SELECT count(*) FROM audit_events
+               WHERE actor_account_id=@customerId
+                 AND operation_key='promotion.first_order.reserve')
+          '''),
+          parameters: {'customerId': otherCustomer.accountId},
+        );
+        expect(rollbackCounts.single.toList(), [0, 0, 0, 0, 0]);
+        final rolledBackCouponUses = await connection.execute(
+          Sql.named('''SELECT count(*) FROM promotion_coupon_uses
+            WHERE coupon_id=@couponId'''),
+          parameters: {'couponId': rollbackCoupon.couponId},
+        );
+        expect(rolledBackCouponUses.single[0], 0);
+
         final orderCounts = await connection.execute('''
           SELECT
             (SELECT count(*) FROM customer_orders),
@@ -933,18 +1466,19 @@ void main() {
             (SELECT count(*) FROM first_order_promotion_reservations),
             (SELECT count(*) FROM first_order_promotion_reservation_events)
         ''');
-        expect(orderCounts.single.toList(), [1, 1, 1, 1, 1]);
+        expect(orderCounts.single.toList(), [2, 2, 2, 2, 2]);
         final reservation = await connection.execute(
           Sql.named('''
             SELECT first_order_eligibility_key, status
             FROM first_order_promotion_reservations
             WHERE order_id = @orderId
+            ORDER BY first_order_eligibility_key
           '''),
           parameters: {'orderId': orderId},
         );
-        expect(reservation.single.toList(), [
-          'fixture-first-order-benefit',
-          'reserved',
+        expect(reservation.map((row) => row.toList()).toList(), [
+          ['fixture-first-order-benefit', 'reserved'],
+          ['fixture-first-order-benefit-second', 'reserved'],
         ]);
         final pricingState = await connection.execute(
           Sql.named('''
@@ -988,7 +1522,7 @@ void main() {
           'POST',
           '/api/customer/orders/$orderId/reorder',
           token: 'fixture-other',
-          body: {'expectedCartVersion': 0},
+          body: {'expectedCartVersion': rollbackCart.version},
         );
         expect(wrongOwnerReorder.statusCode, HttpStatus.notFound);
         final detailSnapshot =
@@ -1139,7 +1673,7 @@ void main() {
           SELECT (SELECT count(*) FROM customer_orders),
                  (SELECT count(*) FROM delivery_units)
         ''');
-        expect(postReorderCounts.single.toList(), [1, 1]);
+        expect(postReorderCounts.single.toList(), [2, 2]);
 
         // Clear the draft fixture, then race a multi-line reorder against a
         // cart edit from a second PostgreSQL connection. Exactly one operation
@@ -1437,6 +1971,9 @@ void main() {
           quantity: raceCart.lines.single.quantity,
           customerNote: raceCart.lines.single.customerNote,
         );
+        contextProvider.firstOrderEvidenceByKey = {
+          'fixture-first-order-benefit': PromotionFirstOrderEvidence.eligible,
+        };
         sourceProvider.promotions = const [];
         final driftQuote = await checkoutService.createQuote(
           customerAccountId: raceCustomer.accountId,
@@ -1718,7 +2255,7 @@ void main() {
         // after preflight validation and before the confirmation transaction.
         final settingsDriftCart = await cartRepository.add(
           customerAccountId: otherCustomer.accountId,
-          expectedVersion: 0,
+          expectedVersion: rollbackCart.version,
           input: CustomerCartLineInput(
             storeId: storeId,
             branchId: branchId,
@@ -1886,7 +2423,7 @@ void main() {
             token: 'fixture-delivery-employee',
           );
           expect(available.statusCode, HttpStatus.ok);
-          expect((available.body['orders'] as List).length, 2);
+          expect((available.body['orders'] as List).length, 3);
           expect(available.body.toString(), isNot(contains('merchant')));
         } finally {
           await deliveryServer.close(force: true);
@@ -1916,7 +2453,7 @@ void main() {
       );
       final stalePriceValidation = await quoteService.validateQuote(
         customerAccountId: customer.accountId,
-        quoteId: customQuote.quoteId,
+        quoteId: baselineCustomQuote.quoteId,
       );
       expect(stalePriceValidation.status, QuoteValidationStatus.stale);
       expect(stalePriceValidation.repriceRequired, isTrue);
@@ -1963,6 +2500,132 @@ final class _HttpResult {
   const _HttpResult(this.statusCode, this.body);
   final int statusCode;
   final Map<String, dynamic> body;
+}
+
+Future<int> _approvedCouponPromotion({
+  required Connection connection,
+  required PromotionDefinitionRepository definitions,
+  required AuditEventStore auditEvents,
+  required int actorAccountId,
+  required int storeId,
+  String? regionKey,
+}) async {
+  final definitionId = await definitions.transaction(
+    (transaction) => definitions.createDefinition(
+      transaction: transaction,
+      actorAccountId: actorAccountId,
+    ),
+  );
+  final startsAt = DateTime.utc(2026, 12, 24);
+  final version = await definitions.transaction(
+    (transaction) => definitions.createVersion(
+      transaction: transaction,
+      promotionDefinitionId: definitionId,
+      versionNumber: 1,
+      actorAccountId: actorAccountId,
+      terms: PromotionDefinitionTerms(
+        name: 'Fixture checkout coupon discount',
+        kind: PromotionKind.discount,
+        scopeKind: PromotionScopeKind.store,
+        scopeRefId: storeId,
+        valueKind: PromotionValueKind.percentage,
+        valueNumerator: BigInt.from(10),
+        valueDenominator: BigInt.from(100),
+        valueCurrency: null,
+        valueRoundingMode: FxRoundingMode.halfUp,
+        buyProductId: null,
+        buyQuantity: null,
+        getProductId: null,
+        getQuantity: null,
+        benefitKind: null,
+        benefitNumerator: null,
+        benefitDenominator: null,
+        benefitCurrency: null,
+        benefitRoundingMode: null,
+        enabled: true,
+        firstOrderEligibilityKey: null,
+        regionKey: regionKey,
+        customerSegmentKeys: const [],
+        minimumOrderMinor: null,
+        minimumOrderCurrency: null,
+        startsAtUtc: startsAt,
+        includeStart: true,
+        endsAtUtc: DateTime.utc(2026, 12, 26),
+        includeEnd: false,
+        fundingSource: PromotionFundingSource.platform,
+        fundingStoreId: null,
+        combinationRule: PromotionCombinationRule.combinable,
+      ),
+    ),
+  );
+  final requestAudit = await auditEvents.append(
+    actorAccountId: actorAccountId,
+    operationKey: 'admin.approval.request',
+    resultKey: 'success',
+  );
+  final approvalRows = await connection.execute(
+    Sql.named('''INSERT INTO sensitive_approval_requests
+      (operation_key,target_resource_key,target_record_key,requester_account_id,
+       operation_parameters,status,request_audit_event_id)
+      VALUES ('admin.promotions.definitions.activate',
+              'promotion.definition.version',@record,@requester,
+              jsonb_build_object('versionId',@versionId::BIGINT),
+              'pending',@audit)
+      RETURNING approval_id'''),
+    parameters: {
+      'record': version.promotionVersionId.toString(),
+      'requester': actorAccountId,
+      'versionId': version.promotionVersionId,
+      'audit': requestAudit.eventId,
+    },
+  );
+  final approvalId = approvalRows.single[0] as int;
+  final reviewAudit = await auditEvents.append(
+    actorAccountId: actorAccountId,
+    operationKey: 'admin.approval.review',
+    resultKey: 'approved',
+  );
+  final executionAudit = await auditEvents.append(
+    actorAccountId: actorAccountId,
+    operationKey: 'admin.promotions.definitions.activate',
+    resultKey: 'success',
+  );
+  return definitions.transaction((transaction) async {
+    await definitions.markPending(
+      transaction: transaction,
+      versionId: version.promotionVersionId,
+      approvalId: approvalId,
+    );
+    await transaction.execute(
+      Sql.named('''UPDATE sensitive_approval_requests
+        SET status='approved', reviewer_account_id=@reviewer,
+            reviewed_at=@reviewedAt, review_audit_event_id=@reviewAudit
+        WHERE approval_id=@approvalId AND status='pending' '''),
+      parameters: {
+        'reviewer': actorAccountId,
+        'reviewedAt': startsAt,
+        'reviewAudit': reviewAudit.eventId,
+        'approvalId': approvalId,
+      },
+    );
+    final approved = await definitions.markApproved(
+      transaction: transaction,
+      versionId: version.promotionVersionId,
+      approvalId: approvalId,
+    );
+    await transaction.execute(
+      Sql.named('''UPDATE sensitive_approval_requests
+        SET status='consumed', execution_audit_event_id=@executionAudit,
+            executed_at=@executedAt
+        WHERE approval_id=@approvalId AND status='approved' '''),
+      parameters: {
+        'executionAudit': executionAudit.eventId,
+        'executedAt': startsAt,
+        'approvalId': approvalId,
+      },
+    );
+    return approved!.promotionVersionId;
+  });
 }
 
 final class _CheckoutContextProvider
@@ -2058,47 +2721,51 @@ final class _CheckoutSourceProvider
   }
 }
 
-PromotionDefinitionVersion _firstOrderPromotion(int productId) =>
-    PromotionDefinitionVersion(
-      promotionDefinitionId: 9001,
-      promotionVersionId: 9101,
-      versionNumber: 1,
-      name: 'Fixture first order',
-      kind: PromotionKind.discount,
-      scopeKind: PromotionScopeKind.product,
-      scopeRefId: productId,
-      valueKind: PromotionValueKind.percentage,
-      valueNumerator: BigInt.from(10),
-      valueDenominator: BigInt.from(100),
-      valueCurrency: null,
-      valueRoundingMode: FxRoundingMode.halfUp,
-      buyProductId: null,
-      buyQuantity: null,
-      getProductId: null,
-      getQuantity: null,
-      benefitKind: null,
-      benefitNumerator: null,
-      benefitDenominator: null,
-      benefitCurrency: null,
-      benefitRoundingMode: null,
-      enabled: true,
-      firstOrderEligibilityKey: 'fixture-first-order-benefit',
-      regionKey: 'fixture-region',
-      customerSegmentKeys: const [],
-      minimumOrderMinor: null,
-      minimumOrderCurrency: null,
-      startsAtUtc: DateTime.utc(2026, 1, 1),
-      includeStart: true,
-      endsAtUtc: null,
-      includeEnd: null,
-      fundingSource: PromotionFundingSource.platform,
-      fundingStoreId: null,
-      combinationRule: PromotionCombinationRule.combinable,
-      state: PromotionState.approved,
-      approvalId: 9001,
-      createdByAccountId: 1,
-      createdAtUtc: DateTime.utc(2026, 1, 1),
-    );
+PromotionDefinitionVersion _firstOrderPromotion(
+  int productId, {
+  String eligibilityKey = 'fixture-first-order-benefit',
+  int promotionDefinitionId = 9001,
+  int promotionVersionId = 9101,
+}) => PromotionDefinitionVersion(
+  promotionDefinitionId: promotionDefinitionId,
+  promotionVersionId: promotionVersionId,
+  versionNumber: 1,
+  name: 'Fixture first order',
+  kind: PromotionKind.discount,
+  scopeKind: PromotionScopeKind.product,
+  scopeRefId: productId,
+  valueKind: PromotionValueKind.percentage,
+  valueNumerator: BigInt.from(10),
+  valueDenominator: BigInt.from(100),
+  valueCurrency: null,
+  valueRoundingMode: FxRoundingMode.halfUp,
+  buyProductId: null,
+  buyQuantity: null,
+  getProductId: null,
+  getQuantity: null,
+  benefitKind: null,
+  benefitNumerator: null,
+  benefitDenominator: null,
+  benefitCurrency: null,
+  benefitRoundingMode: null,
+  enabled: true,
+  firstOrderEligibilityKey: eligibilityKey,
+  regionKey: 'fixture-region',
+  customerSegmentKeys: const [],
+  minimumOrderMinor: null,
+  minimumOrderCurrency: null,
+  startsAtUtc: DateTime.utc(2026, 1, 1),
+  includeStart: true,
+  endsAtUtc: null,
+  includeEnd: null,
+  fundingSource: PromotionFundingSource.platform,
+  fundingStoreId: null,
+  combinationRule: PromotionCombinationRule.combinable,
+  state: PromotionState.approved,
+  approvalId: 9001,
+  createdByAccountId: 1,
+  createdAtUtc: DateTime.utc(2026, 1, 1),
+);
 
 FxRateVersion _fx() => FxRateVersion(
   fxRateVersionId: 701,

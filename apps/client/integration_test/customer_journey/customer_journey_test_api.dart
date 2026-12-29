@@ -57,6 +57,8 @@ final class CustomerJourneyTestApi {
       'productId',
       'offerName',
       'promotionVersionId',
+      'couponCode',
+      'couponDiscountMinor',
       'customLine',
     }) {
       if (decoded[key] == null)
@@ -110,6 +112,11 @@ final class CustomerJourneyTestApi {
         decoded['addressText'] is! String ||
         decoded['offerName'] is! String ||
         decoded['promotionVersionId'] is! int ||
+        decoded['couponCode'] is! String ||
+        (decoded['couponCode'] as String).trim().isEmpty ||
+        decoded['couponDiscountMinor'] is! String ||
+        int.tryParse(decoded['couponDiscountMinor'] as String) == null ||
+        int.parse(decoded['couponDiscountMinor'] as String) <= 0 ||
         decoded['customLine'] is! Map<String, dynamic>) {
       throw const FormatException('T060 fixture has invalid journey fields.');
     }

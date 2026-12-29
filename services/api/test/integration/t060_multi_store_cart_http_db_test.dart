@@ -43,6 +43,9 @@ import 'package:delivery_marketplace_api/pricing/quotes/postgres_quote_context_p
 import 'package:delivery_marketplace_api/pricing/quotes/postgres_quote_source_provider.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_repository.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_service.dart';
+import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_repository.dart';
+import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_service.dart';
+import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_repository.dart';
 import 'package:delivery_marketplace_api/storage/object_storage.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
@@ -184,11 +187,18 @@ void main() {
           pngCompressionLevel: 9,
         ),
       );
+      final couponService = PromotionCouponService(
+        repository: PromotionCouponRepository(connection),
+        definitions: PromotionDefinitionRepository(connection),
+        authorization: authorization,
+        auditEvents: audit,
+      );
       final quoteService = QuoteService(
         repository: QuoteRepository(connection),
         contextProvider: PostgresQuoteContextProvider(connection),
         sourceProvider: PostgresQuoteSourceProvider(connection),
         pointsBalanceProvider: PostgresQuotePointsBalanceProvider(connection),
+        couponService: couponService,
       );
       final settingsRepository = CheckoutPolicySettingsRepository(connection);
       final checkoutRepository = CustomerCheckoutRepository(
@@ -209,6 +219,7 @@ void main() {
         checkoutRepository: checkoutRepository,
         quoteService: quoteService,
         settingsRepository: settingsRepository,
+        couponService: couponService,
       );
       final historyRoutes = CustomerOrderHistoryRoutes(
         CustomerOrderHistoryService(

@@ -476,6 +476,16 @@ void main() {
         find.byKey(const Key('customer-checkout-delivery-timing')),
         'فوري',
       );
+      final couponCode = api.fixture['couponCode'] as String;
+      final couponDiscountMinor = BigInt.parse(
+        api.fixture['couponDiscountMinor'] as String,
+      );
+      final couponCodeField = find.byKey(
+        const Key('customer-checkout-coupon-code'),
+      );
+      await tester.ensureVisible(couponCodeField);
+      await tester.enterText(couponCodeField, couponCode);
+      await tester.pumpAndSettle();
       final requestQuoteButton = find.byKey(
         const Key('customer-checkout-request-quote'),
       );
@@ -485,7 +495,17 @@ void main() {
       );
       await tester.tap(requestQuoteButton);
       await _waitForQuoteReview(tester);
-      expect(find.text('USD 1.25'), findsOneWidget);
+      expect(find.text('USD 1.25'), findsNWidgets(2));
+      final couponRow = find.byKey(
+        const Key('customer-checkout-coupon-applied'),
+      );
+      expect(couponRow, findsOneWidget);
+      final appliedCouponTile = tester.widget<ListTile>(couponRow);
+      expect((appliedCouponTile.title as Text).data, contains(couponCode));
+      expect(
+        (appliedCouponTile.trailing as Text).data,
+        _moneyFromMinor(couponDiscountMinor, 'USD'),
+      );
       final checkoutScroll = find.descendant(
         of: find.byKey(const Key('customer-checkout-screen')),
         matching: find.byType(Scrollable),
@@ -516,6 +536,45 @@ void main() {
         tester,
         find.byKey(const Key('customer-checkout-confirmed-order')),
       );
+      final confirmedHistory = await tester.runAsync(
+        () =>
+            customerClient.getJson('/api/customer/orders', authenticated: true),
+      );
+      expect(confirmedHistory, isNotNull);
+      final confirmedRows = confirmedHistory!['orders'] as List;
+      expect(confirmedRows, hasLength(1));
+      final confirmedOrderId =
+          (confirmedRows.single as Map<String, dynamic>)['orderId'] as int;
+      final confirmedDetail = await tester.runAsync(
+        () => customerClient.getJson(
+          '/api/customer/orders/$confirmedOrderId',
+          authenticated: true,
+        ),
+      );
+      expect(confirmedDetail, isNotNull);
+      final confirmedOrder = confirmedDetail!['order'] as Map<String, dynamic>;
+      final orderSnapshot = confirmedOrder['snapshot'] as Map<String, dynamic>;
+      final quoteSnapshot = orderSnapshot['quote'] as Map<String, dynamic>;
+      final trustedCoupon =
+          (quoteSnapshot['quote'] as Map<String, dynamic>)['coupon']
+              as Map<String, dynamic>;
+      expect(trustedCoupon['code'], couponCode);
+      expect(
+        trustedCoupon['customerDiscountMinor'],
+        couponDiscountMinor.toString(),
+      );
+      final reservation =
+          orderSnapshot['couponReservation'] as Map<String, dynamic>;
+      expect(reservation['couponUseId'], greaterThan(0));
+      expect(
+        reservation['promotionVersionId'],
+        trustedCoupon['promotionVersionId'],
+      );
+      expect(reservation['operationReference'], isA<String>());
+      expect((reservation['operationReference'] as String).trim(), isNotEmpty);
+      expect(reservation['status'], 'reserved');
+      final reservedDiscounts = reservation['discountByCurrency'] as Map;
+      expect(reservedDiscounts['USD'], couponDiscountMinor.toString());
       await _popMaterialRoute(
         tester,
         find.byKey(const Key('customer-checkout-screen')),
@@ -591,6 +650,15 @@ void main() {
     skip: setup == null,
     timeout: const Timeout(Duration(minutes: 5)),
   );
+}
+
+String _moneyFromMinor(BigInt minor, String currency) {
+  if (currency == 'USD') {
+    final digits = minor.toString().padLeft(3, '0');
+    final splitAt = digits.length - 2;
+    return '$currency ${digits.substring(0, splitAt)}.${digits.substring(splitAt)}';
+  }
+  return '$currency ${minor.toString()}';
 }
 
 Future<void> _waitFor(WidgetTester tester, Finder finder) async {
