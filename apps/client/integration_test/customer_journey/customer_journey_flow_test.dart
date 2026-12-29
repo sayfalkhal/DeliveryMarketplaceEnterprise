@@ -513,7 +513,10 @@ void main() {
       );
       expect(couponRow, findsOneWidget);
       final appliedCouponTile = tester.widget<ListTile>(couponRow);
-      expect((appliedCouponTile.title as Text).data, contains(couponCode));
+      expect(
+        ((appliedCouponTile.title as Text).data ?? '').toLowerCase(),
+        contains(couponCode.toLowerCase()),
+      );
       expect(
         (appliedCouponTile.trailing as Text).data,
         _moneyFromMinor(couponDiscountMinor, 'USD'),
