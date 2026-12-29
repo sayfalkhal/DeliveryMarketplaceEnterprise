@@ -728,9 +728,9 @@ Future<void> _waitForCount(
 
 Future<void> _waitForCheckoutReady(WidgetTester tester) async {
   final checkoutScreen = find.byKey(const Key('customer-checkout-screen'));
-  final quoteButton = find.descendant(
+  final addressSelector = find.descendant(
     of: checkoutScreen,
-    matching: find.byKey(const Key('customer-checkout-request-quote')),
+    matching: find.byKey(const Key('customer-checkout-address')),
   );
   final retryButton = find.descendant(
     of: checkoutScreen,
@@ -738,24 +738,12 @@ Future<void> _waitForCheckoutReady(WidgetTester tester) async {
   );
   for (var i = 0; i < 150; i++) {
     await tester.pump(const Duration(milliseconds: 100));
-    if (quoteButton.evaluate().isNotEmpty) return;
+    if (addressSelector.evaluate().isNotEmpty) return;
     if (retryButton.evaluate().isNotEmpty) {
       throw StateError(
         'Checkout load failed: '
         '${_visibleCheckoutTextSummary(tester, checkoutScreen)}',
       );
-    }
-    final scrollable = find.descendant(
-      of: checkoutScreen,
-      matching: find.byType(Scrollable),
-    );
-    if (scrollable.evaluate().isNotEmpty) {
-      await tester.scrollUntilVisible(
-        quoteButton,
-        250,
-        scrollable: scrollable.first,
-      );
-      if (quoteButton.evaluate().isNotEmpty) return;
     }
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
