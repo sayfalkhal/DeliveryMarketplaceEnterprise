@@ -151,7 +151,7 @@ void main() {
           customerAccountId: customer.accountId,
           request: _request(couponCode: 'fixture-coupon'),
         ),
-        throwsA(isA<QuoteUnsupportedIntentException>()),
+        throwsA(isA<QuotePricingException>()),
       );
       await expectLater(
         service.createQuote(

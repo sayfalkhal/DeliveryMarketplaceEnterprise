@@ -745,6 +745,18 @@ Future<void> _waitForCheckoutReady(WidgetTester tester) async {
         '${_visibleCheckoutTextSummary(tester, checkoutScreen)}',
       );
     }
+    final scrollable = find.descendant(
+      of: checkoutScreen,
+      matching: find.byType(Scrollable),
+    );
+    if (scrollable.evaluate().isNotEmpty) {
+      await tester.scrollUntilVisible(
+        quoteButton,
+        250,
+        scrollable: scrollable.first,
+      );
+      if (quoteButton.evaluate().isNotEmpty) return;
+    }
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
