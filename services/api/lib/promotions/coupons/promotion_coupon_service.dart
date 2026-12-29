@@ -9,6 +9,11 @@ import 'package:delivery_marketplace_api/promotions/evaluation/promotion_evaluat
 import 'package:delivery_marketplace_api/promotions/evaluation/promotion_evaluator_models.dart';
 import 'package:postgres/postgres.dart';
 
+typedef PromotionCouponCheckoutResolution = ({
+  PromotionCouponDefinition coupon,
+  PromotionDefinitionVersion promotion,
+});
+
 class PromotionCouponService {
   PromotionCouponService({
     required PromotionCouponRepository repository,
@@ -26,6 +31,47 @@ class PromotionCouponService {
   final PromotionDefinitionRepository _definitions;
   final AuthorizationService _authorization;
   final AuditEventStore _auditEvents;
+
+  /// Returns all promotion versions whose benefits require a coupon code.
+  /// Quote calculation uses this to prevent coupon-only benefits from being
+  /// applied as an automatic offer when no code was submitted.
+  Future<Set<int>> couponPromotionVersionIds({Session? session}) =>
+      _repository.listPromotionVersionIds(session: session);
+
+  /// Resolves a customer-entered coupon against trusted database state.
+  /// This is an internal quote operation, not a public authorization bypass.
+  Future<PromotionCouponCheckoutResolution> resolveForCheckout({
+    required String code,
+    required DateTime atUtc,
+    Session? session,
+  }) async {
+    _validateInstant(atUtc);
+    final canonicalCode = _canonicalCode(code);
+    if (canonicalCode.isEmpty) {
+      throw const PromotionCouponValidationException();
+    }
+    final coupon = await _repository.getByCode(canonicalCode, session: session);
+    if (coupon == null) throw const PromotionCouponNotFoundException();
+    if (!coupon.enabled ||
+        atUtc.isBefore(coupon.startsAtUtc) ||
+        (coupon.endsAtUtc != null && !atUtc.isBefore(coupon.endsAtUtc!))) {
+      throw const PromotionCouponNotEligibleException();
+    }
+    if (coupon.remainingUses == 0) {
+      throw const PromotionCouponExhaustedException();
+    }
+    final promotion = await _definitions.findByVersionId(
+      coupon.promotionVersionId,
+      session: session,
+    );
+    if (promotion == null ||
+        !promotion.enabled ||
+        promotion.state != PromotionState.approved ||
+        !_versionIsEffective(promotion, atUtc)) {
+      throw const PromotionCouponPromotionInactiveException();
+    }
+    return (coupon: coupon, promotion: promotion);
+  }
 
   Future<List<PromotionCouponDefinition>> list(int actorAccountId) async {
     await _require(actorAccountId, AuthorizationAction.view);
@@ -199,7 +245,36 @@ class PromotionCouponService {
     required String idempotencyKey,
     required String operationReference,
     required PromotionEvaluationInput evaluationInput,
+    Session? session,
+  }) => session == null
+      ? _repository.transaction(
+          (transaction) => _reserveUseInTransaction(
+            session: transaction,
+            code: code,
+            atUtc: atUtc,
+            idempotencyKey: idempotencyKey,
+            operationReference: operationReference,
+            evaluationInput: evaluationInput,
+          ),
+        )
+      : _reserveUseInTransaction(
+          session: session,
+          code: code,
+          atUtc: atUtc,
+          idempotencyKey: idempotencyKey,
+          operationReference: operationReference,
+          evaluationInput: evaluationInput,
+        );
+
+  Future<PromotionCouponUse> _reserveUseInTransaction({
+    required Session session,
+    required String code,
+    required DateTime atUtc,
+    required String idempotencyKey,
+    required String operationReference,
+    required PromotionEvaluationInput evaluationInput,
   }) async {
+    await _lockCouponUseTables(session);
     _validateInstant(atUtc);
     final canonicalCode = _canonicalCode(code);
     _validateReference(idempotencyKey, 'idempotencyKey');
@@ -208,16 +283,18 @@ class PromotionCouponService {
         !evaluationInput.atUtc.isAtSameMomentAs(atUtc)) {
       throw const PromotionCouponValidationException();
     }
-    final coupon = await _repository.getByCode(canonicalCode);
+    final coupon = await _repository.getByCode(canonicalCode, session: session);
     if (coupon == null) throw const PromotionCouponNotFoundException();
     final existingUse = await _repository.findExistingUse(
       couponId: coupon.couponId,
       idempotencyKey: idempotencyKey.trim(),
       operationReference: operationReference.trim(),
+      session: session,
     );
     if (existingUse != null) return existingUse;
     final version = await _definitions.findByVersionId(
       coupon.promotionVersionId,
+      session: session,
     );
     if (version == null ||
         !version.enabled ||
@@ -249,11 +326,55 @@ class PromotionCouponService {
         idempotencyKey: idempotencyKey.trim(),
         operationReference: operationReference.trim(),
         discountByCurrency: discountSnapshot,
+        session: session,
       );
     } on PromotionCouponNotEligibleException {
       rethrow;
     }
   }
+
+  /// Reserves an already evaluated quote coupon inside the caller's order
+  /// transaction. The quote service supplies the server-calculated discount;
+  /// this method re-resolves and locks the coupon before recording its use.
+  Future<PromotionCouponUse> reserveCalculatedUseInTransaction({
+    required Session session,
+    required String code,
+    required DateTime atUtc,
+    required String idempotencyKey,
+    required String operationReference,
+    required int promotionVersionId,
+    required Map<String, String> discountByCurrency,
+  }) async {
+    await _lockCouponUseTables(session);
+    _validateInstant(atUtc);
+    _validateReference(idempotencyKey, 'idempotencyKey');
+    _validateReference(operationReference, 'operationReference');
+    final resolved = await resolveForCheckout(
+      code: code,
+      atUtc: atUtc,
+      session: session,
+    );
+    if (resolved.promotion.promotionVersionId != promotionVersionId ||
+        discountByCurrency.isEmpty ||
+        discountByCurrency.values.any(
+          (value) => BigInt.tryParse(value) == null,
+        )) {
+      throw const PromotionCouponNotEligibleException();
+    }
+    return _repository.reserveUse(
+      couponId: resolved.coupon.couponId,
+      promotionVersionId: promotionVersionId,
+      atUtc: atUtc,
+      idempotencyKey: idempotencyKey.trim(),
+      operationReference: operationReference.trim(),
+      discountByCurrency: discountByCurrency,
+      session: session,
+    );
+  }
+
+  Future<void> _lockCouponUseTables(Session session) => session.execute('''
+    LOCK TABLE promotion_coupons, promotion_coupon_uses IN EXCLUSIVE MODE
+  ''');
 
   Future<PromotionCouponUse> consumeUse({
     required int couponUseId,

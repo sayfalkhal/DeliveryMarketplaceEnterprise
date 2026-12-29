@@ -217,6 +217,7 @@ final class CustomerCheckoutQuote {
     required this.deliveryFeeMinor,
     required this.discountMinor,
     required this.totalMinor,
+    this.coupon,
   });
 
   final int quoteId;
@@ -227,6 +228,7 @@ final class CustomerCheckoutQuote {
   final BigInt deliveryFeeMinor;
   final BigInt discountMinor;
   final BigInt totalMinor;
+  final CustomerCheckoutCoupon? coupon;
 
   factory CustomerCheckoutQuote.fromJson(Object? value) {
     if (value is! Map<String, dynamic> ||
@@ -246,6 +248,10 @@ final class CustomerCheckoutQuote {
         rawLines is! List) {
       throw const ApiProtocolException();
     }
+    final rawCoupon = snapshot['coupon'];
+    final coupon = rawCoupon == null
+        ? null
+        : CustomerCheckoutCoupon.fromJson(rawCoupon, quoteCurrency: currency);
     final lines = rawLines
         .map((raw) {
           if (raw is! Map<String, dynamic> ||
@@ -277,6 +283,56 @@ final class CustomerCheckoutQuote {
       deliveryFeeMinor: _nonnegativeMinor(snapshot['deliveryFeeMinor']),
       discountMinor: _nonnegativeMinor(snapshot['discountMinor']),
       totalMinor: _nonnegativeMinor(snapshot['totalMinor']),
+      coupon: coupon,
+    );
+  }
+}
+
+final class CustomerCheckoutCoupon {
+  const CustomerCheckoutCoupon({
+    required this.code,
+    required this.couponId,
+    required this.promotionVersionId,
+    required this.customerDiscountMinor,
+    required this.currency,
+  });
+
+  final String code;
+  final int couponId;
+  final int promotionVersionId;
+  final BigInt customerDiscountMinor;
+  final String currency;
+
+  factory CustomerCheckoutCoupon.fromJson(
+    Object? value, {
+    required Object? quoteCurrency,
+  }) {
+    if (value is! Map<String, dynamic> ||
+        value.keys.toSet().difference(const {
+          'code',
+          'couponId',
+          'promotionVersionId',
+          'customerDiscountMinor',
+          'currency',
+        }).isNotEmpty ||
+        value.keys.toSet().length != 5 ||
+        value['code'] is! String ||
+        (value['code'] as String).trim().isEmpty ||
+        value['couponId'] is! int ||
+        (value['couponId'] as int) <= 0 ||
+        value['promotionVersionId'] is! int ||
+        (value['promotionVersionId'] as int) <= 0 ||
+        value['customerDiscountMinor'] is! String ||
+        value['currency'] != quoteCurrency ||
+        !const {'USD', 'LBP'}.contains(value['currency'])) {
+      throw const ApiProtocolException();
+    }
+    return CustomerCheckoutCoupon(
+      code: value['code'] as String,
+      couponId: value['couponId'] as int,
+      promotionVersionId: value['promotionVersionId'] as int,
+      customerDiscountMinor: _positiveMinor(value['customerDiscountMinor']),
+      currency: value['currency'] as String,
     );
   }
 }
@@ -368,6 +424,7 @@ final class CustomerCheckoutConfirmedOrder {
     required this.deliveryTiming,
     required this.createdAtUtc,
     required this.idempotentReplay,
+    this.snapshot,
   });
 
   final int orderId;
@@ -381,6 +438,7 @@ final class CustomerCheckoutConfirmedOrder {
   final Map<String, dynamic> deliveryTiming;
   final DateTime createdAtUtc;
   final bool idempotentReplay;
+  final Map<String, dynamic>? snapshot;
 
   factory CustomerCheckoutConfirmedOrder.fromJson(Object? value) {
     if (value is! Map<String, dynamic> ||
@@ -404,6 +462,7 @@ final class CustomerCheckoutConfirmedOrder {
           'paymentStatus',
           'deliveryTiming',
           'createdAtUtc',
+          'snapshot',
         }).isNotEmpty ||
         order['orderId'] is! int ||
         (order['orderId'] as int) <= 0 ||
@@ -417,7 +476,9 @@ final class CustomerCheckoutConfirmedOrder {
         order['paymentMethod'] != 'cash_on_delivery' ||
         order['paymentStatus'] != 'unpaid' ||
         order['deliveryTiming'] is! Map<String, dynamic> ||
-        order['createdAtUtc'] is! String) {
+        order['createdAtUtc'] is! String ||
+        (order['snapshot'] != null &&
+            order['snapshot'] is! Map<String, dynamic>)) {
       throw const ApiProtocolException();
     }
     final createdAtText = order['createdAtUtc'] as String;
@@ -465,6 +526,9 @@ final class CustomerCheckoutConfirmedOrder {
       deliveryTiming: Map.unmodifiable(timing),
       createdAtUtc: createdAt,
       idempotentReplay: value['idempotentReplay'] as bool,
+      snapshot: order['snapshot'] == null
+          ? null
+          : Map.unmodifiable(order['snapshot'] as Map<String, dynamic>),
     );
   }
 }
@@ -676,6 +740,7 @@ final class CustomerCheckoutService {
     required int expectedCartVersion,
     required int customerAddressId,
     required String reportCurrency,
+    String? couponCode,
     int? pricingRequestId,
     int? pricingRequestRevision,
   }) async {
@@ -684,7 +749,9 @@ final class CustomerCheckoutService {
         !const {'USD', 'LBP'}.contains(reportCurrency) ||
         ((pricingRequestId == null) != (pricingRequestRevision == null)) ||
         (pricingRequestId != null && pricingRequestId <= 0) ||
-        (pricingRequestRevision != null && pricingRequestRevision < 0)) {
+        (pricingRequestRevision != null && pricingRequestRevision < 0) ||
+        (couponCode != null &&
+            (couponCode.trim().isEmpty || couponCode.trim().length > 128))) {
       throw const ApiProtocolException();
     }
     final response = await _api.postJson('/api/customer/checkout/quote', {
@@ -692,6 +759,8 @@ final class CustomerCheckoutService {
       'customerAddressId': customerAddressId,
       'reportCurrency': reportCurrency,
       'optionalCustomerFeeAccepted': false,
+      if (couponCode != null && couponCode.trim().isNotEmpty)
+        'couponCode': couponCode.trim(),
       if (pricingRequestId != null) 'pricingRequestId': pricingRequestId,
       if (pricingRequestRevision != null)
         'pricingRequestRevision': pricingRequestRevision,

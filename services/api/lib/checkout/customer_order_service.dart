@@ -9,6 +9,7 @@ import 'package:delivery_marketplace_api/checkout/order_confirmation_models.dart
 import 'package:delivery_marketplace_api/pricing/money/fx_money_policy.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_models.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_service.dart';
+import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_service.dart';
 import 'package:postgres/postgres.dart';
 
 /// Validates the customer-approved quote and delegates the atomic order,
@@ -19,11 +20,13 @@ final class CustomerOrderService {
     required CustomerCheckoutRepository checkoutRepository,
     required QuoteService quoteService,
     required CheckoutPolicySettingsRepository settingsRepository,
+    PromotionCouponService? couponService,
     Future<void> Function()? afterPreflightValidation,
   }) : _connection = connection,
        _checkoutRepository = checkoutRepository,
        _quoteService = quoteService,
        _settingsRepository = settingsRepository,
+       _couponService = couponService,
        _afterPreflightValidation = afterPreflightValidation,
        _audit = AuditEventStore(connection);
 
@@ -31,6 +34,7 @@ final class CustomerOrderService {
   final CustomerCheckoutRepository _checkoutRepository;
   final QuoteService _quoteService;
   final CheckoutPolicySettingsRepository _settingsRepository;
+  final PromotionCouponService? _couponService;
   final Future<void> Function()? _afterPreflightValidation;
   final AuditEventStore _audit;
 
@@ -260,6 +264,28 @@ final class CustomerOrderService {
           if (finalQuoteValidation.status != QuoteValidationStatus.current) {
             throw const CustomerOrderConflictException('quote_changed');
           }
+          final couponDraft = await _quoteService
+              .couponReservationDraftInTransaction(
+                session: tx,
+                customerAccountId: customerAccountId,
+                quoteId: request.quoteId,
+              );
+          if (couponDraft != null && _couponService == null) {
+            throw const CustomerOrderConflictException('coupon_unavailable');
+          }
+          final couponUse = couponDraft == null
+              ? null
+              : await _couponService!.reserveCalculatedUseInTransaction(
+                  session: tx,
+                  code: couponDraft.code,
+                  atUtc: couponDraft.atUtc,
+                  idempotencyKey:
+                      'customer:$customerAccountId:${request.idempotencyKey}',
+                  operationReference:
+                      'customer-order:$customerAccountId:${request.idempotencyKey}',
+                  promotionVersionId: couponDraft.promotionVersionId,
+                  discountByCurrency: couponDraft.discountByCurrency,
+                );
           final confirmedCartVersion = await tx.execute(
             Sql.named('''
             SELECT order_id FROM customer_orders
@@ -290,6 +316,11 @@ final class CustomerOrderService {
             'paymentMethod': request.paymentMethod.name,
             'paymentCurrency': request.paymentCurrency.name,
             'deliveryTiming': deliveryTiming,
+            if (couponUse != null)
+              'couponReservation': {
+                ...couponUse.toJson(),
+                'code': couponDraft!.code,
+              },
           };
           final orderRows = await tx.execute(
             Sql.named('''
@@ -344,6 +375,21 @@ final class CustomerOrderService {
             if (priorSuccess.isNotEmpty) {
               throw const CustomerOrderConflictException(
                 'first_order_ineligible',
+              );
+            }
+            final priorReservation = await tx.execute(
+              Sql.named('''
+            SELECT 1 FROM first_order_promotion_reservations
+            WHERE customer_account_id=@customer
+              AND order_id<>@orderId
+              AND status IN ('reserved', 'consumed')
+            LIMIT 1
+          '''),
+              parameters: {'customer': customerAccountId, 'orderId': orderId},
+            );
+            if (priorReservation.isNotEmpty) {
+              throw const CustomerOrderConflictException(
+                'first_order_reserved',
               );
             }
             final reserved = await tx.execute(
@@ -532,6 +578,15 @@ final class CustomerOrderService {
         merchant_subscription_versions,
         first_order_promotion_reservations
       IN SHARE MODE
+    ''');
+    // Acquire both coupon tables before any coupon row lock or transaction
+    // snapshot. EXCLUSIVE conflicts with admin reserveUse's ROW SHARE lock, so
+    // the admin path cannot hold the coupon row and then block inserting behind
+    // this checkout lock (which would deadlock). Once acquired, the next
+    // checkout's serializable snapshot starts after the previous reservation.
+    await transaction.execute('''
+      LOCK TABLE promotion_coupons, promotion_coupon_uses
+      IN EXCLUSIVE MODE
     ''');
   }
 

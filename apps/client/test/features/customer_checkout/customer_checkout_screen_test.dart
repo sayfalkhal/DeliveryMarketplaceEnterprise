@@ -27,9 +27,11 @@ void main() {
       find.text('No delivery timing option is enabled for this checkout.'),
       findsOneWidget,
     );
-    final confirm = tester.widget<FilledButton>(
-      find.byKey(const Key('customer-checkout-confirm-disabled')),
+    final confirmButton = find.byKey(
+      const Key('customer-checkout-confirm-disabled'),
     );
+    await _scrollTo(tester, confirmButton);
+    final confirm = tester.widget<FilledButton>(confirmButton);
     expect(confirm.onPressed, isNull);
     final quoteButton = tester.widget<FilledButton>(
       find.byKey(const Key('customer-checkout-request-quote')),
@@ -176,7 +178,9 @@ void main() {
     );
     expect(confirmation.onPressed, isNotNull);
 
-    await tester.tap(find.byKey(const Key('customer-checkout-confirm-disabled')));
+    await tester.tap(
+      find.byKey(const Key('customer-checkout-confirm-disabled')),
+    );
     await tester.pumpAndSettle();
     expect(backend.confirmRequestCount, 1);
     expect(backend.confirmationRequest, {
@@ -193,10 +197,7 @@ void main() {
         ),
       ),
     });
-    expect(
-      find.byKey(const Key('customer-checkout-order-id')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('customer-checkout-order-id')), findsOneWidget);
     final confirmed = tester.widget<FilledButton>(
       find.byKey(const Key('customer-checkout-confirm-disabled')),
     );
@@ -219,9 +220,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('USD').last);
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const Key('customer-checkout-request-quote')),
+      final requestQuote = find.byKey(
+        const Key('customer-checkout-request-quote'),
       );
+      await _scrollTo(tester, requestQuote);
+      await tester.tap(requestQuote);
       await tester.pumpAndSettle();
 
       expect(backend.quoteRequestCount, 1);
@@ -258,6 +261,44 @@ void main() {
       api.close(force: true);
     },
   );
+
+  testWidgets('coupon is applied only from the trusted server quote', (
+    tester,
+  ) async {
+    final backend = _CheckoutScreenBackend();
+    final api = _api(backend);
+    await _pump(tester, api, _AddressFixture());
+
+    await tester.tap(find.byKey(const Key('customer-checkout-address')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Home: Fixture address').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('customer-checkout-currency')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('USD').last);
+    await tester.pumpAndSettle();
+
+    final couponField = find.byKey(const Key('customer-checkout-coupon-code'));
+    await _scrollTo(tester, couponField);
+    await tester.enterText(couponField, 'FIXTURE10');
+    await tester.pumpAndSettle();
+    final quoteButton = find.byKey(
+      const Key('customer-checkout-request-quote'),
+    );
+    await _scrollTo(tester, quoteButton);
+    await tester.tap(quoteButton);
+    await tester.pumpAndSettle();
+
+    expect(backend.lastQuoteRequest?['couponCode'], 'FIXTURE10');
+    expect(
+      find.byKey(const Key('customer-checkout-coupon-applied')),
+      findsOneWidget,
+    );
+    expect(find.text('Coupon FIXTURE10'), findsOneWidget);
+    expect(find.text('USD 3.00'), findsNWidgets(2));
+    expect(find.text('USD 17.00'), findsOneWidget);
+    api.close(force: true);
+  });
 }
 
 Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
@@ -383,6 +424,8 @@ final class _CheckoutScreenBackend {
     if (method == 'POST' && uri.path == '/api/customer/checkout/quote') {
       quoteRequestCount++;
       lastQuoteRequest = jsonDecode(body) as Map<String, dynamic>;
+      final couponCode = lastQuoteRequest?['couponCode'];
+      final couponApplied = couponCode == 'FIXTURE10';
       return (
         statusCode: 201,
         body: {
@@ -402,8 +445,17 @@ final class _CheckoutScreenBackend {
               ],
               'itemSubtotalMinor': '1500',
               'deliveryFeeMinor': '500',
-              'discountMinor': '0',
-              'totalMinor': '2000',
+              'discountMinor': couponApplied ? '300' : '0',
+              'totalMinor': couponApplied ? '1700' : '2000',
+              'coupon': couponApplied
+                  ? {
+                      'code': 'FIXTURE10',
+                      'couponId': 77,
+                      'promotionVersionId': 78,
+                      'customerDiscountMinor': '300',
+                      'currency': 'USD',
+                    }
+                  : null,
             },
           },
         },

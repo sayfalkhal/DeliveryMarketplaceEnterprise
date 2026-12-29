@@ -30,6 +30,7 @@ final class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
   late final CustomerCheckoutService _checkout = CustomerCheckoutService(
     widget.apiClient,
   );
+  final TextEditingController _couponCodeController = TextEditingController();
   CustomerCheckoutOptions? _options;
   List<CustomerAddress> _addresses = const [];
   CustomerCart? _cart;
@@ -58,6 +59,12 @@ final class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _couponCodeController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -171,6 +178,9 @@ final class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
         expectedCartVersion: cart.version,
         customerAddressId: addressId,
         reportCurrency: currency,
+        couponCode: _couponCodeController.text.trim().isEmpty
+            ? null
+            : _couponCodeController.text.trim(),
         pricingRequestId: cart.customLines.isEmpty
             ? null
             : _pricingRequest!.requestId,
@@ -321,6 +331,30 @@ final class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
                 ),
                 const SizedBox(height: 16),
                 _checkoutChoices(options),
+                const SizedBox(height: 12),
+                TextFormField(
+                  key: const Key('customer-checkout-coupon-code'),
+                  controller: _couponCodeController,
+                  enabled: !_selectionLocked,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: InputDecoration(
+                    labelText: featureCopy(
+                      context,
+                      'Coupon code',
+                      'رمز القسيمة',
+                    ),
+                    helperText: featureCopy(
+                      context,
+                      'The server checks eligibility when you request a trusted quote.',
+                      'يتحقق الخادم من الأهلية عند طلب تسعير موثوق.',
+                    ),
+                  ),
+                  onChanged: (_) => setState(() {
+                    _quote = null;
+                    _validation = null;
+                    _resetConfirmationKey();
+                  }),
+                ),
                 const SizedBox(height: 16),
                 Text(
                   featureCopy(context, 'Cart contents', 'محتويات السلة'),
@@ -661,6 +695,28 @@ final class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
               quote.currency,
               locale,
             ),
+            if (quote.coupon case final coupon?)
+              ListTile(
+                key: const Key('customer-checkout-coupon-applied'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  featureCopy(
+                    context,
+                    'Coupon ${coupon.code}',
+                    'قسيمة ${coupon.code}',
+                  ),
+                ),
+                subtitle: Text(
+                  featureCopy(
+                    context,
+                    'Included in the total discount',
+                    'مشمولة ضمن إجمالي الخصم',
+                  ),
+                ),
+                trailing: Text(
+                  _money(coupon.customerDiscountMinor, coupon.currency, locale),
+                ),
+              ),
             const Divider(),
             _totalRow(
               featureCopy(context, 'Total', 'الإجمالي'),

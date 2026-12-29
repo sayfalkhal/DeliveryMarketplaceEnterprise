@@ -46,8 +46,11 @@ class PromotionCouponRepository {
     return rows.isEmpty ? null : _definition(rows.single);
   }
 
-  Future<PromotionCouponDefinition?> getByCode(String canonicalCode) async {
-    final rows = await _connection.execute(
+  Future<PromotionCouponDefinition?> getByCode(
+    String canonicalCode, {
+    Session? session,
+  }) async {
+    final rows = await (session ?? _connection).execute(
       Sql.named('''
         SELECT c.coupon_id, c.promotion_version_id, c.code, c.enabled,
                c.starts_at, c.ends_at, c.maximum_uses,
@@ -61,6 +64,15 @@ class PromotionCouponRepository {
       parameters: {'code': canonicalCode},
     );
     return rows.isEmpty ? null : _definition(rows.single);
+  }
+
+  /// Promotion versions backed by coupon codes must not be applied as
+  /// automatic offers when a customer did not submit the corresponding code.
+  Future<Set<int>> listPromotionVersionIds({Session? session}) async {
+    final rows = await (session ?? _connection).execute(
+      'SELECT DISTINCT promotion_version_id FROM promotion_coupons',
+    );
+    return rows.map((row) => row[0] as int).toSet();
   }
 
   Future<List<PromotionCouponUse>> listUses(int couponId) async {
@@ -82,8 +94,9 @@ class PromotionCouponRepository {
     required int couponId,
     required String idempotencyKey,
     required String operationReference,
+    Session? session,
   }) async {
-    final keyRows = await _connection.execute(
+    final keyRows = await (session ?? _connection).execute(
       Sql.named('''
         SELECT coupon_use_id, coupon_id, idempotency_key, operation_reference,
                status, reserved_at, consumed_at, cancelled_at,
@@ -100,7 +113,7 @@ class PromotionCouponRepository {
       }
       return existing;
     }
-    final referenceRows = await _connection.execute(
+    final referenceRows = await (session ?? _connection).execute(
       Sql.named('''
         SELECT coupon_use_id, coupon_id, idempotency_key, operation_reference,
                status, reserved_at, consumed_at, cancelled_at,
@@ -173,7 +186,43 @@ class PromotionCouponRepository {
     required String idempotencyKey,
     required String operationReference,
     required Map<String, String> discountByCurrency,
-  }) => _connection.runTx((transaction) async {
+    Session? session,
+  }) {
+    if (session != null) {
+      return _reserveUse(
+        session: session,
+        couponId: couponId,
+        promotionVersionId: promotionVersionId,
+        atUtc: atUtc,
+        idempotencyKey: idempotencyKey,
+        operationReference: operationReference,
+        discountByCurrency: discountByCurrency,
+      );
+    }
+    return _connection.runTx(
+      (transaction) => _reserveUse(
+        session: transaction,
+        couponId: couponId,
+        promotionVersionId: promotionVersionId,
+        atUtc: atUtc,
+        idempotencyKey: idempotencyKey,
+        operationReference: operationReference,
+        discountByCurrency: discountByCurrency,
+      ),
+    );
+  }
+
+  Future<PromotionCouponUse> _reserveUse({
+    required Session session,
+    required int couponId,
+    required int promotionVersionId,
+    required DateTime atUtc,
+    required String idempotencyKey,
+    required String operationReference,
+    required Map<String, String> discountByCurrency,
+  }) async {
+    final transaction = session;
+
     final couponRows = await transaction.execute(
       Sql.named('''
         SELECT enabled, starts_at, ends_at, maximum_uses, promotion_version_id
@@ -258,7 +307,7 @@ class PromotionCouponRepository {
       },
     );
     return _use(rows.single);
-  });
+  }
 
   Future<PromotionCouponUse> consumeUse({
     required int couponUseId,

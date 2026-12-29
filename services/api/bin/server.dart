@@ -243,6 +243,7 @@ Future<void> main(List<String> args) async {
       ),
       sourceProvider: PostgresQuoteSourceProvider(connection),
       pointsBalanceProvider: PostgresQuotePointsBalanceProvider(connection),
+      couponService: promotionCoupons,
     );
     final customerOtp = CustomerOtpService(
       auditEvents: auditEvents,
@@ -347,6 +348,7 @@ Future<void> main(List<String> args) async {
       ),
       quoteService: quotes,
       settingsRepository: CheckoutPolicySettingsRepository(connection),
+      couponService: promotionCoupons,
     );
     final customerOrderHistory = CustomerOrderHistoryService(
       connection: connection,

@@ -30,6 +30,9 @@ import 'package:delivery_marketplace_api/pricing/quotes/quote_service.dart';
 import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_models.dart';
 import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_repository.dart';
 import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_service.dart';
+import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_models.dart';
+import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_repository.dart';
+import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_service.dart';
 import 'package:postgres/postgres.dart';
 
 const _fixtureDatabase = 'delivery_t060_test';
@@ -112,6 +115,12 @@ Future<Map<String, Object?>> _seed(Connection connection) async {
     manager.accountId,
     'admin.promotions.definitions',
     'edit',
+  );
+  await _grant(
+    connection,
+    manager.accountId,
+    'admin.promotions.coupons',
+    'add',
   );
   for (final screen in ['admin.pricing.fx', 'admin.pricing.fees']) {
     await _grant(connection, manager.accountId, screen, 'add');
@@ -394,11 +403,31 @@ Future<Map<String, Object?>> _seed(Connection connection) async {
     approvalId: pending.approvalId!,
   );
 
+  const couponCode = 'T060-SYNTHETIC-COUPON';
+  final couponService = PromotionCouponService(
+    repository: PromotionCouponRepository(connection),
+    definitions: PromotionDefinitionRepository(connection),
+    authorization: authorization,
+    auditEvents: audit,
+  );
+  await couponService.create(
+    manager.accountId,
+    PromotionCouponTerms(
+      promotionVersionId: draft.promotionVersionId,
+      code: couponCode,
+      enabled: true,
+      startsAtUtc: now.subtract(const Duration(minutes: 2)),
+      endsAtUtc: now.add(const Duration(days: 1)),
+      maximumUses: 1,
+    ),
+  );
+
   final quoteService = QuoteService(
     repository: QuoteRepository(connection),
     contextProvider: PostgresQuoteContextProvider(connection),
     sourceProvider: PostgresQuoteSourceProvider(connection),
     pointsBalanceProvider: PostgresQuotePointsBalanceProvider(connection),
+    couponService: couponService,
   );
   final quote = await quoteService.createQuote(
     customerAccountId: customer.accountId,
@@ -414,6 +443,7 @@ Future<Map<String, Object?>> _seed(Connection connection) async {
       customerAddressId: address.addressId,
       reportCurrency: FxCurrency.USD,
       optionalCustomerFeeAccepted: false,
+      couponCode: couponCode,
     ),
   );
 
@@ -438,6 +468,8 @@ Future<Map<String, Object?>> _seed(Connection connection) async {
     'offerId': draft.promotionVersionId,
     'promotionVersionId': draft.promotionVersionId,
     'offerName': 'T060 synthetic offer',
+    'couponCode': couponCode,
+    'couponDiscountMinor': '125',
     'fxRateVersionId': approvedFx.fxRateVersionId,
     'deliveryFeeVersionId': feeDraft.deliveryFeeVersionId,
     'preflightQuoteId': quote.quoteId,

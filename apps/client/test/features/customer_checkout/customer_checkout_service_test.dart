@@ -87,6 +87,59 @@ void main() {
       }
     },
   );
+
+  test(
+    'trusted quote parses coupon discount and rejects malformed coupons',
+    () {
+      final quote = CustomerCheckoutQuote.fromJson({
+        'quoteId': 501,
+        'createdAtUtc': '2026-12-29T05:00:00Z',
+        'quote': {
+          'currency': 'USD',
+          'itemLines': const [],
+          'itemSubtotalMinor': '1500',
+          'deliveryFeeMinor': '500',
+          'discountMinor': '300',
+          'totalMinor': '1700',
+          'coupon': {
+            'code': 'FIXTURE10',
+            'couponId': 77,
+            'promotionVersionId': 78,
+            'customerDiscountMinor': '300',
+            'currency': 'USD',
+          },
+        },
+      });
+
+      expect(quote.coupon?.code, 'FIXTURE10');
+      expect(quote.coupon?.couponId, 77);
+      expect(quote.coupon?.promotionVersionId, 78);
+      expect(quote.coupon?.customerDiscountMinor, BigInt.from(300));
+      expect(quote.coupon?.currency, 'USD');
+      expect(
+        () => CustomerCheckoutQuote.fromJson({
+          'quoteId': 501,
+          'createdAtUtc': '2026-12-29T05:00:00Z',
+          'quote': {
+            'currency': 'USD',
+            'itemLines': const [],
+            'itemSubtotalMinor': '1500',
+            'deliveryFeeMinor': '500',
+            'discountMinor': '300',
+            'totalMinor': '1700',
+            'coupon': {
+              'code': 'FIXTURE10',
+              'couponId': 77,
+              'promotionVersionId': 78,
+              'customerDiscountMinor': '300',
+              'currency': 'LBP',
+            },
+          },
+        }),
+        throwsA(isA<ApiProtocolException>()),
+      );
+    },
+  );
 }
 
 Map<String, Object?> _options({
