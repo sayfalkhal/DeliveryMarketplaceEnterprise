@@ -359,8 +359,20 @@ void main() {
         find.byKey(const Key('customer-checkout-address')),
         '${customerAddress.label}: ${customerAddress.addressText}',
       );
+      final checkoutScroll = find.descendant(
+        of: find.byKey(const Key('customer-checkout-screen')),
+        matching: find.byType(Scrollable),
+      );
+      final quoteButton = find.byKey(
+        const Key('customer-checkout-request-quote'),
+      );
+      await tester.scrollUntilVisible(
+        quoteButton,
+        250,
+        scrollable: checkoutScroll,
+      );
       final blockedQuote = tester.widget<FilledButton>(
-        find.byKey(const Key('customer-checkout-request-quote')),
+        quoteButton,
       );
       expect(blockedQuote.onPressed, isNull);
       final blockedPricingNotice = find.byKey(
@@ -377,7 +389,7 @@ void main() {
         findsOneWidget,
       );
       await tester.tap(
-        find.byKey(const Key('customer-checkout-request-quote')),
+        quoteButton,
         warnIfMissed: false,
       );
       expect(
