@@ -6,13 +6,13 @@ import 'package:postgres/postgres.dart';
 final class LoyaltyRepository {
   LoyaltyRepository(this._connection);
 
-  final Connection _connection;
+  final dynamic _connection;
 
   Future<T> transaction<T>(Future<T> Function(TxSession transaction) action) =>
       _connection.runTx<T>(action);
 
   Future<List<LoyaltyProgramVersion>> listProgramVersions() async {
-    final rows = await _connection.execute('''
+    final Result rows = await _connection.execute('''
       SELECT ${_programColumns()}
       FROM loyalty_program_versions
       ORDER BY version_number DESC
@@ -27,7 +27,7 @@ final class LoyaltyRepository {
     Session? session,
     bool forUpdate = false,
   }) async {
-    final rows = await (session ?? _connection).execute(
+    final Result rows = await (session ?? _connection).execute(
       Sql.named('''
         SELECT ${_programColumns()}
         FROM loyalty_program_versions
@@ -48,12 +48,12 @@ final class LoyaltyRepository {
   }) async {
     // The fixed transaction lock only serializes version-number allocation.
     await transaction.execute('SELECT pg_advisory_xact_lock(47047)');
-    final numberRows = await transaction.execute('''
+    final Result numberRows = await transaction.execute('''
       SELECT COALESCE(MAX(version_number), 0) + 1
       FROM loyalty_program_versions
     ''');
     final versionNumber = numberRows.single[0] as int;
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         INSERT INTO loyalty_program_versions
           (version_number, configuration, enabled, created_by_account_id)
@@ -74,7 +74,7 @@ final class LoyaltyRepository {
     required int programVersionId,
     required bool enabled,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         UPDATE loyalty_program_versions SET enabled=@enabled
         WHERE program_version_id=@programVersionId
@@ -92,7 +92,7 @@ final class LoyaltyRepository {
     Session? session,
     bool forUpdate = false,
   }) async {
-    final rows = await (session ?? _connection).execute(
+    final Result rows = await (session ?? _connection).execute(
       Sql.named('''
         SELECT a.account_id
         FROM accounts a
@@ -109,7 +109,7 @@ final class LoyaltyRepository {
     if (!await isCustomerAccount(accountId: customerAccountId)) {
       throw const LoyaltyCustomerNotFoundException();
     }
-    final rows = await _connection.execute(
+    final Result rows = await _connection.execute(
       Sql.named('''
         SELECT points_balance::text
         FROM loyalty_customer_balances
@@ -128,7 +128,7 @@ final class LoyaltyRepository {
     if (!await isCustomerAccount(accountId: customerAccountId)) {
       throw const LoyaltyCustomerNotFoundException();
     }
-    final rows = await _connection.execute(
+    final Result rows = await _connection.execute(
       Sql.named('''
         SELECT ${_entryColumns()}
         FROM loyalty_ledger_entries
@@ -174,7 +174,7 @@ final class LoyaltyRepository {
       '''),
       parameters: {'customerAccountId': customerAccountId},
     );
-    final balanceRows = await transaction.execute(
+    final Result balanceRows = await transaction.execute(
       Sql.named('''
         SELECT points_balance::text FROM loyalty_customer_balances
         WHERE customer_account_id=@customerAccountId FOR UPDATE
@@ -183,7 +183,7 @@ final class LoyaltyRepository {
     );
     final currentBalance = BigInt.parse(balanceRows.single[0] as String);
 
-    final existingRows = await transaction.execute(
+    final Result existingRows = await transaction.execute(
       Sql.named('''
         SELECT ${_entryColumns()}
         FROM loyalty_ledger_entries
@@ -223,7 +223,7 @@ final class LoyaltyRepository {
       throw const LoyaltyBalanceOverflowException();
     }
 
-    final balanceUpdate = await transaction.execute(
+    final Result balanceUpdate = await transaction.execute(
       Sql.named('''
         UPDATE loyalty_customer_balances
         SET points_balance=@points::BIGINT, updated_at=now()
@@ -235,7 +235,7 @@ final class LoyaltyRepository {
         'points': nextBalance.toString(),
       },
     );
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         INSERT INTO loyalty_ledger_entries (
           customer_account_id, program_version_id, source_key, source_reference,

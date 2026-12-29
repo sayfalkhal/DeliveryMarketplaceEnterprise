@@ -68,6 +68,17 @@ final class AuditEventStore {
     'admin.pricing.merchant_subscriptions.create',
     'admin.pricing.merchant_subscriptions.approval.request',
     'admin.pricing.merchant_subscriptions.activate',
+    'admin.checkout.settings.list',
+    'admin.checkout.settings.update',
+    'admin.checkout.custom_item_prices.list',
+    'admin.checkout.custom_item_prices.set',
+    'customer.checkout.pricing_requests.create',
+    'customer.checkout.pricing_requests.read',
+    'customer.orders.confirm',
+    'delivery.orders.available.list',
+    'promotion.first_order.reserve',
+    'promotion.first_order.consume',
+    'promotion.first_order.release',
     'admin.promotions.definitions.list',
     'admin.promotions.definitions.listEffective',
     'admin.promotions.definitions.get',
@@ -76,6 +87,9 @@ final class AuditEventStore {
     'admin.promotions.definitions.activate',
     'admin.promotions.coupons.create',
     'admin.promotions.coupons.setEnabled',
+    'admin.customer_promotion_segments.create',
+    'admin.customer_promotion_segments.assign',
+    'admin.customer_promotion_segments.remove',
     'admin.loyalty.programs.create',
     'admin.loyalty.programs.setEnabled',
     'loyalty.trusted_event.apply',
@@ -89,7 +103,7 @@ final class AuditEventStore {
     'rejected',
   };
 
-  final Connection _connection;
+  final dynamic _connection;
 
   Future<AuditEvent> append({
     int? actorAccountId,

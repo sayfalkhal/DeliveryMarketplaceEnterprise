@@ -168,6 +168,13 @@ void main() {
   test('scope, region, interval and minimum eligibility skip explicitly', () {
     final definitions = [
       _definition(id: 1, scope: PromotionScopeKind.branch, scopeRefId: 999),
+      _definition(
+        id: 6,
+        scope: PromotionScopeKind.branch,
+        scopeRefId: 999,
+        start: _at,
+        includeStart: false,
+      ),
       _definition(id: 2, regionKey: 'fixture-south'),
       _definition(id: 3, start: _at, includeStart: false),
       _definition(id: 4, end: _at, includeEnd: false),
@@ -184,11 +191,29 @@ void main() {
     expect(result.applied, isEmpty);
     expect(result.skipped.map((skip) => skip.reason), [
       PromotionEvaluationSkipReason.scopeMismatch,
+      PromotionEvaluationSkipReason.outsideEffectiveWindow,
       PromotionEvaluationSkipReason.regionMismatch,
       PromotionEvaluationSkipReason.outsideEffectiveWindow,
       PromotionEvaluationSkipReason.outsideEffectiveWindow,
       PromotionEvaluationSkipReason.minimumNotMet,
     ]);
+  });
+
+  test('cart minimum keeps precedence over customer segment mismatch', () {
+    final result = PromotionEvaluator.evaluate(
+      definitions: [
+        _definition(
+          minimum: BigInt.from(1001),
+          minimumCurrency: FxCurrency.USD,
+          segments: const ['fixture-target'],
+        ),
+      ],
+      input: _input(),
+    );
+    expect(
+      result.skipped.single.reason,
+      PromotionEvaluationSkipReason.minimumNotMet,
+    );
   });
 
   test('Buy X/Get Y repeats per complete X group up to caller usage cap', () {

@@ -4,6 +4,7 @@ import 'package:delivery_marketplace_api/pricing/money/fx_money_policy.dart';
 import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_models.dart';
 import 'package:delivery_marketplace_api/promotions/evaluation/promotion_evaluator_models.dart';
 import 'package:delivery_marketplace_api/promotions/funding/promotion_funding_attributor.dart';
+import 'package:postgres/postgres.dart' show Session;
 
 enum QuoteValidationStatus { current, stale }
 
@@ -18,6 +19,7 @@ enum QuoteError {
   missingDeliveryQuantity,
   missingFxVersion,
   unsupportedCouponIntent,
+  invalidCoupon,
   unsupportedLoyaltyIntent,
   promotionEvaluationFailed,
   fundingUnavailable,
@@ -64,15 +66,30 @@ final class QuoteLineRequest {
 final class QuoteRequest {
   QuoteRequest({
     required List<QuoteLineRequest> lines,
-    required this.deliveryRegionKey,
+    List<int> customLineIds = const [],
+    this.pricingRequestId,
+    this.pricingRequestRevision,
+    this.customerAddressId,
     required this.reportCurrency,
     required this.optionalCustomerFeeAccepted,
     this.couponCode,
     this.loyaltyRedemptionRequested = false,
-  }) : lines = List.unmodifiable(lines);
+  }) : lines = List.unmodifiable(lines),
+       customLineIds = List.unmodifiable(customLineIds);
 
   final List<QuoteLineRequest> lines;
-  final String deliveryRegionKey;
+
+  /// Customer-owned custom cart item identifiers. Prices are never accepted
+  /// from this request; the server source provider resolves them by owner and
+  /// pending-pricing request.
+  final List<int> customLineIds;
+  final int? pricingRequestId;
+  final int? pricingRequestRevision;
+
+  /// Customer-owned delivery address that anchors trusted quote context.
+  /// Null is retained only so historical snapshots from the older B05 request
+  /// shape remain readable; new requests must provide a positive address ID.
+  final int? customerAddressId;
   final FxCurrency reportCurrency;
   final bool optionalCustomerFeeAccepted;
   final String? couponCode;
@@ -80,7 +97,10 @@ final class QuoteRequest {
 
   Map<String, Object?> toJson() => {
     'lines': lines.map((line) => line.toJson()).toList(growable: false),
-    'deliveryRegionKey': deliveryRegionKey,
+    'customLineIds': customLineIds,
+    'pricingRequestId': pricingRequestId,
+    'pricingRequestRevision': pricingRequestRevision,
+    'customerAddressId': customerAddressId,
     'reportCurrency': reportCurrency.name,
     'optionalCustomerFeeAccepted': optionalCustomerFeeAccepted,
     'couponCode': couponCode,
@@ -90,6 +110,17 @@ final class QuoteRequest {
   factory QuoteRequest.fromJson(Map<String, Object?> json) {
     final rawLines = json['lines'];
     if (rawLines is! List) throw const QuoteValidationException('lines');
+    final rawCustomLineIds = json['customLineIds'] ?? const <Object?>[];
+    if (rawCustomLineIds is! List ||
+        rawCustomLineIds.any((value) => value is! int)) {
+      throw const QuoteValidationException('customLineIds');
+    }
+    final pricingRequestId = json['pricingRequestId'];
+    final pricingRequestRevision = json['pricingRequestRevision'];
+    if ((pricingRequestId != null && pricingRequestId is! int) ||
+        (pricingRequestRevision != null && pricingRequestRevision is! int)) {
+      throw const QuoteValidationException('pricingRequest');
+    }
     return QuoteRequest(
       lines: rawLines
           .map(
@@ -98,7 +129,12 @@ final class QuoteRequest {
             ),
           )
           .toList(growable: false),
-      deliveryRegionKey: json['deliveryRegionKey']! as String,
+      customLineIds: rawCustomLineIds.cast<int>(),
+      pricingRequestId: pricingRequestId as int?,
+      pricingRequestRevision: pricingRequestRevision as int?,
+      customerAddressId: json['customerAddressId'] is int
+          ? json['customerAddressId'] as int
+          : null,
       reportCurrency: FxCurrency.values.byName(
         json['reportCurrency']! as String,
       ),
@@ -108,6 +144,47 @@ final class QuoteRequest {
           json['loyaltyRedemptionRequested'] as bool? ?? false,
     );
   }
+}
+
+final class QuotePricedCustomLine {
+  const QuotePricedCustomLine({
+    required this.customLineId,
+    required this.sourceStoreName,
+    required this.description,
+    this.imageId,
+    required this.quantity,
+    required this.unitPriceMinor,
+    required this.currency,
+    required this.priceRevision,
+  });
+
+  final int customLineId;
+  final String sourceStoreName;
+  final String? description;
+  final String? imageId;
+  final int quantity;
+  final BigInt unitPriceMinor;
+  final FxCurrency currency;
+  final int priceRevision;
+}
+
+final class QuoteCustomLinePriceBundle {
+  QuoteCustomLinePriceBundle({
+    required this.pricingRequestId,
+    required this.pricingRequestRevision,
+    required List<QuotePricedCustomLine> lines,
+  }) : lines = List.unmodifiable(lines);
+
+  final int pricingRequestId;
+  final int pricingRequestRevision;
+  final List<QuotePricedCustomLine> lines;
+}
+
+abstract interface class QuoteCustomLinePriceSourceProvider {
+  Future<QuoteCustomLinePriceBundle> load({
+    required int customerAccountId,
+    required QuoteRequest request,
+  });
 }
 
 final class QuoteTrustedContext {
@@ -156,8 +233,25 @@ abstract interface class QuoteContextProvider {
   });
 }
 
+/// Transaction-scoped quote adapters guarantee that current trusted context
+/// and source reads use the caller's order-confirmation transaction.
+abstract interface class TransactionalQuoteContextProvider {
+  Future<QuoteTrustedContext> resolveInTransaction({
+    required Session session,
+    required int customerAccountId,
+    required QuoteRequest request,
+  });
+}
+
 abstract interface class QuotePointsBalanceProvider {
   Future<BigInt> balanceForCustomer(int customerAccountId);
+}
+
+abstract interface class TransactionalQuotePointsBalanceProvider {
+  Future<BigInt> balanceForCustomerInTransaction({
+    required Session session,
+    required int customerAccountId,
+  });
 }
 
 final class QuotePricedLine {
@@ -241,6 +335,22 @@ abstract interface class QuoteSourceProvider {
   });
 }
 
+abstract interface class TransactionalQuoteSourceProvider {
+  Future<QuoteSourceBundle> loadInTransaction({
+    required Session session,
+    required QuoteRequest request,
+    required QuoteTrustedContext context,
+  });
+}
+
+abstract interface class TransactionalQuoteCustomLinePriceSourceProvider {
+  Future<QuoteCustomLinePriceBundle> loadInTransaction({
+    required Session session,
+    required int customerAccountId,
+    required QuoteRequest request,
+  });
+}
+
 final class QuotePublicSnapshot {
   QuotePublicSnapshot({
     required this.currency,
@@ -253,6 +363,7 @@ final class QuotePublicSnapshot {
     required this.totalMinor,
     required this.loyaltyPointsBalance,
     required Map<String, Object?> publicVersionRefs,
+    this.coupon,
   }) : itemLines = List.unmodifiable(itemLines),
        deliveryFeeLines = List.unmodifiable(deliveryFeeLines),
        promotions = List.unmodifiable(promotions),
@@ -267,6 +378,9 @@ final class QuotePublicSnapshot {
   final BigInt discountMinor;
   final BigInt totalMinor;
   final BigInt loyaltyPointsBalance;
+
+  /// Server-evaluated coupon details; null when no coupon was accepted.
+  final Map<String, Object?>? coupon;
   final Map<String, Object?> publicVersionRefs;
 
   factory QuotePublicSnapshot.fromJson(Map<String, Object?> json) =>
@@ -282,6 +396,9 @@ final class QuotePublicSnapshot {
         loyaltyPointsBalance: BigInt.parse(
           json['loyaltyPointsBalance'] as String? ?? '0',
         ),
+        coupon: json['coupon'] is Map
+            ? Map<String, Object?>.from(json['coupon']! as Map)
+            : null,
         publicVersionRefs: Map<String, Object?>.from(
           json['sourceVersions']! as Map,
         ),
@@ -297,8 +414,25 @@ final class QuotePublicSnapshot {
     'discountMinor': discountMinor.toString(),
     'totalMinor': totalMinor.toString(),
     'loyaltyPointsBalance': loyaltyPointsBalance.toString(),
+    'coupon': coupon,
     'sourceVersions': publicVersionRefs,
   };
+}
+
+final class QuoteCouponReservationDraft {
+  const QuoteCouponReservationDraft({
+    required this.code,
+    required this.couponId,
+    required this.promotionVersionId,
+    required this.atUtc,
+    required this.discountByCurrency,
+  });
+
+  final String code;
+  final int couponId;
+  final int promotionVersionId;
+  final DateTime atUtc;
+  final Map<String, String> discountByCurrency;
 }
 
 final class QuoteSnapshot {

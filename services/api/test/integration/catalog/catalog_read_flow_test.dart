@@ -18,9 +18,11 @@ import 'package:delivery_marketplace_api/authorization/authorization_repository.
 import 'package:delivery_marketplace_api/authorization/authorization_service.dart';
 import 'package:delivery_marketplace_api/catalog/read/catalog_read_repository.dart';
 import 'package:delivery_marketplace_api/catalog/read/catalog_read_service.dart';
+import 'package:delivery_marketplace_api/catalog/read/catalog_search_service.dart';
 import 'package:delivery_marketplace_api/database/migrations/runner.dart';
 import 'package:delivery_marketplace_api/database/postgres.dart';
 import 'package:delivery_marketplace_api/http/catalog/catalog_read_routes.dart';
+import 'package:delivery_marketplace_api/http/catalog/catalog_search_routes.dart';
 import 'package:delivery_marketplace_api/http/server.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
@@ -54,10 +56,21 @@ void main() {
           key: 'hidden',
           visible: false,
         );
+        final secondVisibleStoreId = await _insertStore(
+          connection,
+          key: 'visible-second',
+          visible: true,
+        );
         final visibleBranchId = await _insertBranch(
           connection,
           storeId: visibleStoreId,
           key: 'visible',
+          visible: true,
+        );
+        final secondVisibleBranchId = await _insertBranch(
+          connection,
+          storeId: visibleStoreId,
+          key: 'visible-second',
           visible: true,
         );
         final hiddenBranchId = await _insertBranch(
@@ -70,6 +83,12 @@ void main() {
           connection,
           storeId: hiddenStoreId,
           key: 'hidden-parent',
+          visible: true,
+        );
+        final secondVisibleStoreBranchId = await _insertBranch(
+          connection,
+          storeId: secondVisibleStoreId,
+          key: 'visible-second-store',
           visible: true,
         );
         final categoryId = await _insertCatalogCategory(connection);
@@ -109,7 +128,79 @@ void main() {
           productId: unavailableProductId,
           available: false,
         );
+        final noPriceProductId = await _insertProduct(
+          connection,
+          categoryId: categoryId,
+          key: 'no-price',
+          visible: true,
+        );
+        final usdOnlyProductId = await _insertProduct(
+          connection,
+          categoryId: categoryId,
+          key: 'usd-only',
+          visible: true,
+        );
+        await _insertBranchItem(
+          connection,
+          branchId: visibleBranchId,
+          productId: noPriceProductId,
+          available: true,
+        );
+        await _insertBranchItem(
+          connection,
+          branchId: visibleBranchId,
+          productId: usdOnlyProductId,
+          available: true,
+        );
+        await _insertBranchItem(
+          connection,
+          branchId: secondVisibleBranchId,
+          productId: visibleProductId,
+          available: true,
+        );
+        await _insertBranchItem(
+          connection,
+          branchId: hiddenBranchId,
+          productId: visibleProductId,
+          available: true,
+        );
+        await _insertBranchItem(
+          connection,
+          branchId: hiddenParentBranchId,
+          productId: visibleProductId,
+          available: true,
+        );
+        await _insertBranchItem(
+          connection,
+          branchId: secondVisibleStoreBranchId,
+          productId: visibleProductId,
+          available: true,
+        );
         await _insertPrices(connection, visibleBranchId, visibleProductId);
+        await _insertPrices(
+          connection,
+          secondVisibleBranchId,
+          visibleProductId,
+        );
+        await _insertPrices(connection, visibleBranchId, hiddenProductId);
+        await _insertPrices(connection, hiddenBranchId, visibleProductId);
+        await _insertPrices(connection, hiddenParentBranchId, visibleProductId);
+        await _insertPrices(
+          connection,
+          secondVisibleStoreBranchId,
+          visibleProductId,
+        );
+        await connection.execute(
+          Sql.named('''
+            INSERT INTO branch_item_prices
+              (branch_id, product_id, currency, original_minor, discounted_minor)
+            VALUES (@branchId, @productId, 'USD', 1250, NULL)
+          '''),
+          parameters: {
+            'branchId': visibleBranchId,
+            'productId': usdOnlyProductId,
+          },
+        );
         await _insertProductMedia(connection, visibleProductId);
 
         final catalog = CatalogReadService(CatalogReadRepository(connection));
@@ -188,31 +279,55 @@ void main() {
           employeeAuthenticationService: employeeAuthentication,
           adminAccountManagementService: adminAccounts,
           catalogReadRoutes: CatalogReadRoutes(catalog),
+          catalogSearchRoutes: CatalogSearchRoutes(
+            CatalogSearchService(CatalogReadRepository(connection)),
+          ),
           allowInsecureHttpForTests: true,
           address: InternetAddress.loopbackIPv4,
           port: 0,
         );
         client = HttpClient();
         final stores = await catalog.listVisibleStores();
-        expect(stores.map((store) => store.storeId), [visibleStoreId]);
+        expect(stores.map((store) => store.storeId), [
+          visibleStoreId,
+          secondVisibleStoreId,
+        ]);
         expect(await catalog.getVisibleStore(hiddenStoreId), isNull);
 
         final branches = await catalog.listVisibleBranches(visibleStoreId);
-        expect(branches.map((branch) => branch.branchId), [visibleBranchId]);
+        expect(branches.map((branch) => branch.branchId), [
+          visibleBranchId,
+          secondVisibleBranchId,
+        ]);
         expect(await catalog.listVisibleBranches(hiddenStoreId), isEmpty);
 
         final products = await catalog.listAvailableProducts(visibleBranchId);
         expect(products.map((product) => product.productId), [
           visibleProductId,
+          noPriceProductId,
+          usdOnlyProductId,
         ]);
-        expect(products.single.isAvailable, isTrue);
-        expect(products.single.prices.map((price) => price.currency).toSet(), {
+        final publicProduct = products.singleWhere(
+          (product) => product.productId == visibleProductId,
+        );
+        final publicNoPriceProduct = products.singleWhere(
+          (product) => product.productId == noPriceProductId,
+        );
+        final publicUsdOnlyProduct = products.singleWhere(
+          (product) => product.productId == usdOnlyProductId,
+        );
+        expect(publicProduct.isAvailable, isTrue);
+        expect(publicProduct.prices.map((price) => price.currency).toSet(), {
           'USD',
           'LBP',
         });
-        expect(products.single.media, hasLength(2));
+        expect(publicProduct.media, hasLength(2));
+        expect(publicNoPriceProduct.prices, isEmpty);
+        expect(publicUsdOnlyProduct.prices.map((price) => price.currency), [
+          'USD',
+        ]);
         expect(
-          products.single.media.map((image) => image.url),
+          publicProduct.media.map((image) => image.url),
           contains('/api/catalog/products/$visibleProductId/media/1'),
         );
         expect(await catalog.listAvailableProducts(hiddenBranchId), isEmpty);
@@ -227,10 +342,12 @@ void main() {
           '/api/stores',
         );
         expect(publicStoresResponse.$1, HttpStatus.ok);
-        expect(publicStoresResponse.$2['stores'], hasLength(1));
+        expect(publicStoresResponse.$2['stores'], hasLength(2));
         expect(
-          (publicStoresResponse.$2['stores'] as List).single['storeId'],
-          visibleStoreId,
+          (publicStoresResponse.$2['stores'] as List).map(
+            (store) => (store as Map)['storeId'],
+          ),
+          [visibleStoreId, secondVisibleStoreId],
         );
         final employeeStoresResponse = await _getJson(
           client,
@@ -246,7 +363,7 @@ void main() {
           '/api/stores/$visibleStoreId/branches',
         );
         expect(publicBranchesResponse.$1, HttpStatus.ok);
-        expect(publicBranchesResponse.$2['branches'], hasLength(1));
+        expect(publicBranchesResponse.$2['branches'], hasLength(2));
         final publicProductsResponse = await _getJson(
           client,
           server.port,
@@ -254,19 +371,32 @@ void main() {
         );
         expect(publicProductsResponse.$1, HttpStatus.ok);
         final publicProducts = publicProductsResponse.$2['products'] as List;
-        expect(publicProducts, hasLength(1));
-        expect(publicProducts.single['productId'], visibleProductId);
-        expect(publicProducts.single['prices'], hasLength(2));
-        expect(publicProducts.single['media'], hasLength(2));
+        expect(publicProducts, hasLength(3));
+        final publicVisibleProduct = publicProducts.singleWhere(
+          (product) => (product as Map)['productId'] == visibleProductId,
+        ) as Map;
+        final publicNoPriceProductJson = publicProducts.singleWhere(
+          (product) => (product as Map)['productId'] == noPriceProductId,
+        ) as Map;
+        final publicUsdOnlyProductJson = publicProducts.singleWhere(
+          (product) => (product as Map)['productId'] == usdOnlyProductId,
+        ) as Map;
+        expect(publicVisibleProduct['prices'], hasLength(2));
+        expect(publicVisibleProduct['media'], hasLength(2));
+        expect(publicNoPriceProductJson['prices'], isEmpty);
+        expect(publicNoPriceProductJson['media'], isEmpty);
+        expect(publicUsdOnlyProductJson['prices'], [
+          {'currency': 'USD', 'originalMinor': 1250, 'discountedMinor': null},
+        ]);
         expect(
-          (publicProducts.single['media'] as List).map((media) => media['url']),
+          (publicVisibleProduct['media'] as List).map((media) => media['url']),
           everyElement(
             startsWith('/api/catalog/products/$visibleProductId/media/'),
           ),
         );
         expect(
           publicProducts.map((product) => product['productId']),
-          isNot(contains(hiddenProductId)),
+          allOf(isNot(contains(hiddenProductId)), contains(noPriceProductId)),
         );
         final hiddenBranchResponse = await _getJson(
           client,
@@ -274,6 +404,111 @@ void main() {
           '/api/branches/$hiddenBranchId/products',
         );
         expect(hiddenBranchResponse.$2['products'], isEmpty);
+
+        for (final query in [
+          'منتج visible',
+          'Product visible',
+          'barcode-visible',
+        ]) {
+          final searchResponse = await _getJson(
+            client,
+            server.port,
+            '/api/catalog/products/search?q=${Uri.encodeQueryComponent(query)}',
+          );
+          expect(searchResponse.$1, HttpStatus.ok);
+          final searchProducts = searchResponse.$2['products'] as List;
+          expect(searchProducts, hasLength(3), reason: 'query: $query');
+          expect(
+            searchProducts.map((product) => (product as Map)['productId']),
+            everyElement(visibleProductId),
+          );
+          expect(
+            searchProducts.map((product) => (product as Map)['branchId']),
+            [
+              visibleBranchId,
+              secondVisibleBranchId,
+              secondVisibleStoreBranchId,
+            ],
+          );
+          final prices = (searchProducts.first as Map)['prices'] as List;
+          expect(prices.map((price) => (price as Map)['currency']), [
+            'USD',
+            'LBP',
+          ]);
+          expect(prices.map((price) => (price as Map)['originalMinor']), [
+            10000,
+            10000,
+          ]);
+          expect(prices.map((price) => (price as Map)['discountedMinor']), [
+            9000,
+            9000,
+          ]);
+          expect(
+            searchProducts,
+            everyElement(isNot(contains('convertedMinor'))),
+          );
+        }
+
+        final noPriceSearch = await _getJson(
+          client,
+          server.port,
+          '/api/catalog/products/search?q=barcode-no-price',
+        );
+        expect(noPriceSearch.$1, HttpStatus.ok);
+        expect(noPriceSearch.$2['products'], isEmpty);
+
+        final comparisonResponse = await _postJson(
+          client,
+          server.port,
+          '/api/catalog/products/compare',
+          {
+            'productIds': [
+              visibleProductId,
+              hiddenProductId,
+              unavailableProductId,
+              noPriceProductId,
+              usdOnlyProductId,
+            ],
+          },
+        );
+        expect(comparisonResponse.$1, HttpStatus.ok);
+        final comparisonProducts = comparisonResponse.$2['products'] as List;
+        expect(comparisonProducts, hasLength(4));
+        expect(
+          comparisonProducts.map((product) => (product as Map)['branchId']),
+          [
+            visibleBranchId,
+            secondVisibleBranchId,
+            secondVisibleStoreBranchId,
+            visibleBranchId,
+          ],
+        );
+        expect(
+          comparisonProducts
+              .take(3)
+              .map((product) => (product as Map)['productId']),
+          everyElement(visibleProductId),
+        );
+        final usdOnlyRow = comparisonProducts.last as Map<String, dynamic>;
+        expect(usdOnlyRow['productId'], usdOnlyProductId);
+        expect(usdOnlyRow['prices'], [
+          {'currency': 'USD', 'originalMinor': 1250, 'discountedMinor': null},
+        ]);
+        expect(
+          comparisonProducts,
+          everyElement(isNot(contains('convertedMinor'))),
+          reason: 'USD and LBP are compared as separate raw prices without FX conversion',
+        );
+
+        final invalidCompare = await _postJson(
+          client,
+          server.port,
+          '/api/catalog/products/compare',
+          {
+            'productIds': [visibleProductId, visibleProductId],
+          },
+        );
+        expect(invalidCompare.$1, HttpStatus.badRequest);
       } finally {
         client?.close(force: true);
         await server?.close(force: true);
@@ -293,15 +528,26 @@ Future<(int, Map<String, Object?>)> _getJson(
   String? token,
 }) async {
   final request = await client.getUrl(
-    Uri(
-      scheme: 'http',
-      host: InternetAddress.loopbackIPv4.address,
-      port: port,
-      path: path,
-    ),
+    Uri.parse('http://${InternetAddress.loopbackIPv4.address}:$port$path'),
   );
   if (token != null)
     request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+  final response = await request.close();
+  final text = await response.transform(SystemEncoding().decoder).join();
+  return (response.statusCode, jsonDecode(text) as Map<String, Object?>);
+}
+
+Future<(int, Map<String, Object?>)> _postJson(
+  HttpClient client,
+  int port,
+  String path,
+  Map<String, Object?> body,
+) async {
+  final request = await client.postUrl(
+    Uri.parse('http://${InternetAddress.loopbackIPv4.address}:$port$path'),
+  );
+  request.headers.contentType = ContentType.json;
+  request.write(jsonEncode(body));
   final response = await request.close();
   final text = await response.transform(SystemEncoding().decoder).join();
   return (response.statusCode, jsonDecode(text) as Map<String, Object?>);

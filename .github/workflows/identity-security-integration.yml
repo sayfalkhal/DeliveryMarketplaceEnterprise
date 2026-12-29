@@ -6,12 +6,14 @@ on:
       - 'batch/B03'
       - 'batch/B04'
       - 'batch/B05'
+      - 'batch/B06'
       - 'task/T030-identity-security-integration'
   pull_request:
     branches:
       - 'batch/B03'
       - 'batch/B04'
       - 'batch/B05'
+      - 'batch/B06'
   workflow_dispatch:
 
 permissions:

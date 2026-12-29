@@ -12,6 +12,7 @@ import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.
 import 'api_server_tls_config.dart';
 
 import 'admin_accounts/admin_account_routes.dart';
+import 'checkout/admin_checkout_pricing_request_routes.dart';
 import 'admin_accounts/employee_auth_routes.dart';
 import 'approvals/sensitive_approval_routes.dart';
 import 'stores/branch_routes.dart';
@@ -24,6 +25,7 @@ import 'catalog/branch_item_routes.dart';
 import 'catalog/bulk_price_routes.dart';
 import 'catalog/catalog_excel_import_routes.dart';
 import 'catalog/catalog_read_routes.dart';
+import 'catalog/catalog_search_routes.dart';
 import 'authentication/bearer_token_middleware.dart';
 import 'pricing/fx/fx_rate_routes.dart';
 import 'pricing/fees/delivery_fee_routes.dart';
@@ -32,6 +34,19 @@ import 'promotions/definitions/promotion_definition_routes.dart';
 import 'promotions/coupons/promotion_coupon_routes.dart';
 import 'loyalty/loyalty_routes.dart';
 import 'pricing/quotes/quote_routes.dart';
+import 'customer_addresses/customer_addresses_routes.dart';
+import 'customer_discovery/customer_nearby_stores_routes.dart';
+import 'cart/customer_cart_routes.dart';
+import 'customer_checkout/customer_checkout_routes.dart';
+import 'checkout/admin_checkout_settings_routes.dart';
+import 'checkout/customer_checkout_pricing_request_routes.dart';
+import 'checkout/customer_order_confirmation_routes.dart';
+import 'checkout/customer_order_history_routes.dart';
+import 'checkout/delivery_available_orders_routes.dart';
+import 'cart/customer_custom_cart_routes.dart';
+import 'favorites/customer_favorites_routes.dart';
+import 'promotions/customer_offers_routes.dart';
+import 'promotions/customer_promotion_segment_routes.dart';
 
 Future<HttpServer> startApiServer({
   required CustomerOtpService customerOtpService,
@@ -50,6 +65,7 @@ Future<HttpServer> startApiServer({
   BulkPriceRoutes? bulkPriceRoutes,
   CatalogExcelImportRoutes? catalogExcelImportRoutes,
   CatalogReadRoutes? catalogReadRoutes,
+  CatalogSearchRoutes? catalogSearchRoutes,
   FxRateRoutes? fxRateRoutes,
   DeliveryFeeRoutes? deliveryFeeRoutes,
   MerchantAgreementRoutes? merchantAgreementRoutes,
@@ -57,6 +73,20 @@ Future<HttpServer> startApiServer({
   PromotionCouponRoutes? promotionCouponRoutes,
   LoyaltyRoutes? loyaltyRoutes,
   QuoteRoutes? quoteRoutes,
+  CustomerAddressesRoutes? customerAddressesRoutes,
+  CustomerNearbyStoresRoutes? customerNearbyStoresRoutes,
+  CustomerCartRoutes? customerCartRoutes,
+  CustomerCustomCartRoutes? customerCustomCartRoutes,
+  CustomerCheckoutRoutes? customerCheckoutRoutes,
+  AdminCheckoutSettingsRoutes? adminCheckoutSettingsRoutes,
+  CustomerOrderConfirmationRoutes? customerOrderConfirmationRoutes,
+  CustomerOrderHistoryRoutes? customerOrderHistoryRoutes,
+  CustomerCheckoutPricingRequestRoutes? customerCheckoutPricingRequestRoutes,
+  AdminCheckoutPricingRequestRoutes? adminCheckoutPricingRequestRoutes,
+  DeliveryAvailableOrdersRoutes? deliveryAvailableOrdersRoutes,
+  CustomerFavoritesRoutes? customerFavoritesRoutes,
+  CustomerOffersRoutes? customerOffersRoutes,
+  CustomerPromotionSegmentRoutes? customerPromotionSegmentRoutes,
   ApiServerTlsConfig? tlsConfig,
   bool allowInsecureHttpForTests = false,
   int port = 8080,
@@ -108,6 +138,7 @@ Future<HttpServer> startApiServer({
         bulkPriceRoutes,
         catalogExcelImportRoutes,
         catalogReadRoutes,
+        catalogSearchRoutes,
         fxRateRoutes,
         deliveryFeeRoutes,
         merchantAgreementRoutes,
@@ -115,6 +146,20 @@ Future<HttpServer> startApiServer({
         promotionCouponRoutes,
         loyaltyRoutes,
         quoteRoutes,
+        customerAddressesRoutes,
+        customerNearbyStoresRoutes,
+        customerCartRoutes,
+        customerCustomCartRoutes,
+        customerCheckoutRoutes,
+        adminCheckoutSettingsRoutes,
+        customerOrderConfirmationRoutes,
+        customerOrderHistoryRoutes,
+        customerCheckoutPricingRequestRoutes,
+        adminCheckoutPricingRequestRoutes,
+        deliveryAvailableOrdersRoutes,
+        customerFavoritesRoutes,
+        customerOffersRoutes,
+        customerPromotionSegmentRoutes,
         suspiciousEventsApi,
         approvalRoutes,
         authentication,
@@ -140,6 +185,7 @@ Future<void> _handleRequest(
   BulkPriceRoutes? bulkPriceRoutes,
   CatalogExcelImportRoutes? catalogExcelImportRoutes,
   CatalogReadRoutes? catalogReadRoutes,
+  CatalogSearchRoutes? catalogSearchRoutes,
   FxRateRoutes? fxRateRoutes,
   DeliveryFeeRoutes? deliveryFeeRoutes,
   MerchantAgreementRoutes? merchantAgreementRoutes,
@@ -147,6 +193,20 @@ Future<void> _handleRequest(
   PromotionCouponRoutes? promotionCouponRoutes,
   LoyaltyRoutes? loyaltyRoutes,
   QuoteRoutes? quoteRoutes,
+  CustomerAddressesRoutes? customerAddressesRoutes,
+  CustomerNearbyStoresRoutes? customerNearbyStoresRoutes,
+  CustomerCartRoutes? customerCartRoutes,
+  CustomerCustomCartRoutes? customerCustomCartRoutes,
+  CustomerCheckoutRoutes? customerCheckoutRoutes,
+  AdminCheckoutSettingsRoutes? adminCheckoutSettingsRoutes,
+  CustomerOrderConfirmationRoutes? customerOrderConfirmationRoutes,
+  CustomerOrderHistoryRoutes? customerOrderHistoryRoutes,
+  CustomerCheckoutPricingRequestRoutes? customerCheckoutPricingRequestRoutes,
+  AdminCheckoutPricingRequestRoutes? adminCheckoutPricingRequestRoutes,
+  DeliveryAvailableOrdersRoutes? deliveryAvailableOrdersRoutes,
+  CustomerFavoritesRoutes? customerFavoritesRoutes,
+  CustomerOffersRoutes? customerOffersRoutes,
+  CustomerPromotionSegmentRoutes? customerPromotionSegmentRoutes,
   SuspiciousEventsApi? suspiciousEventsApi,
   SensitiveApprovalRoutes? approvalRoutes,
   BearerTokenMiddleware authentication,
@@ -194,6 +254,12 @@ Future<void> _handleRequest(
     if (activeCatalogReadRoutes != null &&
         activeCatalogReadRoutes.matches(request)) {
       await activeCatalogReadRoutes.handle(request);
+      return;
+    }
+    final activeCatalogSearchRoutes = catalogSearchRoutes;
+    if (activeCatalogSearchRoutes != null &&
+        activeCatalogSearchRoutes.matches(request)) {
+      await activeCatalogSearchRoutes.handle(request);
       return;
     }
     final activeBranchRoutes = branchRoutes;
@@ -272,6 +338,65 @@ Future<void> _handleRequest(
     final activeQuoteRoutes = quoteRoutes;
     final isQuoteRoute =
         activeQuoteRoutes != null && activeQuoteRoutes.matches(request);
+    final activeCustomerAddressesRoutes = customerAddressesRoutes;
+    final isCustomerAddressesRoute =
+        activeCustomerAddressesRoutes != null &&
+        activeCustomerAddressesRoutes.matches(request);
+    final activeCustomerNearbyStoresRoutes = customerNearbyStoresRoutes;
+    final isCustomerNearbyStoresRoute =
+        activeCustomerNearbyStoresRoutes != null &&
+        activeCustomerNearbyStoresRoutes.matches(request);
+    final activeCustomerCartRoutes = customerCartRoutes;
+    final isCustomerCartRoute =
+        activeCustomerCartRoutes != null &&
+        activeCustomerCartRoutes.matches(request);
+    final activeCustomerCustomCartRoutes = customerCustomCartRoutes;
+    final isCustomerCustomCartRoute =
+        activeCustomerCustomCartRoutes != null &&
+        activeCustomerCustomCartRoutes.matches(request);
+    final activeCustomerCheckoutRoutes = customerCheckoutRoutes;
+    final isCustomerCheckoutRoute =
+        activeCustomerCheckoutRoutes != null &&
+        activeCustomerCheckoutRoutes.matches(request);
+    final activeCustomerOrderConfirmationRoutes =
+        customerOrderConfirmationRoutes;
+    final isCustomerOrderConfirmationRoute =
+        activeCustomerOrderConfirmationRoutes != null &&
+        activeCustomerOrderConfirmationRoutes.matches(request);
+    final activeCustomerOrderHistoryRoutes = customerOrderHistoryRoutes;
+    final isCustomerOrderHistoryRoute =
+        activeCustomerOrderHistoryRoutes != null &&
+        activeCustomerOrderHistoryRoutes.matches(request);
+    final activeCustomerCheckoutPricingRequestRoutes =
+        customerCheckoutPricingRequestRoutes;
+    final isCustomerCheckoutPricingRequestRoute =
+        activeCustomerCheckoutPricingRequestRoutes != null &&
+        activeCustomerCheckoutPricingRequestRoutes.matches(request);
+    final activeAdminCheckoutPricingRequestRoutes =
+        adminCheckoutPricingRequestRoutes;
+    final isAdminCheckoutPricingRequestRoute =
+        activeAdminCheckoutPricingRequestRoutes != null &&
+        activeAdminCheckoutPricingRequestRoutes.matches(request);
+    final activeDeliveryAvailableOrdersRoutes = deliveryAvailableOrdersRoutes;
+    final isDeliveryAvailableOrdersRoute =
+        activeDeliveryAvailableOrdersRoutes != null &&
+        activeDeliveryAvailableOrdersRoutes.matches(request);
+    final activeAdminCheckoutSettingsRoutes = adminCheckoutSettingsRoutes;
+    final isAdminCheckoutSettingsRoute =
+        activeAdminCheckoutSettingsRoutes != null &&
+        activeAdminCheckoutSettingsRoutes.matches(request);
+    final activeCustomerFavoritesRoutes = customerFavoritesRoutes;
+    final isCustomerFavoritesRoute =
+        activeCustomerFavoritesRoutes != null &&
+        activeCustomerFavoritesRoutes.matches(request);
+    final activeCustomerOffersRoutes = customerOffersRoutes;
+    final isCustomerOffersRoute =
+        activeCustomerOffersRoutes != null &&
+        activeCustomerOffersRoutes.matches(request);
+    final activeCustomerPromotionSegmentRoutes = customerPromotionSegmentRoutes;
+    final isCustomerPromotionSegmentRoute =
+        activeCustomerPromotionSegmentRoutes != null &&
+        activeCustomerPromotionSegmentRoutes.matches(request);
     final activeApprovalRoutes = approvalRoutes;
     final isSensitiveApprovalRoute =
         activeApprovalRoutes != null && activeApprovalRoutes.matches(request);
@@ -283,6 +408,7 @@ Future<void> _handleRequest(
     final isProtectedRoute =
         isAdminIdentityRoute ||
         isAdminManagementRoute ||
+        isAdminCheckoutSettingsRoute ||
         isStoreManagementRoute ||
         isBranchManagementRoute ||
         isStoreMediaManagementRoute ||
@@ -299,6 +425,19 @@ Future<void> _handleRequest(
         isPromotionCouponRoute ||
         isLoyaltyRoute ||
         isQuoteRoute ||
+        isCustomerAddressesRoute ||
+        isCustomerNearbyStoresRoute ||
+        isCustomerCartRoute ||
+        isCustomerCustomCartRoute ||
+        isCustomerCheckoutRoute ||
+        isCustomerOrderHistoryRoute ||
+        isCustomerOrderConfirmationRoute ||
+        isCustomerCheckoutPricingRequestRoute ||
+        isAdminCheckoutPricingRequestRoute ||
+        isDeliveryAvailableOrdersRoute ||
+        isCustomerFavoritesRoute ||
+        isCustomerOffersRoute ||
+        isCustomerPromotionSegmentRoute ||
         isSuspiciousEventsRoute ||
         isSensitiveApprovalRoute ||
         (request.method == 'GET' &&
@@ -334,6 +473,8 @@ Future<void> _handleRequest(
 
     if (claims == null ||
         ((isAdminIdentityRoute || isAdminManagementRoute) &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isAdminCheckoutSettingsRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
         (isStoreManagementRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
@@ -371,6 +512,16 @@ Future<void> _handleRequest(
         (isCustomerIdentityRoute &&
             claims.principalKind != SessionPrincipalKind.customer) ||
         (isQuoteRoute &&
+            claims.principalKind != SessionPrincipalKind.customer) ||
+        (isCustomerAddressesRoute &&
+            claims.principalKind != SessionPrincipalKind.customer) ||
+        (isCustomerCustomCartRoute &&
+            claims.principalKind != SessionPrincipalKind.customer) ||
+        (isCustomerCheckoutRoute &&
+            claims.principalKind != SessionPrincipalKind.customer) ||
+        (isCustomerOrderHistoryRoute &&
+            claims.principalKind != SessionPrincipalKind.customer) ||
+        (isCustomerFavoritesRoute &&
             claims.principalKind != SessionPrincipalKind.customer)) {
       await _respond(request.response, HttpStatus.unauthorized, {
         'error': 'unauthorized',
@@ -502,6 +653,95 @@ Future<void> _handleRequest(
 
     if (isQuoteRoute) {
       await activeQuoteRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isCustomerAddressesRoute) {
+      await activeCustomerAddressesRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isCustomerNearbyStoresRoute) {
+      await activeCustomerNearbyStoresRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isCustomerCartRoute) {
+      await activeCustomerCartRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isCustomerCustomCartRoute) {
+      await activeCustomerCustomCartRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isCustomerCheckoutRoute) {
+      await activeCustomerCheckoutRoutes.handle(
+        request,
+        claims: claims,
+        confirmationAvailable: activeCustomerOrderConfirmationRoutes != null,
+      );
+      return;
+    }
+
+    if (isCustomerOrderConfirmationRoute) {
+      await activeCustomerOrderConfirmationRoutes.handle(
+        request,
+        claims: claims,
+      );
+      return;
+    }
+
+    if (isCustomerOrderHistoryRoute) {
+      await activeCustomerOrderHistoryRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isCustomerCheckoutPricingRequestRoute) {
+      await activeCustomerCheckoutPricingRequestRoutes.handle(
+        request,
+        claims: claims,
+      );
+      return;
+    }
+
+    if (isAdminCheckoutPricingRequestRoute) {
+      await activeAdminCheckoutPricingRequestRoutes.handle(
+        request,
+        claims: claims,
+      );
+      return;
+    }
+
+    if (isDeliveryAvailableOrdersRoute) {
+      await activeDeliveryAvailableOrdersRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isAdminCheckoutSettingsRoute) {
+      await activeAdminCheckoutSettingsRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isCustomerFavoritesRoute) {
+      await activeCustomerFavoritesRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isCustomerOffersRoute) {
+      await activeCustomerOffersRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isCustomerPromotionSegmentRoute) {
+      await activeCustomerPromotionSegmentRoutes.handle(
+        request,
+        claims: claims,
+      );
       return;
     }
 

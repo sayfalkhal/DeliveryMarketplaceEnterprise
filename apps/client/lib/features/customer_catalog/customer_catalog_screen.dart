@@ -1,7 +1,14 @@
 import 'dart:typed_data';
 
 import 'package:delivery_marketplace_client/core/session/session_token_store.dart';
+import 'package:delivery_marketplace_client/features/customer_addresses/customer_addresses_service.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_catalog_service.dart';
+import 'package:delivery_marketplace_client/features/customer_catalog/customer_cart_service.dart';
+import 'package:delivery_marketplace_client/features/customer_catalog/customer_cart_screen.dart';
+import 'package:delivery_marketplace_client/features/customer_catalog/customer_favorites_offers_screen.dart';
+import 'package:delivery_marketplace_client/features/customer_catalog/customer_favorites_service.dart';
+import 'package:delivery_marketplace_client/features/customer_catalog/customer_search_screen.dart';
+import 'package:delivery_marketplace_client/features/customer_catalog/customer_search_service.dart';
 import 'package:delivery_marketplace_client/features/sessions/session_screen.dart';
 import 'package:delivery_marketplace_client/features/loyalty_admin/loyalty_self_screen.dart';
 import 'package:delivery_marketplace_client/features/loyalty_admin/loyalty_service.dart';
@@ -15,11 +22,13 @@ final class CustomerCatalogScreen extends StatefulWidget {
   const CustomerCatalogScreen({
     super.key,
     required this.service,
+    this.addressesService,
     required this.tokenStore,
     required this.onSignedOut,
   });
 
   final CustomerCatalogService service;
+  final CustomerAddressesGateway? addressesService;
   final SessionTokenStore tokenStore;
   final ValueChanged<StoredSessionToken> onSignedOut;
 
@@ -57,6 +66,51 @@ final class _CustomerCatalogScreenState extends State<CustomerCatalogScreen> {
       appBar: AppBar(
         title: Text(l10n.customerCatalogTitle),
         actions: [
+          IconButton(
+            key: const Key('customer-catalog-cart'),
+            tooltip: featureCopy(context, 'Cart', 'السلة'),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => CustomerCartScreen(
+                  service: CustomerCartService(widget.service.apiClient),
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.shopping_cart_outlined),
+          ),
+          IconButton(
+            key: const Key('customer-catalog-search'),
+            tooltip: l10n.customerSearchTitle,
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => CustomerSearchScreen(
+                  service: CustomerSearchService(widget.service.apiClient),
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.manage_search),
+          ),
+          IconButton(
+            key: const Key('customer-catalog-favorites'),
+            tooltip: l10n.customerFavoritesTitle,
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => CustomerFavoritesOffersScreen(
+                  catalogService: widget.service,
+                  favoritesService: CustomerFavoritesService(
+                    widget.service.apiClient,
+                  ),
+                  addressesService:
+                      widget.addressesService ??
+                      CustomerAddressesService(widget.service.apiClient),
+                  searchService: CustomerSearchService(
+                    widget.service.apiClient,
+                  ),
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.favorite_border),
+          ),
           IconButton(
             key: const Key('customer-catalog-loyalty'),
             tooltip: featureCopy(context, 'My loyalty', 'ولائي'),
@@ -233,6 +287,11 @@ final class _CustomerCatalogScreenState extends State<CustomerCatalogScreen> {
                                   ),
                                   product: _products[index],
                                   service: widget.service,
+                                  cartService: CustomerCartService(
+                                    widget.service.apiClient,
+                                  ),
+                                  storeId: _selectedStoreId!,
+                                  branchId: selectedBranch.branchId,
                                   languageCode: languageCode,
                                   l10n: l10n,
                                 ),
@@ -433,12 +492,18 @@ final class _ProductCard extends StatelessWidget {
     super.key,
     required this.product,
     required this.service,
+    required this.cartService,
+    required this.storeId,
+    required this.branchId,
     required this.languageCode,
     required this.l10n,
   });
 
   final CustomerCatalogProduct product;
   final CustomerCatalogService service;
+  final CustomerCartService cartService;
+  final int storeId;
+  final int branchId;
   final String languageCode;
   final AppLocalizations l10n;
 
@@ -496,6 +561,55 @@ final class _ProductCard extends StatelessWidget {
                       l10n: l10n,
                       languageCode: languageCode,
                     ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      key: Key('customer-cart-add-${product.productId}'),
+                      onPressed: product.isAvailable
+                          ? () async {
+                              try {
+                                await cartService.add(
+                                  storeId: storeId,
+                                  branchId: branchId,
+                                  productId: product.productId,
+                                );
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        featureCopy(
+                                          context,
+                                          'Added to cart',
+                                          'أضيف إلى السلة',
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
+                              } catch (_) {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        featureCopy(
+                                          context,
+                                          'Could not update cart',
+                                          'تعذر تحديث السلة',
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
+                              }
+                            }
+                          : null,
+                      icon: const Icon(Icons.add_shopping_cart),
+                      label: Text(
+                        featureCopy(context, 'Add to cart', 'أضف إلى السلة'),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),

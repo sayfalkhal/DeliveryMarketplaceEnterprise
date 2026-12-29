@@ -18,6 +18,9 @@ import 'package:delivery_marketplace_api/authorization/authorization_repository.
 import 'package:delivery_marketplace_api/authorization/authorization_service.dart';
 import 'package:delivery_marketplace_api/config/environment.dart';
 import 'package:delivery_marketplace_api/database/postgres.dart';
+import 'package:delivery_marketplace_api/favorites/favorite_repository.dart';
+import 'package:delivery_marketplace_api/favorites/favorite_service.dart';
+import 'package:delivery_marketplace_api/catalog/read/catalog_search_service.dart';
 import 'package:delivery_marketplace_api/http/api_server_tls_config.dart';
 import 'package:delivery_marketplace_api/http/server.dart';
 import 'package:delivery_marketplace_api/http/stores/branch_routes.dart';
@@ -27,6 +30,7 @@ import 'package:delivery_marketplace_api/http/catalog/product_routes.dart';
 import 'package:delivery_marketplace_api/http/catalog/variant_routes.dart';
 import 'package:delivery_marketplace_api/http/catalog/product_media_routes.dart';
 import 'package:delivery_marketplace_api/http/catalog/catalog_read_routes.dart';
+import 'package:delivery_marketplace_api/http/catalog/catalog_search_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/fx/fx_rate_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/fees/delivery_fee_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/agreements/merchant_agreement_routes.dart';
@@ -34,6 +38,33 @@ import 'package:delivery_marketplace_api/http/promotions/definitions/promotion_d
 import 'package:delivery_marketplace_api/http/promotions/coupons/promotion_coupon_routes.dart';
 import 'package:delivery_marketplace_api/http/loyalty/loyalty_routes.dart';
 import 'package:delivery_marketplace_api/http/pricing/quotes/quote_routes.dart';
+import 'package:delivery_marketplace_api/http/customer_addresses/customer_addresses_routes.dart';
+import 'package:delivery_marketplace_api/http/customer_discovery/customer_nearby_stores_routes.dart';
+import 'package:delivery_marketplace_api/http/cart/customer_cart_routes.dart';
+import 'package:delivery_marketplace_api/http/cart/customer_custom_cart_routes.dart';
+import 'package:delivery_marketplace_api/http/customer_checkout/customer_checkout_routes.dart';
+import 'package:delivery_marketplace_api/cart/customer_cart_repository.dart';
+import 'package:delivery_marketplace_api/cart/customer_cart_service.dart';
+import 'package:delivery_marketplace_api/cart/customer_custom_cart_image_repository.dart';
+import 'package:delivery_marketplace_api/cart/customer_custom_cart_image_service.dart';
+import 'package:delivery_marketplace_api/cart/customer_custom_cart_service.dart';
+import 'package:delivery_marketplace_api/checkout/customer_checkout_repository.dart';
+import 'package:delivery_marketplace_api/checkout/customer_checkout_quote_service.dart';
+import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_repository.dart';
+import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_service.dart';
+import 'package:delivery_marketplace_api/checkout/customer_order_service.dart';
+import 'package:delivery_marketplace_api/checkout/customer_order_history_service.dart';
+import 'package:delivery_marketplace_api/checkout/checkout_pricing_request_service.dart';
+import 'package:delivery_marketplace_api/checkout/delivery_available_orders_service.dart';
+import 'package:delivery_marketplace_api/http/checkout/admin_checkout_settings_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/admin_checkout_pricing_request_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/customer_checkout_pricing_request_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/customer_order_confirmation_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/customer_order_history_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/delivery_available_orders_routes.dart';
+import 'package:delivery_marketplace_api/http/favorites/customer_favorites_routes.dart';
+import 'package:delivery_marketplace_api/http/promotions/customer_offers_routes.dart';
+import 'package:delivery_marketplace_api/http/promotions/customer_promotion_segment_routes.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_event_policy.dart';
 import 'package:delivery_marketplace_api/security/privacy/suspicious_events_api.dart';
 import 'package:delivery_marketplace_api/pricing/fx/fx_rate_repository.dart';
@@ -44,6 +75,10 @@ import 'package:delivery_marketplace_api/pricing/merchant_agreements/merchant_ag
 import 'package:delivery_marketplace_api/pricing/merchant_agreements/merchant_agreement_service.dart';
 import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_repository.dart';
 import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_service.dart';
+import 'package:delivery_marketplace_api/promotions/customer/customer_offer_repository.dart';
+import 'package:delivery_marketplace_api/promotions/customer/customer_offer_service.dart';
+import 'package:delivery_marketplace_api/promotions/customer/customer_promotion_context.dart';
+import 'package:delivery_marketplace_api/promotions/customer/customer_promotion_segment_service.dart';
 import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_repository.dart';
 import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_service.dart';
 import 'package:delivery_marketplace_api/loyalty/loyalty_repository.dart';
@@ -52,6 +87,10 @@ import 'package:delivery_marketplace_api/pricing/quotes/postgres_quote_context_p
 import 'package:delivery_marketplace_api/pricing/quotes/postgres_quote_source_provider.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_repository.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_service.dart';
+import 'package:delivery_marketplace_api/customer_addresses/customer_address_repository.dart';
+import 'package:delivery_marketplace_api/customer_addresses/customer_address_service.dart';
+import 'package:delivery_marketplace_api/customer_discovery/customer_nearby_stores_repository.dart';
+import 'package:delivery_marketplace_api/customer_discovery/customer_nearby_stores_service.dart';
 import 'package:delivery_marketplace_api/stores/store_repository.dart';
 import 'package:delivery_marketplace_api/stores/store_service.dart';
 import 'package:delivery_marketplace_api/catalog/products/product_catalog_repository.dart';
@@ -193,11 +232,18 @@ Future<void> main(List<String> args) async {
       authorization: authorization,
       auditEvents: auditEvents,
     );
+    final customerPromotionContext = PostgresCustomerPromotionContextProvider(
+      connection,
+    );
     final quotes = QuoteService(
       repository: QuoteRepository(connection),
-      contextProvider: PostgresQuoteContextProvider(connection),
+      contextProvider: PostgresQuoteContextProvider(
+        connection,
+        promotionContextProvider: customerPromotionContext,
+      ),
       sourceProvider: PostgresQuoteSourceProvider(connection),
       pointsBalanceProvider: PostgresQuotePointsBalanceProvider(connection),
+      couponService: promotionCoupons,
     );
     final customerOtp = CustomerOtpService(
       auditEvents: auditEvents,
@@ -266,6 +312,73 @@ Future<void> main(List<String> args) async {
       config: productMediaConfig,
       authorization: authorization,
     );
+    final customerAddresses = CustomerAddressService(
+      CustomerAddressRepository(connection),
+    );
+    final customerNearbyStores = CustomerNearbyStoresService(
+      CustomerNearbyStoresRepository(connection),
+    );
+    final customerCart = CustomerCartService(
+      CustomerCartRepository(connection),
+    );
+    final checkoutPolicySettings = CheckoutPolicySettingsService(
+      repository: CheckoutPolicySettingsRepository(connection),
+      authorization: authorization,
+    );
+    final customerCheckout = CustomerCheckoutQuoteService(
+      repository: CustomerCheckoutRepository(
+        connection: connection,
+        cartRepository: CustomerCartRepository(connection),
+        addressRepository: CustomerAddressRepository(connection),
+      ),
+      quoteService: quotes,
+      policySettings: checkoutPolicySettings,
+    );
+    final checkoutPricingRequests = CheckoutPricingRequestService(
+      connection: connection,
+      authorization: authorization,
+      settingsRepository: CheckoutPolicySettingsRepository(connection),
+    );
+    final customerOrderService = CustomerOrderService(
+      connection: connection,
+      checkoutRepository: CustomerCheckoutRepository(
+        connection: connection,
+        cartRepository: CustomerCartRepository(connection),
+        addressRepository: CustomerAddressRepository(connection),
+      ),
+      quoteService: quotes,
+      settingsRepository: CheckoutPolicySettingsRepository(connection),
+      couponService: promotionCoupons,
+    );
+    final customerOrderHistory = CustomerOrderHistoryService(
+      connection: connection,
+      cartRepository: CustomerCartRepository(connection),
+    );
+    final deliveryAvailableOrders = DeliveryAvailableOrdersService(
+      connection: connection,
+      authorization: authorization,
+    );
+    final customerCustomCart = CustomerCustomCartService(
+      repository: CustomerCartRepository(connection),
+    );
+    final customerCustomCartImages = CustomerCustomCartImageService(
+      repository: CustomerCustomCartImageRepository(connection),
+      objectStorage: objectStorage,
+      bucket: _requiredSetting(environment, 'S3_BUCKET'),
+      config: productMediaConfig,
+    );
+    final customerOfferRepository = CustomerOfferRepository(
+      connection,
+      targetAccountResourceKey: resourceKeys.account,
+    );
+    final customerOffers = CustomerOfferService(
+      repository: customerOfferRepository,
+      promotionContextProvider: customerPromotionContext,
+    );
+    final customerPromotionSegments = CustomerPromotionSegmentService(
+      repository: customerOfferRepository,
+      authorization: authorization,
+    );
 
     final server = await startApiServer(
       customerOtpService: customerOtp,
@@ -281,6 +394,9 @@ Future<void> main(List<String> args) async {
       catalogReadRoutes: CatalogReadRoutes(
         CatalogReadService(CatalogReadRepository(connection)),
       ),
+      catalogSearchRoutes: CatalogSearchRoutes(
+        CatalogSearchService(CatalogReadRepository(connection)),
+      ),
       fxRateRoutes: FxRateRoutes(fxRates),
       deliveryFeeRoutes: DeliveryFeeRoutes(deliveryFees),
       merchantAgreementRoutes: MerchantAgreementRoutes(merchantAgreements),
@@ -290,6 +406,40 @@ Future<void> main(List<String> args) async {
       promotionCouponRoutes: PromotionCouponRoutes(promotionCoupons),
       loyaltyRoutes: LoyaltyRoutes(loyalty),
       quoteRoutes: QuoteRoutes(quotes),
+      customerAddressesRoutes: CustomerAddressesRoutes(customerAddresses),
+      customerNearbyStoresRoutes: CustomerNearbyStoresRoutes(
+        customerNearbyStores,
+      ),
+      customerCartRoutes: CustomerCartRoutes(customerCart),
+      customerCustomCartRoutes: CustomerCustomCartRoutes(
+        customCart: customerCustomCart,
+        images: customerCustomCartImages,
+      ),
+      customerCheckoutRoutes: CustomerCheckoutRoutes(customerCheckout),
+      adminCheckoutSettingsRoutes: AdminCheckoutSettingsRoutes(
+        checkoutPolicySettings,
+      ),
+      customerOrderConfirmationRoutes: CustomerOrderConfirmationRoutes(
+        customerOrderService,
+      ),
+      customerOrderHistoryRoutes: CustomerOrderHistoryRoutes(
+        customerOrderHistory,
+      ),
+      customerCheckoutPricingRequestRoutes:
+          CustomerCheckoutPricingRequestRoutes(checkoutPricingRequests),
+      adminCheckoutPricingRequestRoutes: AdminCheckoutPricingRequestRoutes(
+        checkoutPricingRequests,
+      ),
+      deliveryAvailableOrdersRoutes: DeliveryAvailableOrdersRoutes(
+        deliveryAvailableOrders,
+      ),
+      customerFavoritesRoutes: CustomerFavoritesRoutes(
+        FavoriteService(FavoriteRepository(connection)),
+      ),
+      customerOffersRoutes: CustomerOffersRoutes(customerOffers),
+      customerPromotionSegmentRoutes: CustomerPromotionSegmentRoutes(
+        customerPromotionSegments,
+      ),
       productVariantRoutes: ProductVariantRoutes(productVariants),
       productMediaRoutes: ProductMediaRoutes(productMedia),
       tlsConfig: tlsConfig,

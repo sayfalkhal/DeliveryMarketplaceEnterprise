@@ -79,6 +79,28 @@ void main() {
         parameters: {'storeId': storeId},
       );
       final branchId = branchRows.single[0] as int;
+      final ownedAddressRows = await connection.execute(
+        Sql.named('''
+          INSERT INTO customer_addresses
+            (customer_account_id, label, address_text, delivery_region_key,
+             location_source)
+          VALUES (@customerId, 'home', 'Fixture address', 'fixture-region', 'manual')
+          RETURNING address_id
+        '''),
+        parameters: {'customerId': customer.accountId},
+      );
+      final ownedAddressId = ownedAddressRows.single[0] as int;
+      final foreignAddressRows = await connection.execute(
+        Sql.named('''
+          INSERT INTO customer_addresses
+            (customer_account_id, label, address_text, delivery_region_key,
+             location_source)
+          VALUES (@customerId, 'other', 'Fixture foreign address', 'fixture-region', 'manual')
+          RETURNING address_id
+        '''),
+        parameters: {'customerId': customerWithoutBalance.accountId},
+      );
+      final foreignAddressId = foreignAddressRows.single[0] as int;
       final categoryRows = await connection.execute(
         Sql.named('''
           INSERT INTO catalog_categories (name_ar, name_en)
@@ -343,7 +365,7 @@ void main() {
             quantity: 2,
           ),
         ],
-        deliveryRegionKey: 'fixture-region',
+        customerAddressId: ownedAddressId,
         reportCurrency: FxCurrency.LBP,
         optionalCustomerFeeAccepted: false,
       );
@@ -358,12 +380,58 @@ void main() {
           customerAccountId: customer.accountId,
           request: QuoteRequest(
             lines: request.lines,
-            deliveryRegionKey: 'fixture-unknown-region',
             reportCurrency: FxCurrency.LBP,
             optionalCustomerFeeAccepted: false,
           ),
         ),
         throwsA(isA<QuoteContextUnavailableException>()),
+      );
+      await expectLater(
+        contextProvider.resolve(
+          customerAccountId: customer.accountId,
+          request: QuoteRequest(
+            lines: request.lines,
+            customerAddressId: foreignAddressId,
+            reportCurrency: FxCurrency.LBP,
+            optionalCustomerFeeAccepted: false,
+          ),
+        ),
+        throwsA(isA<QuoteContextUnavailableException>()),
+      );
+      await expectLater(
+        contextProvider.resolve(
+          customerAccountId: customer.accountId,
+          request: QuoteRequest(
+            lines: request.lines,
+            customerAddressId: ownedAddressId + 100000,
+            reportCurrency: FxCurrency.LBP,
+            optionalCustomerFeeAccepted: false,
+          ),
+        ),
+        throwsA(isA<QuoteContextUnavailableException>()),
+      );
+      await connection.execute(
+        Sql.named('''
+          UPDATE customer_addresses
+          SET delivery_region_key = 'fixture-inactive-region'
+          WHERE address_id = @addressId
+        '''),
+        parameters: {'addressId': ownedAddressId},
+      );
+      await expectLater(
+        contextProvider.resolve(
+          customerAccountId: customer.accountId,
+          request: request,
+        ),
+        throwsA(isA<QuoteContextUnavailableException>()),
+      );
+      await connection.execute(
+        Sql.named('''
+          UPDATE customer_addresses
+          SET delivery_region_key = 'fixture-region'
+          WHERE address_id = @addressId
+        '''),
+        parameters: {'addressId': ownedAddressId},
       );
       expect(
         await PostgresQuotePointsBalanceProvider(connection)

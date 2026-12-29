@@ -968,7 +968,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get customerOriginalPrice => 'السعر الأصلي';
 
   @override
-  String get customerDiscountedPrice => 'السعر بعد الخصم';
+  String get customerDiscountedPrice => 'السعر الحالي';
 
   @override
   String get pricingAdminTitle => 'إدارة التسعير';
@@ -1132,4 +1132,486 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get pricingLoadVersions => 'تحميل الإصدارات';
+
+  @override
+  String get customerAddressesTitle => 'عناويني للتوصيل';
+
+  @override
+  String get customerAddressesNavigation => 'العناوين';
+
+  @override
+  String get customerAddressesEmpty => 'لا توجد عناوين محفوظة.';
+
+  @override
+  String get customerAddressAdd => 'إضافة عنوان';
+
+  @override
+  String get customerAddressEdit => 'تعديل العنوان';
+
+  @override
+  String get customerAddressDelete => 'حذف العنوان';
+
+  @override
+  String get customerAddressSelect => 'اختيار هذا العنوان';
+
+  @override
+  String get customerAddressSelected => 'مختار لهذه الجلسة';
+
+  @override
+  String get customerAddressLabel => 'تسمية العنوان';
+
+  @override
+  String get customerAddressText => 'تفاصيل عنوان التوصيل';
+
+  @override
+  String get customerAddressLatitude => 'خط العرض (اختياري)';
+
+  @override
+  String get customerAddressLongitude => 'خط الطول (اختياري)';
+
+  @override
+  String get customerAddressHome => 'المنزل';
+
+  @override
+  String get customerAddressWork => 'العمل';
+
+  @override
+  String get customerAddressOther => 'آخر';
+
+  @override
+  String get customerAddressUseDevice => 'استخدام موقع الجهاز';
+
+  @override
+  String get customerAddressDeviceLocated =>
+      'أُضيفت إحداثيات الجهاز. أدخل تفاصيل العنوان قبل الحفظ.';
+
+  @override
+  String get customerAddressPermissionDenied =>
+      'رُفض إذن الموقع. يمكنك إدخال العنوان يدوياً.';
+
+  @override
+  String get customerAddressPermissionDeniedForever =>
+      'إذن الموقع محظور من إعدادات الجهاز. يمكنك إدخال العنوان يدوياً.';
+
+  @override
+  String get customerAddressServiceDisabled =>
+      'موقع الجهاز متوقف. يمكنك إدخال العنوان يدوياً.';
+
+  @override
+  String get customerAddressLocationUnavailable =>
+      'موقع الجهاز غير متاح. يمكنك إدخال العنوان يدوياً.';
+
+  @override
+  String get customerAddressFetchingLocation => 'جارٍ تحديد موقع الجهاز…';
+
+  @override
+  String get customerAddressSave => 'حفظ العنوان';
+
+  @override
+  String get customerAddressCancel => 'إلغاء';
+
+  @override
+  String get customerAddressLoadFailed => 'تعذر تحميل العناوين. حاول مجدداً.';
+
+  @override
+  String get customerAddressSaveFailed => 'تعذر حفظ العنوان. حاول مجدداً.';
+
+  @override
+  String get customerAddressDeleteFailed => 'تعذر حذف العنوان. حاول مجدداً.';
+
+  @override
+  String get customerAddressDeleteConfirm => 'هل تريد حذف هذا العنوان المحفوظ؟';
+
+  @override
+  String get customerAddressSaved => 'تم حفظ العنوان.';
+
+  @override
+  String get customerAddressDeleted => 'تم حذف العنوان.';
+
+  @override
+  String get customerAddressInvalid =>
+      'أدخل تسمية وعنواناً صالحين. يجب إدخال الإحداثيين معاً وبقيم صحيحة.';
+
+  @override
+  String get customerAddressLocationSourceDevice => 'موقع الجهاز';
+
+  @override
+  String get customerAddressLocationSourceManual => 'موقع يدوي';
+
+  @override
+  String get customerAddressDeliveryRegion => 'منطقة التوصيل';
+
+  @override
+  String get customerAddressChooseRegion => 'اختر منطقة توصيل';
+
+  @override
+  String get customerAddressRegionsFailed =>
+      'تعذر تحميل مناطق التوصيل. حاول مجدداً.';
+
+  @override
+  String get customerAddressRegionRequired =>
+      'اختر منطقة توصيل متاحة قبل الحفظ.';
+
+  @override
+  String get customerAddressRegion => 'المنطقة';
+
+  @override
+  String get customerNearbyTitle => 'المتاجر والفروع القريبة';
+
+  @override
+  String get customerNearbyAddressesFailed =>
+      'تعذر تحميل عناوينك المحفوظة. حاول مجدداً.';
+
+  @override
+  String get customerNearbyNoAddresses =>
+      'أضف عنوان توصيل قبل البحث عن الفروع القريبة.';
+
+  @override
+  String get customerNearbyChooseAddress => 'اختر عنوان توصيل';
+
+  @override
+  String get customerNearbyAddressRequired =>
+      'اختر أحد عناوينك المحفوظة لتحميل الفروع المتاحة.';
+
+  @override
+  String get customerNearbyBranchesFailed =>
+      'تعذر تحميل فروع هذا العنوان. حاول مجدداً.';
+
+  @override
+  String get customerNearbyBranchesEmpty =>
+      'لا توجد فروع مفتوحة وظاهرة تخدم هذا العنوان.';
+
+  @override
+  String get customerNearbyStraightLineDistance => 'مسافة تقريبية بخط مستقيم';
+
+  @override
+  String get customerNearbyChooseBranch => 'اختيار الفرع';
+
+  @override
+  String get customerNearbyBranchSelected => 'تم اختيار الفرع لهذه الجلسة';
+
+  @override
+  String get customerNearbyClosestApproximateBranch =>
+      'الأقرب حسب المسافة التقريبية بخط مستقيم';
+
+  @override
+  String get customerSearchTitle => 'البحث والمقارنة';
+
+  @override
+  String get customerSearchHint => 'اسم الصنف أو باركوده';
+
+  @override
+  String get customerSearchAction => 'بحث';
+
+  @override
+  String get customerSearchEmpty => 'لم يتم العثور على أصناف مطابقة.';
+
+  @override
+  String get customerSearchFailed => 'تعذر البحث عن الأصناف. حاول مجدداً.';
+
+  @override
+  String get customerCompareSelected => 'مقارنة الأصناف المحددة';
+
+  @override
+  String get customerComparisonTitle => 'مقارنة الأسعار حسب المتجر والفرع';
+
+  @override
+  String get customerCompareFailed => 'تعذرت مقارنة هذه الأصناف. حاول مجدداً.';
+
+  @override
+  String get customerUnavailable => 'غير متوفر';
+
+  @override
+  String get customerPriceUnavailable => 'السعر غير متوفر';
+
+  @override
+  String get customerFavoritesTitle => 'المفضلة والعروض';
+
+  @override
+  String get customerFavoritesSection => 'مفضلتي';
+
+  @override
+  String get customerFavoritesEmpty => 'ليس لديك عناصر مفضلة بعد.';
+
+  @override
+  String get customerFavoritesUnavailable => 'المفضلة غير متاحة. حاول مجدداً.';
+
+  @override
+  String get customerFavoriteStore => 'متجر';
+
+  @override
+  String get customerFavoriteProduct => 'صنف';
+
+  @override
+  String get customerFavoriteAdd => 'إضافة إلى المفضلة';
+
+  @override
+  String get customerFavoriteRemove => 'إزالة من المفضلة';
+
+  @override
+  String get customerAddFavoriteStore => 'أضف متجراً ظاهراً إلى المفضلة';
+
+  @override
+  String get customerAddFavoriteProduct => 'أضف صنفاً ظاهراً إلى المفضلة';
+
+  @override
+  String get customerOffersTitle => 'العروض';
+
+  @override
+  String get customerOffersUnavailable =>
+      'أهلية عروض الزبائن غير متاحة حالياً. لا تظهر أي عروض.';
+
+  @override
+  String get customerOffersSubtitle =>
+      'لا تُطبّق العروض هنا. تُفحص شروط السلة عند تسعيرها.';
+
+  @override
+  String get customerOffersAddressLabel => 'اختر عنوان توصيل محفوظاً';
+
+  @override
+  String get customerOffersNoAddress =>
+      'احفظ عنوان توصيل لعرض العروض المتاحة لمنطقة توصيله.';
+
+  @override
+  String get customerOffersEmpty => 'لا توجد عروض مؤهلة لهذا العنوان حالياً.';
+
+  @override
+  String get customerOfferAvailable => 'متاح لمنطقة التوصيل هذه';
+
+  @override
+  String get customerOfferCheckAtQuote =>
+      'يجب فحص شروط السلة عند تسعيرها؛ الخصم غير مضمون.';
+
+  @override
+  String customerOfferMinimumOrderCondition(Object amount, Object currency) {
+    return 'يجب أن يصل مجموع السلة إلى $amount $currency.';
+  }
+
+  @override
+  String customerOfferBuyXGetYCondition(
+    Object buyQuantity,
+    Object getQuantity,
+  ) {
+    return 'اشترِ $buyQuantity واحصل على $getQuantity صنف إضافي، وفق تأكيد التسعير.';
+  }
+
+  @override
+  String get customerOfferFreeDeliveryCondition =>
+      'التوصيل المجاني مشروط بتأكيد التسعير.';
+
+  @override
+  String get customerOfferDiscountedDeliveryCondition =>
+      'خصم التوصيل مشروط بتأكيد التسعير.';
+
+  @override
+  String customerOfferPercentageBenefit(Object percent) {
+    return 'خصم محتمل بنسبة $percent٪، رهناً بتأكيد التسعير.';
+  }
+
+  @override
+  String customerOfferFixedBenefit(Object amount, Object currency) {
+    return 'خصم ثابت محتمل بقيمة $amount $currency، رهناً بتأكيد التسعير.';
+  }
+
+  @override
+  String customerOfferBuyXGetYFreeBenefit(
+    Object buyProduct,
+    Object buyQuantity,
+    Object getProduct,
+    Object getQuantity,
+  ) {
+    return 'اشترِ $buyQuantity من $buyProduct واحصل على $getQuantity إضافي من $getProduct، رهناً بتأكيد التسعير.';
+  }
+
+  @override
+  String customerOfferBuyXGetYPercentageBenefit(
+    Object buyProduct,
+    Object buyQuantity,
+    Object getProduct,
+    Object getQuantity,
+    Object percent,
+  ) {
+    return 'اشترِ $buyQuantity من $buyProduct للتأهل إلى $getQuantity إضافي من $getProduct مع منفعة محتملة بنسبة $percent٪.';
+  }
+
+  @override
+  String customerOfferBuyXGetYFixedBenefit(
+    Object amount,
+    Object buyProduct,
+    Object buyQuantity,
+    Object currency,
+    Object getProduct,
+    Object getQuantity,
+  ) {
+    return 'اشترِ $buyQuantity من $buyProduct للتأهل إلى $getQuantity إضافي من $getProduct مع منفعة محتملة بقيمة $amount $currency لكل صنف.';
+  }
+
+  @override
+  String get customerOfferFreeDeliveryBenefit =>
+      'قد ينطبق التوصيل المجاني بعد تأكيد التسعير.';
+
+  @override
+  String customerOfferDeliveryPercentageBenefit(Object percent) {
+    return 'خصم محتمل على التوصيل بنسبة $percent٪، رهناً بتأكيد التسعير.';
+  }
+
+  @override
+  String customerOfferDeliveryFixedBenefit(Object amount, Object currency) {
+    return 'خصم محتمل على التوصيل بقيمة $amount $currency، رهناً بتأكيد التسعير.';
+  }
+
+  @override
+  String customerOfferTargetProduct(Object name) {
+    return 'الصنف: $name';
+  }
+
+  @override
+  String customerOfferTargetStore(Object name) {
+    return 'المتجر: $name';
+  }
+
+  @override
+  String customerOfferTargetBranch(Object name) {
+    return 'الفرع: $name';
+  }
+
+  @override
+  String customerOfferTargetAddress(Object address) {
+    return 'الموقع: $address';
+  }
+
+  @override
+  String get customerOfferFixedPerCart => 'يُحتسب الخصم الثابت مرة لكل سلة.';
+
+  @override
+  String get customerOfferFixedPerEligibleUnit =>
+      'يُحتسب الخصم الثابت لكل وحدة مؤهلة.';
+
+  @override
+  String get checkoutSettingsTitle => 'إعدادات إتمام الطلب';
+
+  @override
+  String get checkoutSettingsLoadFailed => 'تعذر تحميل إعدادات إتمام الطلب.';
+
+  @override
+  String get checkoutSettingsConfirmationUnavailable =>
+      'تعرض هذه الإعدادات خيارات الزبون فقط. يظل تأكيد الطلب غير متاح حتى تنفيذ تدفق الطلب.';
+
+  @override
+  String checkoutSettingsRevision(int revision) {
+    return 'إصدار الإعدادات: $revision';
+  }
+
+  @override
+  String get checkoutSettingsPayment => 'الدفع عند التسليم';
+
+  @override
+  String get checkoutSettingsPaymentHelp =>
+      'اختر العملات التي يمكن للزبون تحديدها للدفع عند التسليم. لا يُحصّل أي دفع إلكتروني.';
+
+  @override
+  String get checkoutSettingsDelivery => 'وقت التوصيل';
+
+  @override
+  String get checkoutSettingsDeliveryHelp =>
+      'التوصيل الفوري والمجدول خياران مستقلان. تبقى الخيارات المعطلة أو غير المكتملة غير متاحة.';
+
+  @override
+  String get checkoutSettingsImmediate => 'السماح بالتوصيل الفوري';
+
+  @override
+  String get checkoutSettingsScheduled => 'السماح بالتوصيل المجدول';
+
+  @override
+  String get checkoutSettingsTimezone => 'المنطقة الزمنية: Asia/Beirut';
+
+  @override
+  String get checkoutSettingsWindows => 'نوافذ الوقت المحلية المتاحة';
+
+  @override
+  String get checkoutSettingsWindowHelp =>
+      'استخدم تنسيق 24 ساعة HH:mm وأضف كل نافذة يمكن للزبون اختيارها.';
+
+  @override
+  String get checkoutSettingsAddWindow => 'إضافة نافذة وقت';
+
+  @override
+  String get checkoutSettingsMinimumLead => 'أقل مهلة مسبقة';
+
+  @override
+  String get checkoutSettingsMinutes => 'دقيقة';
+
+  @override
+  String get checkoutSettingsMaximumDays => 'أقصى أفق للحجز';
+
+  @override
+  String get checkoutSettingsDays => 'يوماً من الآن';
+
+  @override
+  String get checkoutSettingsWeekday => 'يوم الأسبوع';
+
+  @override
+  String get checkoutSettingsStart => 'البداية';
+
+  @override
+  String get checkoutSettingsEnd => 'النهاية';
+
+  @override
+  String get checkoutSettingsRemoveWindow => 'إزالة النافذة';
+
+  @override
+  String get checkoutSettingsUnknownPrice => 'عناصر مخصصة بلا سعر';
+
+  @override
+  String get checkoutSettingsUnknownPriceHelp =>
+      'لا يُعامل الصنف المخصص كسعر صفر. يبقى التأكيد ممنوعاً حتى اعتماد سعره وموافقة الزبون على التسعير النهائي.';
+
+  @override
+  String get checkoutSettingsBlockConfirmation =>
+      'منع التأكيد حتى توفر سعر موثوق';
+
+  @override
+  String get checkoutSettingsPendingPricing => 'السماح بطلب تسعير معلّق';
+
+  @override
+  String get checkoutSettingsPendingPricingHelp =>
+      'يحدد موظف مخوّل سعراً موثوقاً، ثم يراجع الزبون التسعير المحدّث كاملاً ويوافق عليه قبل التأكيد.';
+
+  @override
+  String get checkoutSettingsSave => 'حفظ الإعدادات';
+
+  @override
+  String get checkoutSettingsSaved => 'حُفظت الإعدادات.';
+
+  @override
+  String get checkoutSettingsInvalid =>
+      'أدخل نوافذ وقت ومهلة مسبقة وأفق حجز صالحاً قبل تفعيل التوصيل المجدول.';
+
+  @override
+  String get checkoutSettingsChanged =>
+      'تغيّرت الإعدادات من مكان آخر. أعد تحميلها قبل الحفظ.';
+
+  @override
+  String get checkoutSettingsSaveFailed => 'تعذر حفظ إعدادات إتمام الطلب.';
+
+  @override
+  String get checkoutSettingsMonday => 'الإثنين';
+
+  @override
+  String get checkoutSettingsTuesday => 'الثلاثاء';
+
+  @override
+  String get checkoutSettingsWednesday => 'الأربعاء';
+
+  @override
+  String get checkoutSettingsThursday => 'الخميس';
+
+  @override
+  String get checkoutSettingsFriday => 'الجمعة';
+
+  @override
+  String get checkoutSettingsSaturday => 'السبت';
+
+  @override
+  String get checkoutSettingsSunday => 'الأحد';
 }

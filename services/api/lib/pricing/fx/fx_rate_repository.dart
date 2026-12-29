@@ -4,20 +4,20 @@ import 'package:delivery_marketplace_api/pricing/money/fx_money_policy.dart';
 import 'package:postgres/postgres.dart';
 
 final class FxRateRepository {
-  FxRateRepository(Connection connection)
+  FxRateRepository(dynamic connection)
     : _connection = connection,
       _auditEvents = AuditEventStore(connection);
 
   static const resourceKey = 'pricing.fx.version';
 
-  final Connection _connection;
+  final dynamic _connection;
   final AuditEventStore _auditEvents;
 
   Future<T> transaction<T>(Future<T> Function(TxSession transaction) action) =>
       _connection.runTx<T>(action);
 
   Future<List<FxRateVersion>> listVisible({required int actorAccountId}) async {
-    final rows = await _connection.execute(
+    final Result rows = await _connection.execute(
       Sql.named('''
         SELECT ${_columns('fx')}
         FROM fx_rate_versions AS fx
@@ -41,7 +41,7 @@ final class FxRateRepository {
     required FxMoneyPolicy policy,
     required DateTime effectiveFrom,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         INSERT INTO fx_rate_versions
           (source_currency, target_currency, rate_numerator,
@@ -96,7 +96,7 @@ final class FxRateRepository {
     bool forUpdate = false,
   }) async {
     final executor = session ?? _connection;
-    final rows = await executor.execute(
+    final Result rows = await executor.execute(
       Sql.named('''
         SELECT ${_columns()}
         FROM fx_rate_versions
@@ -113,7 +113,7 @@ final class FxRateRepository {
     required int versionId,
     required int approvalId,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         UPDATE fx_rate_versions
         SET state = 'pending', approval_id = @approvalId
@@ -132,7 +132,7 @@ final class FxRateRepository {
     required int versionId,
     required int approvalId,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         UPDATE fx_rate_versions
         SET state = 'approved'
@@ -151,7 +151,7 @@ final class FxRateRepository {
     required int versionId,
     required int approvalId,
   }) async {
-    final rows = await transaction.execute(
+    final Result rows = await transaction.execute(
       Sql.named('''
         UPDATE fx_rate_versions
         SET state = 'rejected'

@@ -209,6 +209,65 @@ final class PromotionEvaluator {
     );
   }
 
+  /// Shared non-cart eligibility gate used by customer offer discovery and
+  /// quote evaluation. It deliberately does not evaluate order minimums,
+  /// product quantities, delivery charges, or monetary effects.
+  static PromotionEvaluationSkipReason? customerContextSkipReason({
+    required PromotionDefinitionVersion version,
+    required DateTime atUtc,
+    required String? regionKey,
+    required Set<String> customerSegmentKeys,
+    required Map<String, PromotionFirstOrderEvidence> firstOrderEvidenceByKey,
+  }) {
+    if (!version.enabled || version.state != PromotionState.approved) {
+      return PromotionEvaluationSkipReason.disabled;
+    }
+    if (!_containsTime(version, atUtc)) {
+      return PromotionEvaluationSkipReason.outsideEffectiveWindow;
+    }
+    if (version.regionKey != null && version.regionKey != regionKey) {
+      return PromotionEvaluationSkipReason.regionMismatch;
+    }
+    return customerPolicySkipReason(
+      version: version,
+      customerSegmentKeys: customerSegmentKeys,
+      firstOrderEvidenceByKey: firstOrderEvidenceByKey,
+    );
+  }
+
+  static PromotionEvaluationSkipReason? customerPolicySkipReason({
+    required PromotionDefinitionVersion version,
+    required Set<String> customerSegmentKeys,
+    required Map<String, PromotionFirstOrderEvidence> firstOrderEvidenceByKey,
+  }) {
+    if (version.customerSegmentKeys.isNotEmpty) {
+      final matchedSegments = version.customerSegmentKeys
+          .where(customerSegmentKeys.contains)
+          .length;
+      final segmentsMatch = switch (version.customerSegmentMatchMode) {
+        PromotionSegmentMatchMode.any => matchedSegments > 0,
+        PromotionSegmentMatchMode.all =>
+          matchedSegments == version.customerSegmentKeys.length,
+      };
+      if (!segmentsMatch) {
+        return PromotionEvaluationSkipReason.customerSegmentMismatch;
+      }
+    }
+    final firstOrderKey = version.firstOrderEligibilityKey;
+    if (firstOrderKey != null) {
+      final evidence =
+          firstOrderEvidenceByKey[firstOrderKey] ??
+          PromotionFirstOrderEvidence.unknown;
+      if (evidence == PromotionFirstOrderEvidence.ineligible) {
+        return PromotionEvaluationSkipReason.firstOrderIneligible;
+      }
+      if (evidence == PromotionFirstOrderEvidence.unknown) {
+        return PromotionEvaluationSkipReason.firstOrderUnknown;
+      }
+    }
+    return null;
+  }
+
   static ({PromotionEvaluationSkipReason? reason, List<int> fxVersionIds})
   _eligibility(
     PromotionDefinitionVersion version,
@@ -254,39 +313,16 @@ final class PromotionEvaluator {
         );
       }
     }
-    if (version.customerSegmentKeys.isNotEmpty) {
-      final matchedSegments = version.customerSegmentKeys
-          .where(input.customerSegmentKeys.contains)
-          .length;
-      final segmentsMatch = switch (version.customerSegmentMatchMode) {
-        PromotionSegmentMatchMode.any => matchedSegments > 0,
-        PromotionSegmentMatchMode.all =>
-          matchedSegments == version.customerSegmentKeys.length,
-      };
-      if (!segmentsMatch) {
-        return (
-          reason: PromotionEvaluationSkipReason.customerSegmentMismatch,
-          fxVersionIds: List.unmodifiable(minimumFxIds.toSet()),
-        );
-      }
-    }
-    final firstOrderKey = version.firstOrderEligibilityKey;
-    if (firstOrderKey != null) {
-      final evidence =
-          input.firstOrderEvidenceByKey[firstOrderKey] ??
-          PromotionFirstOrderEvidence.unknown;
-      if (evidence == PromotionFirstOrderEvidence.ineligible) {
-        return (
-          reason: PromotionEvaluationSkipReason.firstOrderIneligible,
-          fxVersionIds: List.unmodifiable(minimumFxIds.toSet()),
-        );
-      }
-      if (evidence == PromotionFirstOrderEvidence.unknown) {
-        return (
-          reason: PromotionEvaluationSkipReason.firstOrderUnknown,
-          fxVersionIds: List.unmodifiable(minimumFxIds.toSet()),
-        );
-      }
+    final customerPolicyReason = customerPolicySkipReason(
+      version: version,
+      customerSegmentKeys: input.customerSegmentKeys,
+      firstOrderEvidenceByKey: input.firstOrderEvidenceByKey,
+    );
+    if (customerPolicyReason != null) {
+      return (
+        reason: customerPolicyReason,
+        fxVersionIds: List.unmodifiable(minimumFxIds.toSet()),
+      );
     }
     return (
       reason: null,

@@ -8,9 +8,12 @@ import 'package:delivery_marketplace_api/pricing/money/fx_money_policy.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_models.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_repository.dart';
 import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_models.dart';
+import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_service.dart';
+import 'package:delivery_marketplace_api/promotions/coupons/promotion_coupon_repository.dart';
 import 'package:delivery_marketplace_api/promotions/evaluation/promotion_evaluator.dart';
 import 'package:delivery_marketplace_api/promotions/evaluation/promotion_evaluator_models.dart';
 import 'package:delivery_marketplace_api/promotions/funding/promotion_funding_attributor.dart';
+import 'package:postgres/postgres.dart' show Session;
 
 final class QuoteService {
   QuoteService({
@@ -18,15 +21,21 @@ final class QuoteService {
     required QuoteContextProvider contextProvider,
     required QuoteSourceProvider sourceProvider,
     required QuotePointsBalanceProvider pointsBalanceProvider,
+    QuoteCustomLinePriceSourceProvider? customLinePriceSource,
+    PromotionCouponService? couponService,
   }) : _repository = repository,
        _contextProvider = contextProvider,
        _sourceProvider = sourceProvider,
-       _pointsBalanceProvider = pointsBalanceProvider;
+       _pointsBalanceProvider = pointsBalanceProvider,
+       _customLinePriceSource = customLinePriceSource,
+       _couponService = couponService;
 
   final QuoteRepository _repository;
   final QuoteContextProvider _contextProvider;
   final QuoteSourceProvider _sourceProvider;
   final QuotePointsBalanceProvider _pointsBalanceProvider;
+  final QuoteCustomLinePriceSourceProvider? _customLinePriceSource;
+  final PromotionCouponService? _couponService;
 
   Future<List<String>> listAvailableRegions() async =>
       _contextProvider.listAvailableRegions();
@@ -38,7 +47,16 @@ final class QuoteService {
     _validateCustomer(customerAccountId);
     _validateRequest(request);
     final context = await _context(customerAccountId, request);
-    final calculated = await _calculate(customerAccountId, request, context);
+    late final _CalculatedQuote calculated;
+    try {
+      calculated = await _calculate(customerAccountId, request, context);
+    } on QuotePricingException catch (error) {
+      if (error.code == QuoteError.conflict &&
+          request.customLineIds.isNotEmpty) {
+        throw const QuoteSourceUnavailableException();
+      }
+      rethrow;
+    }
     return _repository.createSnapshot(
       customerAccountId: customerAccountId,
       repriceOfQuoteId: null,
@@ -71,11 +89,27 @@ final class QuoteService {
       quoteId: quoteId,
     );
     final context = await _context(customerAccountId, stored.request);
-    final current = await _calculate(
-      customerAccountId,
-      stored.request,
-      context,
-    );
+    late final _CalculatedQuote current;
+    try {
+      current = await _calculate(customerAccountId, stored.request, context);
+    } on QuotePricingException catch (error) {
+      if (error.code == QuoteError.invalidCoupon) {
+        return const QuoteValidationResult(
+          status: QuoteValidationStatus.stale,
+          repriceRequired: true,
+          changedPublicVersionRefs: ['coupon'],
+        );
+      }
+      if (error.code != QuoteError.conflict ||
+          stored.request.customLineIds.isEmpty) {
+        rethrow;
+      }
+      return const QuoteValidationResult(
+        status: QuoteValidationStatus.stale,
+        repriceRequired: true,
+        changedPublicVersionRefs: ['pricingRequestRevision'],
+      );
+    }
     final changedRefs = _changedVersionRefs(
       stored.publicSnapshot.publicVersionRefs,
       current.publicSnapshot.publicVersionRefs,
@@ -98,6 +132,102 @@ final class QuoteService {
       repriceRequired: changedRefs.isNotEmpty,
       changedPublicVersionRefs: List.unmodifiable(changedRefs),
     );
+  }
+
+  /// Revalidates a quote using the caller's transaction session. Every
+  /// current-source read is performed through [session], so the confirmation
+  /// transaction's row/table locks cover the check through commit.
+  Future<QuoteValidationResult> validateQuoteInTransaction({
+    required Session session,
+    required int customerAccountId,
+    required int quoteId,
+  }) async {
+    _validateOwnerAndId(customerAccountId, quoteId);
+    final stored = await QuoteRepository(session)
+        .findOwned(customerAccountId: customerAccountId, quoteId: quoteId);
+    if (stored == null) throw const QuoteNotFoundException();
+    final context = await _context(
+      customerAccountId,
+      stored.request,
+      session: session,
+    );
+    late final _CalculatedQuote current;
+    try {
+      current = await _calculate(
+        customerAccountId,
+        stored.request,
+        context,
+        session: session,
+      );
+    } on QuotePricingException catch (error) {
+      if (error.code == QuoteError.invalidCoupon) {
+        return const QuoteValidationResult(
+          status: QuoteValidationStatus.stale,
+          repriceRequired: true,
+          changedPublicVersionRefs: ['coupon'],
+        );
+      }
+      if (error.code != QuoteError.conflict ||
+          stored.request.customLineIds.isEmpty) {
+        rethrow;
+      }
+      return const QuoteValidationResult(
+        status: QuoteValidationStatus.stale,
+        repriceRequired: true,
+        changedPublicVersionRefs: ['pricingRequestRevision'],
+      );
+    }
+    final changedRefs = _changedVersionRefs(
+      stored.publicSnapshot.publicVersionRefs,
+      current.publicSnapshot.publicVersionRefs,
+    );
+    if (!_sameJson(
+          stored.publicSnapshot.toJson(),
+          current.publicSnapshot.toJson(),
+        ) ||
+        !_sameJson(stored.sourceVersions, current.sourceVersions)) {
+      changedRefs.add('quotePricing');
+    }
+    return QuoteValidationResult(
+      status: changedRefs.isEmpty
+          ? QuoteValidationStatus.current
+          : QuoteValidationStatus.stale,
+      repriceRequired: changedRefs.isNotEmpty,
+      changedPublicVersionRefs: List.unmodifiable(changedRefs),
+    );
+  }
+
+  /// Recalculates a quote inside the order transaction and returns the
+  /// trusted coupon reservation terms. The caller must first validate the
+  /// quote in that same transaction and reserve the use before commit.
+  Future<QuoteCouponReservationDraft?> couponReservationDraftInTransaction({
+    required Session session,
+    required int customerAccountId,
+    required int quoteId,
+  }) async {
+    final stored = await QuoteRepository(session)
+        .findOwned(customerAccountId: customerAccountId, quoteId: quoteId);
+    if (stored == null) throw const QuoteNotFoundException();
+    if (stored.request.couponCode?.trim().isNotEmpty != true) return null;
+    final context = await _context(
+      customerAccountId,
+      stored.request,
+      session: session,
+    );
+    final current = await _calculate(
+      customerAccountId,
+      stored.request,
+      context,
+      session: session,
+    );
+    if (!_sameJson(
+          stored.publicSnapshot.toJson(),
+          current.publicSnapshot.toJson(),
+        ) ||
+        !_sameJson(stored.sourceVersions, current.sourceVersions)) {
+      throw const QuoteConflictException();
+    }
+    return current.couponReservationDraft;
   }
 
   Future<QuoteRepriceResult> repriceQuote({
@@ -145,12 +275,22 @@ final class QuoteService {
 
   Future<QuoteTrustedContext> _context(
     int customerAccountId,
-    QuoteRequest request,
-  ) async {
-    final context = await _contextProvider.resolve(
-      customerAccountId: customerAccountId,
-      request: request,
-    );
+    QuoteRequest request, {
+    Session? session,
+  }) async {
+    final context = session == null
+        ? await _contextProvider.resolve(
+            customerAccountId: customerAccountId,
+            request: request,
+          )
+        : await (_contextProvider is TransactionalQuoteContextProvider
+              ? (_contextProvider as TransactionalQuoteContextProvider)
+                    .resolveInTransaction(
+                      session: session,
+                      customerAccountId: customerAccountId,
+                      request: request,
+                    )
+              : throw const QuoteContextUnavailableException());
     if (!context.atUtc.isUtc || context.regionKey.trim().isEmpty) {
       throw const QuoteContextUnavailableException();
     }
@@ -160,17 +300,111 @@ final class QuoteService {
   Future<_CalculatedQuote> _calculate(
     int customerAccountId,
     QuoteRequest request,
-    QuoteTrustedContext context,
-  ) async {
-    final loyaltyPointsBalance = await _pointsBalanceProvider
-        .balanceForCustomer(customerAccountId);
+    QuoteTrustedContext context, {
+    Session? session,
+  }) async {
+    final couponService = _couponService;
+    final requestedCouponCode = request.couponCode?.trim();
+    if (requestedCouponCode?.isNotEmpty == true && couponService == null) {
+      throw const QuotePricingException(QuoteError.invalidCoupon);
+    }
+    final loyaltyPointsBalance = session == null
+        ? await _pointsBalanceProvider.balanceForCustomer(customerAccountId)
+        : await (_pointsBalanceProvider
+                  is TransactionalQuotePointsBalanceProvider
+              ? (_pointsBalanceProvider
+                        as TransactionalQuotePointsBalanceProvider)
+                    .balanceForCustomerInTransaction(
+                      session: session,
+                      customerAccountId: customerAccountId,
+                    )
+              : throw const QuoteSourceUnavailableException());
     if (loyaltyPointsBalance < BigInt.zero) {
       throw const QuoteSourceUnavailableException();
     }
-    final sources = await _sourceProvider.load(
-      request: request,
-      context: context,
-    );
+    final sources = session == null
+        ? await _sourceProvider.load(request: request, context: context)
+        : await (_sourceProvider is TransactionalQuoteSourceProvider
+              ? (_sourceProvider as TransactionalQuoteSourceProvider)
+                    .loadInTransaction(
+                      session: session,
+                      request: request,
+                      context: context,
+                    )
+              : throw const QuoteSourceUnavailableException());
+    final couponVersionIds = couponService == null
+        ? const <int>{}
+        : await couponService.couponPromotionVersionIds(session: session);
+    PromotionCouponCheckoutResolution? couponResolution;
+    if (requestedCouponCode?.isNotEmpty == true) {
+      if (couponService == null) {
+        throw const QuotePricingException(QuoteError.invalidCoupon);
+      }
+      try {
+        couponResolution = await couponService.resolveForCheckout(
+          code: requestedCouponCode!,
+          atUtc: context.atUtc,
+          session: session,
+        );
+      } on PromotionCouponNotFoundException {
+        throw const QuotePricingException(QuoteError.invalidCoupon);
+      } on PromotionCouponNotEligibleException {
+        throw const QuotePricingException(QuoteError.invalidCoupon);
+      } on PromotionCouponExhaustedException {
+        throw const QuotePricingException(QuoteError.invalidCoupon);
+      } on PromotionCouponPromotionInactiveException {
+        throw const QuotePricingException(QuoteError.invalidCoupon);
+      }
+      if (!sources.promotions.any(
+        (promotion) =>
+            promotion.promotionVersionId ==
+            couponResolution!.promotion.promotionVersionId,
+      )) {
+        throw const QuotePricingException(QuoteError.invalidCoupon);
+      }
+    }
+    final activePromotions = sources.promotions
+        .where(
+          (promotion) =>
+              !couponVersionIds.contains(promotion.promotionVersionId) ||
+              promotion.promotionVersionId ==
+                  couponResolution?.promotion.promotionVersionId,
+        )
+        .toList(growable: false);
+    QuoteCustomLinePriceBundle? customPrices;
+    if (request.customLineIds.isNotEmpty) {
+      final customPriceSource = _customLinePriceSource;
+      if (customPriceSource == null) {
+        throw const QuoteSourceUnavailableException();
+      }
+      customPrices = session == null
+          ? await customPriceSource.load(
+              customerAccountId: customerAccountId,
+              request: request,
+            )
+          : await (customPriceSource
+                    is TransactionalQuoteCustomLinePriceSourceProvider
+                ? (customPriceSource
+                          as TransactionalQuoteCustomLinePriceSourceProvider)
+                      .loadInTransaction(
+                        session: session,
+                        customerAccountId: customerAccountId,
+                        request: request,
+                      )
+                : throw const QuoteSourceUnavailableException());
+      final requestedCustomIds = request.customLineIds.toSet();
+      if (customPrices.pricingRequestId != request.pricingRequestId ||
+          customPrices.pricingRequestRevision !=
+              request.pricingRequestRevision ||
+          customPrices.lines.length != requestedCustomIds.length ||
+          customPrices.lines.map((line) => line.customLineId).toSet().length !=
+              requestedCustomIds.length ||
+          !customPrices.lines.every(
+            (line) => requestedCustomIds.contains(line.customLineId),
+          )) {
+        throw const QuotePricingException(QuoteError.conflict);
+      }
+    }
     final pricedByKey = <(int, int, int), QuotePricedLine>{};
     for (final line in sources.pricedLines) {
       final key = (line.storeId, line.branchId, line.productId);
@@ -290,6 +524,48 @@ final class QuoteService {
       });
     }
 
+    final customLineVersions = <Map<String, Object?>>[];
+    for (final line in customPrices?.lines ?? const <QuotePricedCustomLine>[]) {
+      if (line.customLineId <= 0 ||
+          line.quantity <= 0 ||
+          line.unitPriceMinor <= BigInt.zero ||
+          line.priceRevision <= 0 ||
+          line.sourceStoreName.trim().isEmpty ||
+          line.description?.trim().isEmpty == true) {
+        throw const QuoteSourceUnavailableException();
+      }
+      final sourceSubtotal = line.unitPriceMinor * BigInt.from(line.quantity);
+      _checkSignedOutput(sourceSubtotal);
+      final conversion = _convert(
+        sourceMinor: sourceSubtotal,
+        sourceCurrency: line.currency,
+        targetCurrency: request.reportCurrency,
+        atUtc: context.atUtc,
+        versions: sources.fxVersions,
+      );
+      itemSubtotal += conversion.minor;
+      _checkSignedOutput(itemSubtotal);
+      if (conversion.versionId != null) usedFxIds.add(conversion.versionId!);
+      customLineVersions.add({
+        'customLineId': line.customLineId,
+        'priceRevision': line.priceRevision,
+      });
+      publicItemLines.add({
+        'lineType': 'custom',
+        'customLineId': line.customLineId,
+        'storeName': line.sourceStoreName,
+        'description': line.description,
+        'imageId': line.imageId,
+        'quantity': line.quantity,
+        'unitPriceMinor': line.unitPriceMinor.toString(),
+        'sourceCurrency': line.currency.name,
+        'lineSubtotalMinor': conversion.minor.toString(),
+        'currency': request.reportCurrency.name,
+        'priceRevision': line.priceRevision,
+        'fxRateVersionId': conversion.versionId,
+      });
+    }
+
     final feeConversion = _convert(
       sourceMinor: BigInt.from(deliveryQuote.totalMinor),
       sourceCurrency: deliveryQuote.currency,
@@ -303,7 +579,7 @@ final class QuoteService {
     late final PromotionEvaluationResult evaluation;
     try {
       evaluation = PromotionEvaluator.evaluate(
-        definitions: sources.promotions,
+        definitions: activePromotions,
         input: PromotionEvaluationInput(
           atUtc: context.atUtc,
           lines: promotionLines,
@@ -327,6 +603,54 @@ final class QuoteService {
       throw const QuotePricingException(QuoteError.promotionEvaluationFailed);
     }
     usedFxIds.addAll(evaluation.reportFxRateVersionIds);
+    Map<String, Object?>? publicCoupon;
+    QuoteCouponReservationDraft? couponReservationDraft;
+    if (couponResolution != null) {
+      final couponApplied = evaluation.applied
+          .where(
+            (item) =>
+                item.promotionVersionId ==
+                couponResolution!.promotion.promotionVersionId,
+          )
+          .toList(growable: false);
+      if (couponApplied.isEmpty) {
+        throw const QuotePricingException(QuoteError.invalidCoupon);
+      }
+      final discountByCurrency = <String, BigInt>{};
+      var reportCouponDiscount = BigInt.zero;
+      for (final applied in couponApplied) {
+        discountByCurrency[applied.currency.name] =
+            (discountByCurrency[applied.currency.name] ?? BigInt.zero) +
+            applied.customerDiscountMinor;
+        final converted = _convert(
+          sourceMinor: applied.customerDiscountMinor,
+          sourceCurrency: applied.currency,
+          targetCurrency: request.reportCurrency,
+          atUtc: context.atUtc,
+          versions: sources.fxVersions,
+        );
+        reportCouponDiscount += converted.minor;
+        _checkSignedOutput(reportCouponDiscount);
+        if (converted.versionId != null) usedFxIds.add(converted.versionId!);
+      }
+      publicCoupon = {
+        'code': couponResolution.coupon.code,
+        'couponId': couponResolution.coupon.couponId,
+        'promotionVersionId': couponResolution.promotion.promotionVersionId,
+        'customerDiscountMinor': reportCouponDiscount.toString(),
+        'currency': request.reportCurrency.name,
+      };
+      couponReservationDraft = QuoteCouponReservationDraft(
+        code: couponResolution.coupon.code,
+        couponId: couponResolution.coupon.couponId,
+        promotionVersionId: couponResolution.promotion.promotionVersionId,
+        atUtc: context.atUtc,
+        discountByCurrency: {
+          for (final entry in discountByCurrency.entries)
+            entry.key: entry.value.toString(),
+        },
+      );
+    }
     final discount = evaluation.reportCustomerDiscountMinor;
     if (discount == null || discount < BigInt.zero) {
       throw const QuotePricingException(QuoteError.currencyMismatch);
@@ -383,9 +707,18 @@ final class QuoteService {
     }
 
     final publicPromotions = evaluation.applied
-        .map(
-          (applied) => <String, Object?>{
+        .map((applied) {
+          final firstOrderKey = activePromotions
+              .where(
+                (definition) =>
+                    definition.promotionVersionId == applied.promotionVersionId,
+              )
+              .map((definition) => definition.firstOrderEligibilityKey)
+              .firstOrNull;
+          return <String, Object?>{
             'promotionVersionId': applied.promotionVersionId,
+            if (firstOrderKey != null)
+              'firstOrderEligibilityKey': firstOrderKey,
             'kind': applied.kind.name,
             'customerDiscountMinor': applied.customerDiscountMinor.toString(),
             'currency': applied.currency.name,
@@ -393,11 +726,16 @@ final class QuoteService {
             'bonusItems': applied.bonusItems
                 .map((item) => item.toJson())
                 .toList(),
-          },
-        )
+          };
+        })
         .toList(growable: false);
     final publicRefs = <String, Object?>{
       ...sources.publicVersionRefs,
+      if (customPrices != null) ...{
+        'pricingRequestId': customPrices.pricingRequestId,
+        'pricingRequestRevision': customPrices.pricingRequestRevision,
+        'customLinePriceRevisions': customLineVersions,
+      },
       'deliveryFeeVersionId': deliveryQuote.deliveryFeeVersionId,
       'deliveryFeeFxRateVersionId': deliveryQuote.fxRateVersionId,
       'fxRateVersionIds': usedFxIds.toList()..sort(),
@@ -428,10 +766,16 @@ final class QuoteService {
       discountMinor: discount,
       totalMinor: total,
       loyaltyPointsBalance: loyaltyPointsBalance,
+      coupon: publicCoupon,
       publicVersionRefs: publicRefs,
     );
     final versions = <String, Object?>{
       ...sources.sourceVersions,
+      if (customPrices != null) ...{
+        'pricingRequestId': customPrices.pricingRequestId,
+        'pricingRequestRevision': customPrices.pricingRequestRevision,
+        'customLinePriceRevisions': customLineVersions,
+      },
       'loyaltyPointsBalance': loyaltyPointsBalance.toString(),
       'trustedContext': {
         'regionKey': context.regionKey,
@@ -464,6 +808,12 @@ final class QuoteService {
       sourceVersions: _toJsonSafe(versions) as Map<String, Object?>,
       privateSnapshot: _toJsonSafe({
         ...sources.privateSnapshot,
+        if (couponResolution != null)
+          'coupon': {
+            'couponId': couponResolution.coupon.couponId,
+            'promotionVersionId': couponResolution.promotion.promotionVersionId,
+            'code': couponResolution.coupon.code,
+          },
         'trustedContext': {
           'atUtc': context.atUtc.toIso8601String(),
           'regionKey': context.regionKey,
@@ -492,6 +842,7 @@ final class QuoteService {
         },
         'promotionFunding': funding,
       }) as Map<String, Object?>,
+      couponReservationDraft: couponReservationDraft,
     );
   }
 
@@ -578,12 +929,26 @@ final class QuoteService {
   }
 
   void _validateRequest(QuoteRequest request) {
-    if (request.lines.isEmpty) throw const QuoteValidationException('lines');
-    if (request.deliveryRegionKey.trim().isEmpty) {
-      throw const QuoteValidationException('deliveryRegionKey');
+    if (request.lines.isEmpty && request.customLineIds.isEmpty) {
+      throw const QuoteValidationException('lines');
     }
-    if (request.couponCode?.trim().isNotEmpty == true) {
-      throw const QuoteUnsupportedIntentException('coupon');
+    if (request.customLineIds.any((id) => id <= 0) ||
+        request.customLineIds.toSet().length != request.customLineIds.length) {
+      throw const QuoteValidationException('customLineIds');
+    }
+    if (request.customLineIds.isEmpty) {
+      if (request.pricingRequestId != null ||
+          request.pricingRequestRevision != null) {
+        throw const QuoteValidationException('pricingRequest');
+      }
+    } else if (request.pricingRequestId == null ||
+        request.pricingRequestId! <= 0 ||
+        request.pricingRequestRevision == null ||
+        request.pricingRequestRevision! <= 0) {
+      throw const QuoteValidationException('pricingRequest');
+    }
+    if (request.customerAddressId == null || request.customerAddressId! <= 0) {
+      throw const QuoteValidationException('customerAddressId');
     }
     if (request.loyaltyRedemptionRequested) {
       throw const QuoteUnsupportedIntentException('loyalty');
@@ -626,9 +991,11 @@ final class _CalculatedQuote {
     required this.publicSnapshot,
     required this.privateSnapshot,
     required this.sourceVersions,
+    required this.couponReservationDraft,
   });
 
   final QuotePublicSnapshot publicSnapshot;
   final Map<String, Object?> privateSnapshot;
   final Map<String, Object?> sourceVersions;
+  final QuoteCouponReservationDraft? couponReservationDraft;
 }

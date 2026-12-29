@@ -133,3 +133,7 @@ run_stage 'Store media S3 upload and authorization integration test' \
 
 run_stage 'T050 real API and Flutter pricing/promotions integration gate' \
   bash "$repo_root/scripts/run_pricing_admin_integration_gate.sh"
+
+run_stage 'T060 real API and Flutter customer journey integration gate' \
+  env T060_COMPOSE_FILE="$compose_file" T060_COMPOSE_PROJECT="$compose_project" \
+  bash "$repo_root/scripts/run_customer_journey_integration_gate.sh"

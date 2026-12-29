@@ -976,10 +976,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get customerLbpCurrency => 'LBP';
 
   @override
-  String get customerOriginalPrice => 'Original price';
+  String get customerOriginalPrice => 'Original';
 
   @override
-  String get customerDiscountedPrice => 'Price after discount';
+  String get customerDiscountedPrice => 'Current';
 
   @override
   String get pricingAdminTitle => 'Pricing administration';
@@ -1143,4 +1143,494 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pricingLoadVersions => 'Load versions';
+
+  @override
+  String get customerAddressesTitle => 'My delivery addresses';
+
+  @override
+  String get customerAddressesNavigation => 'Addresses';
+
+  @override
+  String get customerAddressesEmpty => 'You have no saved addresses.';
+
+  @override
+  String get customerAddressAdd => 'Add address';
+
+  @override
+  String get customerAddressEdit => 'Edit address';
+
+  @override
+  String get customerAddressDelete => 'Delete address';
+
+  @override
+  String get customerAddressSelect => 'Choose this address';
+
+  @override
+  String get customerAddressSelected => 'Selected for this session';
+
+  @override
+  String get customerAddressLabel => 'Address label';
+
+  @override
+  String get customerAddressText => 'Delivery address details';
+
+  @override
+  String get customerAddressLatitude => 'Latitude (optional)';
+
+  @override
+  String get customerAddressLongitude => 'Longitude (optional)';
+
+  @override
+  String get customerAddressHome => 'Home';
+
+  @override
+  String get customerAddressWork => 'Work';
+
+  @override
+  String get customerAddressOther => 'Other';
+
+  @override
+  String get customerAddressUseDevice => 'Use device location';
+
+  @override
+  String get customerAddressDeviceLocated =>
+      'Device coordinates added. Enter the address details before saving.';
+
+  @override
+  String get customerAddressPermissionDenied =>
+      'Location permission was denied. You can still enter the address manually.';
+
+  @override
+  String get customerAddressPermissionDeniedForever =>
+      'Location permission is blocked in device settings. You can still enter the address manually.';
+
+  @override
+  String get customerAddressServiceDisabled =>
+      'Device location is turned off. You can still enter the address manually.';
+
+  @override
+  String get customerAddressLocationUnavailable =>
+      'Device location is unavailable. You can still enter the address manually.';
+
+  @override
+  String get customerAddressFetchingLocation => 'Getting device location…';
+
+  @override
+  String get customerAddressSave => 'Save address';
+
+  @override
+  String get customerAddressCancel => 'Cancel';
+
+  @override
+  String get customerAddressLoadFailed =>
+      'Could not load addresses. Try again.';
+
+  @override
+  String get customerAddressSaveFailed =>
+      'Could not save this address. Try again.';
+
+  @override
+  String get customerAddressDeleteFailed =>
+      'Could not delete this address. Try again.';
+
+  @override
+  String get customerAddressDeleteConfirm => 'Delete this saved address?';
+
+  @override
+  String get customerAddressSaved => 'Address saved.';
+
+  @override
+  String get customerAddressDeleted => 'Address deleted.';
+
+  @override
+  String get customerAddressInvalid =>
+      'Enter a label and address. Coordinates must be valid and provided together.';
+
+  @override
+  String get customerAddressLocationSourceDevice => 'Device location';
+
+  @override
+  String get customerAddressLocationSourceManual => 'Manual location';
+
+  @override
+  String get customerAddressDeliveryRegion => 'Delivery region';
+
+  @override
+  String get customerAddressChooseRegion => 'Choose a delivery region';
+
+  @override
+  String get customerAddressRegionsFailed =>
+      'Could not load delivery regions. Try again.';
+
+  @override
+  String get customerAddressRegionRequired =>
+      'Choose an available delivery region before saving.';
+
+  @override
+  String get customerAddressRegion => 'Region';
+
+  @override
+  String get customerNearbyTitle => 'Nearby stores and branches';
+
+  @override
+  String get customerNearbyAddressesFailed =>
+      'Could not load your saved addresses. Try again.';
+
+  @override
+  String get customerNearbyNoAddresses =>
+      'Add a delivery address before looking for nearby branches.';
+
+  @override
+  String get customerNearbyChooseAddress => 'Choose a delivery address';
+
+  @override
+  String get customerNearbyAddressRequired =>
+      'Choose one of your saved addresses to load eligible branches.';
+
+  @override
+  String get customerNearbyBranchesFailed =>
+      'Could not load branches for this address. Try again.';
+
+  @override
+  String get customerNearbyBranchesEmpty =>
+      'No open, visible branches serve this address.';
+
+  @override
+  String get customerNearbyStraightLineDistance =>
+      'Approximate straight-line distance';
+
+  @override
+  String get customerNearbyChooseBranch => 'Choose branch';
+
+  @override
+  String get customerNearbyBranchSelected => 'Branch selected';
+
+  @override
+  String get customerNearbyClosestApproximateBranch =>
+      'Closest by approximate straight-line distance';
+
+  @override
+  String get customerSearchTitle => 'Search and compare';
+
+  @override
+  String get customerSearchHint => 'Product name or barcode';
+
+  @override
+  String get customerSearchAction => 'Search';
+
+  @override
+  String get customerSearchEmpty => 'No matching products were found.';
+
+  @override
+  String get customerSearchFailed => 'Could not search products. Try again.';
+
+  @override
+  String get customerCompareSelected => 'Compare selected products';
+
+  @override
+  String get customerComparisonTitle => 'Price comparison by store and branch';
+
+  @override
+  String get customerCompareFailed =>
+      'Could not compare these products. Try again.';
+
+  @override
+  String get customerUnavailable => 'Unavailable';
+
+  @override
+  String get customerPriceUnavailable => 'Price unavailable';
+
+  @override
+  String get customerFavoritesTitle => 'Favorites and offers';
+
+  @override
+  String get customerFavoritesSection => 'My favorites';
+
+  @override
+  String get customerFavoritesEmpty => 'You have no favorites yet.';
+
+  @override
+  String get customerFavoritesUnavailable =>
+      'Favorites are unavailable. Try again.';
+
+  @override
+  String get customerFavoriteStore => 'Store';
+
+  @override
+  String get customerFavoriteProduct => 'Product';
+
+  @override
+  String get customerFavoriteAdd => 'Add to favorites';
+
+  @override
+  String get customerFavoriteRemove => 'Remove from favorites';
+
+  @override
+  String get customerAddFavoriteStore => 'Favorite a visible store';
+
+  @override
+  String get customerAddFavoriteProduct => 'Favorite a visible product';
+
+  @override
+  String get customerOffersTitle => 'Offers';
+
+  @override
+  String get customerOffersUnavailable =>
+      'Customer offer eligibility is currently unavailable. No offers are shown.';
+
+  @override
+  String get customerOffersSubtitle =>
+      'Offers are not applied here. Cart conditions are checked when the cart is priced.';
+
+  @override
+  String get customerOffersAddressLabel => 'Choose a saved delivery address';
+
+  @override
+  String get customerOffersNoAddress =>
+      'Save a delivery address to view offers for its delivery area.';
+
+  @override
+  String get customerOffersEmpty =>
+      'No eligible offers are available for this address right now.';
+
+  @override
+  String get customerOfferAvailable => 'Available for this delivery area';
+
+  @override
+  String get customerOfferCheckAtQuote =>
+      'Cart conditions must be checked when pricing the cart; a discount is not guaranteed.';
+
+  @override
+  String customerOfferMinimumOrderCondition(Object amount, Object currency) {
+    return 'Cart subtotal must reach $amount $currency.';
+  }
+
+  @override
+  String customerOfferBuyXGetYCondition(
+    Object buyQuantity,
+    Object getQuantity,
+  ) {
+    return 'Buy $buyQuantity, get $getQuantity additional item(s), subject to quote confirmation.';
+  }
+
+  @override
+  String get customerOfferFreeDeliveryCondition =>
+      'Free delivery is subject to quote confirmation.';
+
+  @override
+  String get customerOfferDiscountedDeliveryCondition =>
+      'A delivery discount is subject to quote confirmation.';
+
+  @override
+  String customerOfferPercentageBenefit(Object percent) {
+    return 'Potential $percent% discount, subject to quote confirmation.';
+  }
+
+  @override
+  String customerOfferFixedBenefit(Object amount, Object currency) {
+    return 'Potential fixed discount of $amount $currency, subject to quote confirmation.';
+  }
+
+  @override
+  String customerOfferBuyXGetYFreeBenefit(
+    Object buyProduct,
+    Object buyQuantity,
+    Object getProduct,
+    Object getQuantity,
+  ) {
+    return 'Buy $buyQuantity of $buyProduct; get $getQuantity additional $getProduct, subject to quote confirmation.';
+  }
+
+  @override
+  String customerOfferBuyXGetYPercentageBenefit(
+    Object buyProduct,
+    Object buyQuantity,
+    Object getProduct,
+    Object getQuantity,
+    Object percent,
+  ) {
+    return 'Buy $buyQuantity of $buyProduct to qualify for $getQuantity additional $getProduct with a potential $percent% benefit.';
+  }
+
+  @override
+  String customerOfferBuyXGetYFixedBenefit(
+    Object amount,
+    Object buyProduct,
+    Object buyQuantity,
+    Object currency,
+    Object getProduct,
+    Object getQuantity,
+  ) {
+    return 'Buy $buyQuantity of $buyProduct to qualify for $getQuantity additional $getProduct with a potential benefit of $amount $currency per item.';
+  }
+
+  @override
+  String get customerOfferFreeDeliveryBenefit =>
+      'Free delivery may apply after quote confirmation.';
+
+  @override
+  String customerOfferDeliveryPercentageBenefit(Object percent) {
+    return 'Potential $percent% delivery discount, subject to quote confirmation.';
+  }
+
+  @override
+  String customerOfferDeliveryFixedBenefit(Object amount, Object currency) {
+    return 'Potential delivery discount of $amount $currency, subject to quote confirmation.';
+  }
+
+  @override
+  String customerOfferTargetProduct(Object name) {
+    return 'Product: $name';
+  }
+
+  @override
+  String customerOfferTargetStore(Object name) {
+    return 'Store: $name';
+  }
+
+  @override
+  String customerOfferTargetBranch(Object name) {
+    return 'Branch: $name';
+  }
+
+  @override
+  String customerOfferTargetAddress(Object address) {
+    return 'Location: $address';
+  }
+
+  @override
+  String get customerOfferFixedPerCart =>
+      'Fixed benefit is counted once per cart.';
+
+  @override
+  String get customerOfferFixedPerEligibleUnit =>
+      'Fixed benefit is counted per eligible unit.';
+
+  @override
+  String get checkoutSettingsTitle => 'Checkout settings';
+
+  @override
+  String get checkoutSettingsLoadFailed => 'Could not load checkout settings.';
+
+  @override
+  String get checkoutSettingsConfirmationUnavailable =>
+      'These settings expose customer choices only. Order confirmation remains unavailable until its order flow is implemented.';
+
+  @override
+  String checkoutSettingsRevision(int revision) {
+    return 'Settings revision: $revision';
+  }
+
+  @override
+  String get checkoutSettingsPayment => 'Cash on delivery';
+
+  @override
+  String get checkoutSettingsPaymentHelp =>
+      'Choose which currencies customers may select for cash on delivery. No payment is collected electronically.';
+
+  @override
+  String get checkoutSettingsDelivery => 'Delivery timing';
+
+  @override
+  String get checkoutSettingsDeliveryHelp =>
+      'Immediate and scheduled delivery are independent options. Disabled or incomplete options stay unavailable.';
+
+  @override
+  String get checkoutSettingsImmediate => 'Allow immediate delivery';
+
+  @override
+  String get checkoutSettingsScheduled => 'Allow scheduled delivery';
+
+  @override
+  String get checkoutSettingsTimezone => 'Timezone: Asia/Beirut';
+
+  @override
+  String get checkoutSettingsWindows => 'Available local time windows';
+
+  @override
+  String get checkoutSettingsWindowHelp =>
+      'Use 24-hour HH:mm times. Add every window customers may choose.';
+
+  @override
+  String get checkoutSettingsAddWindow => 'Add time window';
+
+  @override
+  String get checkoutSettingsMinimumLead => 'Minimum advance notice';
+
+  @override
+  String get checkoutSettingsMinutes => 'Minutes';
+
+  @override
+  String get checkoutSettingsMaximumDays => 'Maximum booking horizon';
+
+  @override
+  String get checkoutSettingsDays => 'Days ahead';
+
+  @override
+  String get checkoutSettingsWeekday => 'Weekday';
+
+  @override
+  String get checkoutSettingsStart => 'Start';
+
+  @override
+  String get checkoutSettingsEnd => 'End';
+
+  @override
+  String get checkoutSettingsRemoveWindow => 'Remove window';
+
+  @override
+  String get checkoutSettingsUnknownPrice => 'Custom items without a price';
+
+  @override
+  String get checkoutSettingsUnknownPriceHelp =>
+      'A custom item is never treated as zero. Confirmation remains blocked until its price is trusted and the customer approves the final quote.';
+
+  @override
+  String get checkoutSettingsBlockConfirmation =>
+      'Block confirmation until a trusted price is available';
+
+  @override
+  String get checkoutSettingsPendingPricing => 'Allow a pending price request';
+
+  @override
+  String get checkoutSettingsPendingPricingHelp =>
+      'A scoped staff member must set a trusted price; the customer must review and approve the complete updated quote before confirmation.';
+
+  @override
+  String get checkoutSettingsSave => 'Save settings';
+
+  @override
+  String get checkoutSettingsSaved => 'Settings saved.';
+
+  @override
+  String get checkoutSettingsInvalid =>
+      'Enter valid windows, a minimum lead time, and a booking horizon before enabling scheduled delivery.';
+
+  @override
+  String get checkoutSettingsChanged =>
+      'Settings changed elsewhere. Reload before saving again.';
+
+  @override
+  String get checkoutSettingsSaveFailed => 'Could not save checkout settings.';
+
+  @override
+  String get checkoutSettingsMonday => 'Monday';
+
+  @override
+  String get checkoutSettingsTuesday => 'Tuesday';
+
+  @override
+  String get checkoutSettingsWednesday => 'Wednesday';
+
+  @override
+  String get checkoutSettingsThursday => 'Thursday';
+
+  @override
+  String get checkoutSettingsFriday => 'Friday';
+
+  @override
+  String get checkoutSettingsSaturday => 'Saturday';
+
+  @override
+  String get checkoutSettingsSunday => 'Sunday';
 }

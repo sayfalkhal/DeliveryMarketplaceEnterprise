@@ -151,7 +151,7 @@ void main() {
           customerAccountId: customer.accountId,
           request: _request(couponCode: 'fixture-coupon'),
         ),
-        throwsA(isA<QuoteUnsupportedIntentException>()),
+        throwsA(isA<QuotePricingException>()),
       );
       await expectLater(
         service.createQuote(
@@ -243,7 +243,7 @@ QuoteRequest _request({
     QuoteLineRequest(storeId: 101, branchId: 201, productId: 301, quantity: 2),
   ],
   reportCurrency: FxCurrency.LBP,
-  deliveryRegionKey: 'fixture-region',
+  customerAddressId: 101,
   optionalCustomerFeeAccepted: false,
   couponCode: couponCode,
   loyaltyRedemptionRequested: loyaltyRedemptionRequested,

@@ -10,6 +10,7 @@ import 'package:delivery_marketplace_api/pricing/quotes/quote_models.dart';
 import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_models.dart';
 import 'package:delivery_marketplace_api/promotions/evaluation/promotion_evaluator_models.dart';
 import 'package:delivery_marketplace_api/promotions/funding/promotion_funding_attributor.dart';
+import 'package:delivery_marketplace_api/promotions/definitions/promotion_definition_repository.dart';
 import 'package:postgres/postgres.dart';
 
 /// Loads only server-owned catalog and approved pricing records.
@@ -17,17 +18,20 @@ import 'package:postgres/postgres.dart';
 /// Context-dependent facts (destination region, distance quantities, customer
 /// segments, first-order evidence, and invoice basis) remain the responsibility
 /// of [QuoteContextProvider]; this class never derives them from request JSON.
-final class PostgresQuoteSourceProvider implements QuoteSourceProvider {
-  PostgresQuoteSourceProvider(Connection connection)
+final class PostgresQuoteSourceProvider
+    implements QuoteSourceProvider, TransactionalQuoteSourceProvider {
+  PostgresQuoteSourceProvider(dynamic connection)
     : _connection = connection,
       _fees = DeliveryFeeRepository(connection),
       _fx = FxRateRepository(connection),
-      _agreements = MerchantAgreementRepository(connection);
+      _agreements = MerchantAgreementRepository(connection),
+      _promotionDefinitions = PromotionDefinitionRepository(connection);
 
-  final Connection _connection;
+  final dynamic _connection;
   final DeliveryFeeRepository _fees;
   final FxRateRepository _fx;
   final MerchantAgreementRepository _agreements;
+  final PromotionDefinitionRepository _promotionDefinitions;
 
   @override
   Future<QuoteSourceBundle> load({
@@ -110,10 +114,19 @@ final class PostgresQuoteSourceProvider implements QuoteSourceProvider {
     );
   }
 
+  @override
+  Future<QuoteSourceBundle> loadInTransaction({
+    required Session session,
+    required QuoteRequest request,
+    required QuoteTrustedContext context,
+  }) =>
+      PostgresQuoteSourceProvider(session)
+          .load(request: request, context: context);
+
   Future<List<QuotePricedLine>> _loadLines(QuoteRequest request) async {
     final result = <QuotePricedLine>[];
     for (final line in request.lines) {
-      final rows = await _connection.execute(
+      final Result rows = await _connection.execute(
         Sql.named('''
           SELECT product.name_ar, product.name_en, price.currency,
                  price.original_minor::TEXT, price.discounted_minor::TEXT,
@@ -175,7 +188,7 @@ final class PostgresQuoteSourceProvider implements QuoteSourceProvider {
   Future<DeliveryFeePolicyVersion> _loadFeePolicy(
     QuoteTrustedContext context,
   ) async {
-    final rows = await _connection.execute(
+    final Result rows = await _connection.execute(
       Sql.named('''
         SELECT delivery_fee_version_id
         FROM delivery_fee_versions
@@ -194,7 +207,7 @@ final class PostgresQuoteSourceProvider implements QuoteSourceProvider {
   }
 
   Future<List<FxRateVersion>> _loadFxVersions(DateTime atUtc) async {
-    final rows = await _connection.execute(
+    final Result rows = await _connection.execute(
       Sql.named('''
         SELECT DISTINCT ON (source_currency, target_currency)
                fx_rate_version_id
@@ -214,36 +227,8 @@ final class PostgresQuoteSourceProvider implements QuoteSourceProvider {
     return versions;
   }
 
-  Future<List<PromotionDefinitionVersion>> _loadPromotions(
-    DateTime atUtc,
-  ) async {
-    final rows = await _connection.execute(
-      Sql.named('''
-        SELECT promotion_definition_id, promotion_version_id, version_number,
-               name, kind, scope_kind, scope_ref_id, value_kind, value_numerator,
-               value_denominator, value_currency, value_rounding_mode,
-               buy_product_id, buy_quantity, get_product_id, get_quantity,
-               benefit_kind, benefit_numerator, benefit_denominator,
-               benefit_currency, benefit_rounding_mode, enabled,
-               first_order_eligibility_key, region_key, customer_segment_keys,
-               minimum_order_minor, minimum_order_currency, starts_at,
-               include_start, ends_at, include_end, funding_source,
-               funding_store_id, combination_rule, state, approval_id,
-               created_by_account_id, created_at, customer_segment_match_mode,
-               fixed_discount_multiplicity
-        FROM promotion_definition_versions
-        WHERE state = 'approved' AND enabled
-          AND (starts_at < @atUtc OR (starts_at = @atUtc AND include_start))
-          AND (ends_at IS NULL OR ends_at > @atUtc OR
-               (ends_at = @atUtc AND include_end))
-        ORDER BY promotion_definition_id, version_number
-      '''),
-      parameters: {'atUtc': atUtc},
-    );
-    return rows
-        .map((row) => PromotionDefinitionVersion.fromRow(row.toList()))
-        .toList(growable: false);
-  }
+  Future<List<PromotionDefinitionVersion>> _loadPromotions(DateTime atUtc) =>
+      _promotionDefinitions.listEffectiveApproved(atUtc: atUtc);
 
   Future<List<PromotionEvaluationBonusPriceInput>> _loadBonusPrices(
     QuoteRequest request,
@@ -273,7 +258,7 @@ final class PostgresQuoteSourceProvider implements QuoteSourceProvider {
         ),
       };
       for (final scope in eligibleScopes) {
-        final rows = await _connection.execute(
+        final Result rows = await _connection.execute(
           Sql.named('''
             SELECT price.currency, price.original_minor::TEXT,
                    price.discounted_minor::TEXT

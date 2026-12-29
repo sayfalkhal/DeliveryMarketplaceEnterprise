@@ -1959,13 +1959,13 @@ abstract class AppLocalizations {
   /// No description provided for @customerOriginalPrice.
   ///
   /// In en, this message translates to:
-  /// **'Original price'**
+  /// **'Original'**
   String get customerOriginalPrice;
 
   /// No description provided for @customerDiscountedPrice.
   ///
   /// In en, this message translates to:
-  /// **'Price after discount'**
+  /// **'Current'**
   String get customerDiscountedPrice;
 
   /// No description provided for @pricingAdminTitle.
@@ -2291,6 +2291,828 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Load versions'**
   String get pricingLoadVersions;
+
+  /// No description provided for @customerAddressesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'My delivery addresses'**
+  String get customerAddressesTitle;
+
+  /// No description provided for @customerAddressesNavigation.
+  ///
+  /// In en, this message translates to:
+  /// **'Addresses'**
+  String get customerAddressesNavigation;
+
+  /// No description provided for @customerAddressesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'You have no saved addresses.'**
+  String get customerAddressesEmpty;
+
+  /// No description provided for @customerAddressAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add address'**
+  String get customerAddressAdd;
+
+  /// No description provided for @customerAddressEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit address'**
+  String get customerAddressEdit;
+
+  /// No description provided for @customerAddressDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete address'**
+  String get customerAddressDelete;
+
+  /// No description provided for @customerAddressSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose this address'**
+  String get customerAddressSelect;
+
+  /// No description provided for @customerAddressSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected for this session'**
+  String get customerAddressSelected;
+
+  /// No description provided for @customerAddressLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Address label'**
+  String get customerAddressLabel;
+
+  /// No description provided for @customerAddressText.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery address details'**
+  String get customerAddressText;
+
+  /// No description provided for @customerAddressLatitude.
+  ///
+  /// In en, this message translates to:
+  /// **'Latitude (optional)'**
+  String get customerAddressLatitude;
+
+  /// No description provided for @customerAddressLongitude.
+  ///
+  /// In en, this message translates to:
+  /// **'Longitude (optional)'**
+  String get customerAddressLongitude;
+
+  /// No description provided for @customerAddressHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get customerAddressHome;
+
+  /// No description provided for @customerAddressWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Work'**
+  String get customerAddressWork;
+
+  /// No description provided for @customerAddressOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get customerAddressOther;
+
+  /// No description provided for @customerAddressUseDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Use device location'**
+  String get customerAddressUseDevice;
+
+  /// No description provided for @customerAddressDeviceLocated.
+  ///
+  /// In en, this message translates to:
+  /// **'Device coordinates added. Enter the address details before saving.'**
+  String get customerAddressDeviceLocated;
+
+  /// No description provided for @customerAddressPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Location permission was denied. You can still enter the address manually.'**
+  String get customerAddressPermissionDenied;
+
+  /// No description provided for @customerAddressPermissionDeniedForever.
+  ///
+  /// In en, this message translates to:
+  /// **'Location permission is blocked in device settings. You can still enter the address manually.'**
+  String get customerAddressPermissionDeniedForever;
+
+  /// No description provided for @customerAddressServiceDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Device location is turned off. You can still enter the address manually.'**
+  String get customerAddressServiceDisabled;
+
+  /// No description provided for @customerAddressLocationUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Device location is unavailable. You can still enter the address manually.'**
+  String get customerAddressLocationUnavailable;
+
+  /// No description provided for @customerAddressFetchingLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting device location…'**
+  String get customerAddressFetchingLocation;
+
+  /// No description provided for @customerAddressSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save address'**
+  String get customerAddressSave;
+
+  /// No description provided for @customerAddressCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get customerAddressCancel;
+
+  /// No description provided for @customerAddressLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load addresses. Try again.'**
+  String get customerAddressLoadFailed;
+
+  /// No description provided for @customerAddressSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this address. Try again.'**
+  String get customerAddressSaveFailed;
+
+  /// No description provided for @customerAddressDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete this address. Try again.'**
+  String get customerAddressDeleteFailed;
+
+  /// No description provided for @customerAddressDeleteConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this saved address?'**
+  String get customerAddressDeleteConfirm;
+
+  /// No description provided for @customerAddressSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Address saved.'**
+  String get customerAddressSaved;
+
+  /// No description provided for @customerAddressDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Address deleted.'**
+  String get customerAddressDeleted;
+
+  /// No description provided for @customerAddressInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a label and address. Coordinates must be valid and provided together.'**
+  String get customerAddressInvalid;
+
+  /// No description provided for @customerAddressLocationSourceDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Device location'**
+  String get customerAddressLocationSourceDevice;
+
+  /// No description provided for @customerAddressLocationSourceManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual location'**
+  String get customerAddressLocationSourceManual;
+
+  /// No description provided for @customerAddressDeliveryRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery region'**
+  String get customerAddressDeliveryRegion;
+
+  /// No description provided for @customerAddressChooseRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a delivery region'**
+  String get customerAddressChooseRegion;
+
+  /// No description provided for @customerAddressRegionsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load delivery regions. Try again.'**
+  String get customerAddressRegionsFailed;
+
+  /// No description provided for @customerAddressRegionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an available delivery region before saving.'**
+  String get customerAddressRegionRequired;
+
+  /// No description provided for @customerAddressRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'Region'**
+  String get customerAddressRegion;
+
+  /// No description provided for @customerNearbyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nearby stores and branches'**
+  String get customerNearbyTitle;
+
+  /// No description provided for @customerNearbyAddressesFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your saved addresses. Try again.'**
+  String get customerNearbyAddressesFailed;
+
+  /// No description provided for @customerNearbyNoAddresses.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a delivery address before looking for nearby branches.'**
+  String get customerNearbyNoAddresses;
+
+  /// No description provided for @customerNearbyChooseAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a delivery address'**
+  String get customerNearbyChooseAddress;
+
+  /// No description provided for @customerNearbyAddressRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one of your saved addresses to load eligible branches.'**
+  String get customerNearbyAddressRequired;
+
+  /// No description provided for @customerNearbyBranchesFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load branches for this address. Try again.'**
+  String get customerNearbyBranchesFailed;
+
+  /// No description provided for @customerNearbyBranchesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No open, visible branches serve this address.'**
+  String get customerNearbyBranchesEmpty;
+
+  /// No description provided for @customerNearbyStraightLineDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'Approximate straight-line distance'**
+  String get customerNearbyStraightLineDistance;
+
+  /// No description provided for @customerNearbyChooseBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose branch'**
+  String get customerNearbyChooseBranch;
+
+  /// No description provided for @customerNearbyBranchSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch selected'**
+  String get customerNearbyBranchSelected;
+
+  /// No description provided for @customerNearbyClosestApproximateBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Closest by approximate straight-line distance'**
+  String get customerNearbyClosestApproximateBranch;
+
+  /// No description provided for @customerSearchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Search and compare'**
+  String get customerSearchTitle;
+
+  /// No description provided for @customerSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Product name or barcode'**
+  String get customerSearchHint;
+
+  /// No description provided for @customerSearchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get customerSearchAction;
+
+  /// No description provided for @customerSearchEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching products were found.'**
+  String get customerSearchEmpty;
+
+  /// No description provided for @customerSearchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not search products. Try again.'**
+  String get customerSearchFailed;
+
+  /// No description provided for @customerCompareSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare selected products'**
+  String get customerCompareSelected;
+
+  /// No description provided for @customerComparisonTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Price comparison by store and branch'**
+  String get customerComparisonTitle;
+
+  /// No description provided for @customerCompareFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not compare these products. Try again.'**
+  String get customerCompareFailed;
+
+  /// No description provided for @customerUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get customerUnavailable;
+
+  /// No description provided for @customerPriceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Price unavailable'**
+  String get customerPriceUnavailable;
+
+  /// No description provided for @customerFavoritesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites and offers'**
+  String get customerFavoritesTitle;
+
+  /// No description provided for @customerFavoritesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'My favorites'**
+  String get customerFavoritesSection;
+
+  /// No description provided for @customerFavoritesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'You have no favorites yet.'**
+  String get customerFavoritesEmpty;
+
+  /// No description provided for @customerFavoritesUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites are unavailable. Try again.'**
+  String get customerFavoritesUnavailable;
+
+  /// No description provided for @customerFavoriteStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Store'**
+  String get customerFavoriteStore;
+
+  /// No description provided for @customerFavoriteProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Product'**
+  String get customerFavoriteProduct;
+
+  /// No description provided for @customerFavoriteAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to favorites'**
+  String get customerFavoriteAdd;
+
+  /// No description provided for @customerFavoriteRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from favorites'**
+  String get customerFavoriteRemove;
+
+  /// No description provided for @customerAddFavoriteStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorite a visible store'**
+  String get customerAddFavoriteStore;
+
+  /// No description provided for @customerAddFavoriteProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorite a visible product'**
+  String get customerAddFavoriteProduct;
+
+  /// No description provided for @customerOffersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers'**
+  String get customerOffersTitle;
+
+  /// No description provided for @customerOffersUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer offer eligibility is currently unavailable. No offers are shown.'**
+  String get customerOffersUnavailable;
+
+  /// No description provided for @customerOffersSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers are not applied here. Cart conditions are checked when the cart is priced.'**
+  String get customerOffersSubtitle;
+
+  /// No description provided for @customerOffersAddressLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a saved delivery address'**
+  String get customerOffersAddressLabel;
+
+  /// No description provided for @customerOffersNoAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Save a delivery address to view offers for its delivery area.'**
+  String get customerOffersNoAddress;
+
+  /// No description provided for @customerOffersEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No eligible offers are available for this address right now.'**
+  String get customerOffersEmpty;
+
+  /// No description provided for @customerOfferAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Available for this delivery area'**
+  String get customerOfferAvailable;
+
+  /// No description provided for @customerOfferCheckAtQuote.
+  ///
+  /// In en, this message translates to:
+  /// **'Cart conditions must be checked when pricing the cart; a discount is not guaranteed.'**
+  String get customerOfferCheckAtQuote;
+
+  /// No description provided for @customerOfferMinimumOrderCondition.
+  ///
+  /// In en, this message translates to:
+  /// **'Cart subtotal must reach {amount} {currency}.'**
+  String customerOfferMinimumOrderCondition(Object amount, Object currency);
+
+  /// No description provided for @customerOfferBuyXGetYCondition.
+  ///
+  /// In en, this message translates to:
+  /// **'Buy {buyQuantity}, get {getQuantity} additional item(s), subject to quote confirmation.'**
+  String customerOfferBuyXGetYCondition(Object buyQuantity, Object getQuantity);
+
+  /// No description provided for @customerOfferFreeDeliveryCondition.
+  ///
+  /// In en, this message translates to:
+  /// **'Free delivery is subject to quote confirmation.'**
+  String get customerOfferFreeDeliveryCondition;
+
+  /// No description provided for @customerOfferDiscountedDeliveryCondition.
+  ///
+  /// In en, this message translates to:
+  /// **'A delivery discount is subject to quote confirmation.'**
+  String get customerOfferDiscountedDeliveryCondition;
+
+  /// No description provided for @customerOfferPercentageBenefit.
+  ///
+  /// In en, this message translates to:
+  /// **'Potential {percent}% discount, subject to quote confirmation.'**
+  String customerOfferPercentageBenefit(Object percent);
+
+  /// No description provided for @customerOfferFixedBenefit.
+  ///
+  /// In en, this message translates to:
+  /// **'Potential fixed discount of {amount} {currency}, subject to quote confirmation.'**
+  String customerOfferFixedBenefit(Object amount, Object currency);
+
+  /// No description provided for @customerOfferBuyXGetYFreeBenefit.
+  ///
+  /// In en, this message translates to:
+  /// **'Buy {buyQuantity} of {buyProduct}; get {getQuantity} additional {getProduct}, subject to quote confirmation.'**
+  String customerOfferBuyXGetYFreeBenefit(
+    Object buyProduct,
+    Object buyQuantity,
+    Object getProduct,
+    Object getQuantity,
+  );
+
+  /// No description provided for @customerOfferBuyXGetYPercentageBenefit.
+  ///
+  /// In en, this message translates to:
+  /// **'Buy {buyQuantity} of {buyProduct} to qualify for {getQuantity} additional {getProduct} with a potential {percent}% benefit.'**
+  String customerOfferBuyXGetYPercentageBenefit(
+    Object buyProduct,
+    Object buyQuantity,
+    Object getProduct,
+    Object getQuantity,
+    Object percent,
+  );
+
+  /// No description provided for @customerOfferBuyXGetYFixedBenefit.
+  ///
+  /// In en, this message translates to:
+  /// **'Buy {buyQuantity} of {buyProduct} to qualify for {getQuantity} additional {getProduct} with a potential benefit of {amount} {currency} per item.'**
+  String customerOfferBuyXGetYFixedBenefit(
+    Object amount,
+    Object buyProduct,
+    Object buyQuantity,
+    Object currency,
+    Object getProduct,
+    Object getQuantity,
+  );
+
+  /// No description provided for @customerOfferFreeDeliveryBenefit.
+  ///
+  /// In en, this message translates to:
+  /// **'Free delivery may apply after quote confirmation.'**
+  String get customerOfferFreeDeliveryBenefit;
+
+  /// No description provided for @customerOfferDeliveryPercentageBenefit.
+  ///
+  /// In en, this message translates to:
+  /// **'Potential {percent}% delivery discount, subject to quote confirmation.'**
+  String customerOfferDeliveryPercentageBenefit(Object percent);
+
+  /// No description provided for @customerOfferDeliveryFixedBenefit.
+  ///
+  /// In en, this message translates to:
+  /// **'Potential delivery discount of {amount} {currency}, subject to quote confirmation.'**
+  String customerOfferDeliveryFixedBenefit(Object amount, Object currency);
+
+  /// No description provided for @customerOfferTargetProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Product: {name}'**
+  String customerOfferTargetProduct(Object name);
+
+  /// No description provided for @customerOfferTargetStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Store: {name}'**
+  String customerOfferTargetStore(Object name);
+
+  /// No description provided for @customerOfferTargetBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch: {name}'**
+  String customerOfferTargetBranch(Object name);
+
+  /// No description provided for @customerOfferTargetAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Location: {address}'**
+  String customerOfferTargetAddress(Object address);
+
+  /// No description provided for @customerOfferFixedPerCart.
+  ///
+  /// In en, this message translates to:
+  /// **'Fixed benefit is counted once per cart.'**
+  String get customerOfferFixedPerCart;
+
+  /// No description provided for @customerOfferFixedPerEligibleUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'Fixed benefit is counted per eligible unit.'**
+  String get customerOfferFixedPerEligibleUnit;
+
+  /// No description provided for @checkoutSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Checkout settings'**
+  String get checkoutSettingsTitle;
+
+  /// No description provided for @checkoutSettingsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load checkout settings.'**
+  String get checkoutSettingsLoadFailed;
+
+  /// No description provided for @checkoutSettingsConfirmationUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'These settings expose customer choices only. Order confirmation remains unavailable until its order flow is implemented.'**
+  String get checkoutSettingsConfirmationUnavailable;
+
+  /// No description provided for @checkoutSettingsRevision.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings revision: {revision}'**
+  String checkoutSettingsRevision(int revision);
+
+  /// No description provided for @checkoutSettingsPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash on delivery'**
+  String get checkoutSettingsPayment;
+
+  /// No description provided for @checkoutSettingsPaymentHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose which currencies customers may select for cash on delivery. No payment is collected electronically.'**
+  String get checkoutSettingsPaymentHelp;
+
+  /// No description provided for @checkoutSettingsDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery timing'**
+  String get checkoutSettingsDelivery;
+
+  /// No description provided for @checkoutSettingsDeliveryHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Immediate and scheduled delivery are independent options. Disabled or incomplete options stay unavailable.'**
+  String get checkoutSettingsDeliveryHelp;
+
+  /// No description provided for @checkoutSettingsImmediate.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow immediate delivery'**
+  String get checkoutSettingsImmediate;
+
+  /// No description provided for @checkoutSettingsScheduled.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow scheduled delivery'**
+  String get checkoutSettingsScheduled;
+
+  /// No description provided for @checkoutSettingsTimezone.
+  ///
+  /// In en, this message translates to:
+  /// **'Timezone: Asia/Beirut'**
+  String get checkoutSettingsTimezone;
+
+  /// No description provided for @checkoutSettingsWindows.
+  ///
+  /// In en, this message translates to:
+  /// **'Available local time windows'**
+  String get checkoutSettingsWindows;
+
+  /// No description provided for @checkoutSettingsWindowHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use 24-hour HH:mm times. Add every window customers may choose.'**
+  String get checkoutSettingsWindowHelp;
+
+  /// No description provided for @checkoutSettingsAddWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Add time window'**
+  String get checkoutSettingsAddWindow;
+
+  /// No description provided for @checkoutSettingsMinimumLead.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimum advance notice'**
+  String get checkoutSettingsMinimumLead;
+
+  /// No description provided for @checkoutSettingsMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Minutes'**
+  String get checkoutSettingsMinutes;
+
+  /// No description provided for @checkoutSettingsMaximumDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum booking horizon'**
+  String get checkoutSettingsMaximumDays;
+
+  /// No description provided for @checkoutSettingsDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Days ahead'**
+  String get checkoutSettingsDays;
+
+  /// No description provided for @checkoutSettingsWeekday.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekday'**
+  String get checkoutSettingsWeekday;
+
+  /// No description provided for @checkoutSettingsStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get checkoutSettingsStart;
+
+  /// No description provided for @checkoutSettingsEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'End'**
+  String get checkoutSettingsEnd;
+
+  /// No description provided for @checkoutSettingsRemoveWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove window'**
+  String get checkoutSettingsRemoveWindow;
+
+  /// No description provided for @checkoutSettingsUnknownPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom items without a price'**
+  String get checkoutSettingsUnknownPrice;
+
+  /// No description provided for @checkoutSettingsUnknownPriceHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'A custom item is never treated as zero. Confirmation remains blocked until its price is trusted and the customer approves the final quote.'**
+  String get checkoutSettingsUnknownPriceHelp;
+
+  /// No description provided for @checkoutSettingsBlockConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Block confirmation until a trusted price is available'**
+  String get checkoutSettingsBlockConfirmation;
+
+  /// No description provided for @checkoutSettingsPendingPricing.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow a pending price request'**
+  String get checkoutSettingsPendingPricing;
+
+  /// No description provided for @checkoutSettingsPendingPricingHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'A scoped staff member must set a trusted price; the customer must review and approve the complete updated quote before confirmation.'**
+  String get checkoutSettingsPendingPricingHelp;
+
+  /// No description provided for @checkoutSettingsSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save settings'**
+  String get checkoutSettingsSave;
+
+  /// No description provided for @checkoutSettingsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings saved.'**
+  String get checkoutSettingsSaved;
+
+  /// No description provided for @checkoutSettingsInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter valid windows, a minimum lead time, and a booking horizon before enabling scheduled delivery.'**
+  String get checkoutSettingsInvalid;
+
+  /// No description provided for @checkoutSettingsChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings changed elsewhere. Reload before saving again.'**
+  String get checkoutSettingsChanged;
+
+  /// No description provided for @checkoutSettingsSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save checkout settings.'**
+  String get checkoutSettingsSaveFailed;
+
+  /// No description provided for @checkoutSettingsMonday.
+  ///
+  /// In en, this message translates to:
+  /// **'Monday'**
+  String get checkoutSettingsMonday;
+
+  /// No description provided for @checkoutSettingsTuesday.
+  ///
+  /// In en, this message translates to:
+  /// **'Tuesday'**
+  String get checkoutSettingsTuesday;
+
+  /// No description provided for @checkoutSettingsWednesday.
+  ///
+  /// In en, this message translates to:
+  /// **'Wednesday'**
+  String get checkoutSettingsWednesday;
+
+  /// No description provided for @checkoutSettingsThursday.
+  ///
+  /// In en, this message translates to:
+  /// **'Thursday'**
+  String get checkoutSettingsThursday;
+
+  /// No description provided for @checkoutSettingsFriday.
+  ///
+  /// In en, this message translates to:
+  /// **'Friday'**
+  String get checkoutSettingsFriday;
+
+  /// No description provided for @checkoutSettingsSaturday.
+  ///
+  /// In en, this message translates to:
+  /// **'Saturday'**
+  String get checkoutSettingsSaturday;
+
+  /// No description provided for @checkoutSettingsSunday.
+  ///
+  /// In en, this message translates to:
+  /// **'Sunday'**
+  String get checkoutSettingsSunday;
 }
 
 class _AppLocalizationsDelegate
