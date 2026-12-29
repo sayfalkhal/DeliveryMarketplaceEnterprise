@@ -303,6 +303,11 @@ final class QuoteService {
     QuoteTrustedContext context, {
     Session? session,
   }) async {
+    final couponService = _couponService;
+    final requestedCouponCode = request.couponCode?.trim();
+    if (requestedCouponCode?.isNotEmpty == true && couponService == null) {
+      throw const QuotePricingException(QuoteError.invalidCoupon);
+    }
     final loyaltyPointsBalance = session == null
         ? await _pointsBalanceProvider.balanceForCustomer(customerAccountId)
         : await (_pointsBalanceProvider
@@ -327,11 +332,9 @@ final class QuoteService {
                       context: context,
                     )
               : throw const QuoteSourceUnavailableException());
-    final couponService = _couponService;
     final couponVersionIds = couponService == null
         ? const <int>{}
         : await couponService.couponPromotionVersionIds(session: session);
-    final requestedCouponCode = request.couponCode?.trim();
     PromotionCouponCheckoutResolution? couponResolution;
     if (requestedCouponCode?.isNotEmpty == true) {
       if (couponService == null) {
