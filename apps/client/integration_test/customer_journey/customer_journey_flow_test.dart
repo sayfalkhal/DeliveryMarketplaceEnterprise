@@ -369,7 +369,7 @@ void main() {
       await tester.scrollUntilVisible(
         quoteButton,
         250,
-        scrollable: checkoutScroll,
+        scrollable: checkoutScroll.first,
       );
       final blockedQuote = tester.widget<FilledButton>(
         quoteButton,
@@ -524,7 +524,7 @@ void main() {
       await tester.scrollUntilVisible(
         validateQuoteButton,
         250,
-        scrollable: checkoutScroll,
+        scrollable: checkoutScroll.first,
       );
       await tester.tap(validateQuoteButton);
       await _waitFor(
@@ -537,7 +537,7 @@ void main() {
       await tester.scrollUntilVisible(
         confirmButton,
         250,
-        scrollable: checkoutScroll,
+        scrollable: checkoutScroll.first,
       );
       await tester.tap(confirmButton);
       await _waitFor(
