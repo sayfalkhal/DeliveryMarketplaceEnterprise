@@ -200,6 +200,7 @@ void main() {
           '0034_checkout_policy_settings.sql',
           '0035_customer_checkout_orders.sql',
           '0036_t058_checkout_atomicity.sql',
+          '0037_t061_order_execution_timeline.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -307,6 +308,7 @@ void main() {
           '0034_checkout_policy_settings.sql',
           '0035_customer_checkout_orders.sql',
           '0036_t058_checkout_atomicity.sql',
+          '0037_t061_order_execution_timeline.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
