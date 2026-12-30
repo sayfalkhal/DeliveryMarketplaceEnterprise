@@ -51,6 +51,30 @@ void main() {
       throwsA(isA<ApiProtocolException>()),
     );
   });
+
+  test(
+    'accepts custom allocation snapshots without store or branch identity',
+    () {
+      final projection = _execution();
+      final execution = projection['execution'] as Map<String, Object?>;
+      final units = execution['deliveryUnits'] as List<Object?>;
+      (units.single as Map<String, Object?>)['items'] = [
+        {
+          'lineId': 'custom:12',
+          'quantity': 2,
+          'itemNameAr': 'طلب خاص',
+          'itemNameEn': null,
+          'storeNameAr': null,
+          'storeNameEn': null,
+          'branchId': null,
+        },
+      ];
+
+      final parsed = CustomerOrderExecution.fromJson(projection);
+      expect(parsed.deliveryUnits.single.items.single.quantity, 2);
+      expect(parsed.deliveryUnits.single.items.single.branchId, isNull);
+    },
+  );
 }
 
 Map<String, Object?> _execution({int orderId = 41}) => {

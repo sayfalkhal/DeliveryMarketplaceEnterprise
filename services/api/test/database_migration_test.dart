@@ -203,6 +203,7 @@ void main() {
           '0035_customer_checkout_orders.sql',
           '0036_t058_checkout_atomicity.sql',
           '0037_t061_order_execution_timeline.sql',
+          '0038_t062_manual_delivery_unit_splitting.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -240,6 +241,9 @@ void main() {
           'customer_promotion_segments',
           'delivery_fee_rules',
           'delivery_fee_versions',
+          'delivery_unit_lines',
+          'delivery_unit_split_operations',
+          'delivery_unit_split_settings',
           'delivery_units',
           'first_order_promotion_reservation_events',
           'first_order_promotion_reservations',
@@ -311,6 +315,7 @@ void main() {
           '0035_customer_checkout_orders.sql',
           '0036_t058_checkout_atomicity.sql',
           '0037_t061_order_execution_timeline.sql',
+          '0038_t062_manual_delivery_unit_splitting.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -344,6 +349,9 @@ void main() {
           'customer_promotion_segments',
           'delivery_fee_rules',
           'delivery_fee_versions',
+          'delivery_unit_lines',
+          'delivery_unit_split_operations',
+          'delivery_unit_split_settings',
           'delivery_units',
           'first_order_promotion_reservation_events',
           'first_order_promotion_reservations',

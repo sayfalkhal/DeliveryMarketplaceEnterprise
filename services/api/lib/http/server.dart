@@ -39,6 +39,7 @@ import 'customer_discovery/customer_nearby_stores_routes.dart';
 import 'cart/customer_cart_routes.dart';
 import 'customer_checkout/customer_checkout_routes.dart';
 import 'checkout/admin_checkout_settings_routes.dart';
+import 'delivery_orders/delivery_unit_split_routes.dart';
 import 'checkout/customer_checkout_pricing_request_routes.dart';
 import 'checkout/customer_order_confirmation_routes.dart';
 import 'checkout/customer_order_history_routes.dart';
@@ -80,6 +81,7 @@ Future<HttpServer> startApiServer({
   CustomerCustomCartRoutes? customerCustomCartRoutes,
   CustomerCheckoutRoutes? customerCheckoutRoutes,
   AdminCheckoutSettingsRoutes? adminCheckoutSettingsRoutes,
+  DeliveryUnitSplitRoutes? deliveryUnitSplitRoutes,
   CustomerOrderConfirmationRoutes? customerOrderConfirmationRoutes,
   CustomerOrderHistoryRoutes? customerOrderHistoryRoutes,
   DeliveryOrderExecutionRoutes? deliveryOrderExecutionRoutes,
@@ -154,6 +156,7 @@ Future<HttpServer> startApiServer({
         customerCustomCartRoutes,
         customerCheckoutRoutes,
         adminCheckoutSettingsRoutes,
+        deliveryUnitSplitRoutes,
         customerOrderConfirmationRoutes,
         customerOrderHistoryRoutes,
         deliveryOrderExecutionRoutes,
@@ -202,6 +205,7 @@ Future<void> _handleRequest(
   CustomerCustomCartRoutes? customerCustomCartRoutes,
   CustomerCheckoutRoutes? customerCheckoutRoutes,
   AdminCheckoutSettingsRoutes? adminCheckoutSettingsRoutes,
+  DeliveryUnitSplitRoutes? deliveryUnitSplitRoutes,
   CustomerOrderConfirmationRoutes? customerOrderConfirmationRoutes,
   CustomerOrderHistoryRoutes? customerOrderHistoryRoutes,
   DeliveryOrderExecutionRoutes? deliveryOrderExecutionRoutes,
@@ -393,6 +397,10 @@ Future<void> _handleRequest(
     final isAdminCheckoutSettingsRoute =
         activeAdminCheckoutSettingsRoutes != null &&
         activeAdminCheckoutSettingsRoutes.matches(request);
+    final activeDeliveryUnitSplitRoutes = deliveryUnitSplitRoutes;
+    final isDeliveryUnitSplitRoute =
+        activeDeliveryUnitSplitRoutes != null &&
+        activeDeliveryUnitSplitRoutes.matches(request);
     final activeCustomerFavoritesRoutes = customerFavoritesRoutes;
     final isCustomerFavoritesRoute =
         activeCustomerFavoritesRoutes != null &&
@@ -417,6 +425,7 @@ Future<void> _handleRequest(
         isAdminIdentityRoute ||
         isAdminManagementRoute ||
         isAdminCheckoutSettingsRoute ||
+        isDeliveryUnitSplitRoute ||
         isStoreManagementRoute ||
         isBranchManagementRoute ||
         isStoreMediaManagementRoute ||
@@ -484,6 +493,8 @@ Future<void> _handleRequest(
         ((isAdminIdentityRoute || isAdminManagementRoute) &&
             claims.principalKind != SessionPrincipalKind.employee) ||
         (isAdminCheckoutSettingsRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
+        (isDeliveryUnitSplitRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
         (isStoreManagementRoute &&
             claims.principalKind != SessionPrincipalKind.employee) ||
@@ -737,6 +748,14 @@ Future<void> _handleRequest(
 
     if (isAdminCheckoutSettingsRoute) {
       await activeAdminCheckoutSettingsRoutes.handle(
+        request,
+        actorAccountId: claims.accountId,
+      );
+      return;
+    }
+
+    if (isDeliveryUnitSplitRoute) {
+      await activeDeliveryUnitSplitRoutes.handle(
         request,
         actorAccountId: claims.accountId,
       );

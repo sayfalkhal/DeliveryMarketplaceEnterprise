@@ -9,6 +9,7 @@ final class CustomerOrderExecutionUnit {
     required this.status,
     required this.createdAtUtc,
     this.isActive = true,
+    this.items = const [],
   });
 
   final int deliveryUnitId;
@@ -16,12 +17,14 @@ final class CustomerOrderExecutionUnit {
   final String status;
   final DateTime createdAtUtc;
   final bool isActive;
+  final List<CustomerOrderExecutionItem> items;
 
   CustomerOrderExecutionUnitView toView() => CustomerOrderExecutionUnitView(
     unitNumber: unitNumber,
     status: status,
     createdAtUtc: createdAtUtc,
     isActive: isActive,
+    items: items.map((item) => item.toView()).toList(growable: false),
   );
 
   factory CustomerOrderExecutionUnit.fromJson(Object? value) {
@@ -32,6 +35,7 @@ final class CustomerOrderExecutionUnit {
           'status',
           'createdAtUtc',
           'isActive',
+          'items',
         }).isNotEmpty ||
         value['deliveryUnitId'] is! int ||
         (value['deliveryUnitId'] as int) <= 0 ||
@@ -39,7 +43,8 @@ final class CustomerOrderExecutionUnit {
         (value['unitNumber'] as int) <= 0 ||
         value['status'] is! String ||
         (value['status'] as String).trim().isEmpty ||
-        (value['isActive'] != null && value['isActive'] is! bool)) {
+        (value['isActive'] != null && value['isActive'] is! bool) ||
+        (value['items'] != null && value['items'] is! List)) {
       throw const ApiProtocolException();
     }
     return CustomerOrderExecutionUnit(
@@ -48,6 +53,75 @@ final class CustomerOrderExecutionUnit {
       status: value['status'] as String,
       createdAtUtc: _utc(value['createdAtUtc']),
       isActive: value['isActive'] as bool? ?? true,
+      items: value['items'] == null
+          ? const []
+          : List.unmodifiable(
+              (value['items'] as List).map(CustomerOrderExecutionItem.fromJson),
+            ),
+    );
+  }
+}
+
+final class CustomerOrderExecutionItem {
+  const CustomerOrderExecutionItem({
+    required this.lineId,
+    required this.quantity,
+    required this.itemNameAr,
+    required this.itemNameEn,
+    required this.storeNameAr,
+    required this.storeNameEn,
+    required this.branchId,
+  });
+
+  final String lineId;
+  final int quantity;
+  final String? itemNameAr;
+  final String? itemNameEn;
+  final String? storeNameAr;
+  final String? storeNameEn;
+  final int? branchId;
+
+  CustomerOrderExecutionItemView toView() => CustomerOrderExecutionItemView(
+    itemNameAr: itemNameAr,
+    itemNameEn: itemNameEn,
+    storeNameAr: storeNameAr,
+    storeNameEn: storeNameEn,
+    branchId: branchId,
+    quantity: quantity,
+  );
+
+  factory CustomerOrderExecutionItem.fromJson(Object? value) {
+    if (value is! Map<String, dynamic> ||
+        value.keys.toSet().difference(const {
+          'lineId',
+          'quantity',
+          'itemNameAr',
+          'itemNameEn',
+          'storeNameAr',
+          'storeNameEn',
+          'branchId',
+        }).isNotEmpty ||
+        value['lineId'] is! String ||
+        !RegExp(r'^(catalog|custom):[1-9]\d*$')
+            .hasMatch(value['lineId'] as String) ||
+        value['quantity'] is! int ||
+        (value['quantity'] as int) <= 0 ||
+        (value['itemNameAr'] != null && value['itemNameAr'] is! String) ||
+        (value['itemNameEn'] != null && value['itemNameEn'] is! String) ||
+        (value['storeNameAr'] != null && value['storeNameAr'] is! String) ||
+        (value['storeNameEn'] != null && value['storeNameEn'] is! String) ||
+        (value['branchId'] != null &&
+            (value['branchId'] is! int || (value['branchId'] as int) <= 0))) {
+      throw const ApiProtocolException();
+    }
+    return CustomerOrderExecutionItem(
+      lineId: value['lineId'] as String,
+      quantity: value['quantity'] as int,
+      itemNameAr: value['itemNameAr'] as String?,
+      itemNameEn: value['itemNameEn'] as String?,
+      storeNameAr: value['storeNameAr'] as String?,
+      storeNameEn: value['storeNameEn'] as String?,
+      branchId: value['branchId'] as int?,
     );
   }
 }
