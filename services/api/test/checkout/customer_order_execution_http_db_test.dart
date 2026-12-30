@@ -634,6 +634,14 @@ void main() {
           toReference: 'fixture-unit-two-expire-offer',
           targetAccountId: fixture.courierBId,
         );
+        await connection.execute(
+          Sql.named('''
+            UPDATE delivery_units
+            SET offer_expires_at = now() - INTERVAL '1 second'
+            WHERE delivery_unit_id=@unitId
+          '''),
+          parameters: {'unitId': secondUnit},
+        );
         final expired = await transitionUnitTwo(
           actorKind: DeliveryOrderExecutionActorKind.assignmentService,
           actorId: fixture.assignmentActorId,
@@ -937,6 +945,9 @@ DeliveryUnitTransitionCommand _command({
   idempotencyKey: idempotencyKey,
   operationReference: operationReference,
   targetAccountId: targetAccountId,
+  offerExpiresAtUtc: operation == DeliveryUnitTransitionOperation.offer
+      ? DateTime.now().toUtc().add(const Duration(minutes: 1))
+      : null,
 );
 
 TrustedDeliveryOrderExecutionContext _context(

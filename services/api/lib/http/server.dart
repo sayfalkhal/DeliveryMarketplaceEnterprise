@@ -40,6 +40,7 @@ import 'cart/customer_cart_routes.dart';
 import 'customer_checkout/customer_checkout_routes.dart';
 import 'checkout/admin_checkout_settings_routes.dart';
 import 'delivery_orders/delivery_unit_split_routes.dart';
+import 'delivery_orders/delivery_assignment_routes.dart';
 import 'checkout/customer_checkout_pricing_request_routes.dart';
 import 'checkout/customer_order_confirmation_routes.dart';
 import 'checkout/customer_order_history_routes.dart';
@@ -85,6 +86,7 @@ Future<HttpServer> startApiServer({
   CustomerOrderConfirmationRoutes? customerOrderConfirmationRoutes,
   CustomerOrderHistoryRoutes? customerOrderHistoryRoutes,
   DeliveryOrderExecutionRoutes? deliveryOrderExecutionRoutes,
+  DeliveryAssignmentRoutes? deliveryAssignmentRoutes,
   CustomerCheckoutPricingRequestRoutes? customerCheckoutPricingRequestRoutes,
   AdminCheckoutPricingRequestRoutes? adminCheckoutPricingRequestRoutes,
   DeliveryAvailableOrdersRoutes? deliveryAvailableOrdersRoutes,
@@ -160,6 +162,7 @@ Future<HttpServer> startApiServer({
         customerOrderConfirmationRoutes,
         customerOrderHistoryRoutes,
         deliveryOrderExecutionRoutes,
+        deliveryAssignmentRoutes,
         customerCheckoutPricingRequestRoutes,
         adminCheckoutPricingRequestRoutes,
         deliveryAvailableOrdersRoutes,
@@ -209,6 +212,7 @@ Future<void> _handleRequest(
   CustomerOrderConfirmationRoutes? customerOrderConfirmationRoutes,
   CustomerOrderHistoryRoutes? customerOrderHistoryRoutes,
   DeliveryOrderExecutionRoutes? deliveryOrderExecutionRoutes,
+  DeliveryAssignmentRoutes? deliveryAssignmentRoutes,
   CustomerCheckoutPricingRequestRoutes? customerCheckoutPricingRequestRoutes,
   AdminCheckoutPricingRequestRoutes? adminCheckoutPricingRequestRoutes,
   DeliveryAvailableOrdersRoutes? deliveryAvailableOrdersRoutes,
@@ -379,6 +383,10 @@ Future<void> _handleRequest(
     final isDeliveryOrderExecutionRoute =
         activeDeliveryOrderExecutionRoutes != null &&
         activeDeliveryOrderExecutionRoutes.matches(request);
+    final activeDeliveryAssignmentRoutes = deliveryAssignmentRoutes;
+    final isDeliveryAssignmentRoute =
+        activeDeliveryAssignmentRoutes != null &&
+        activeDeliveryAssignmentRoutes.matches(request);
     final activeCustomerCheckoutPricingRequestRoutes =
         customerCheckoutPricingRequestRoutes;
     final isCustomerCheckoutPricingRequestRoute =
@@ -449,6 +457,7 @@ Future<void> _handleRequest(
         isCustomerCheckoutRoute ||
         isCustomerOrderHistoryRoute ||
         isDeliveryOrderExecutionRoute ||
+        isDeliveryAssignmentRoute ||
         isCustomerOrderConfirmationRoute ||
         isCustomerCheckoutPricingRequestRoute ||
         isAdminCheckoutPricingRequestRoute ||
@@ -543,6 +552,8 @@ Future<void> _handleRequest(
             claims.principalKind != SessionPrincipalKind.customer) ||
         (isDeliveryOrderExecutionRoute &&
             claims.principalKind != SessionPrincipalKind.customer) ||
+        (isDeliveryAssignmentRoute &&
+            claims.principalKind != SessionPrincipalKind.employee) ||
         (isCustomerFavoritesRoute &&
             claims.principalKind != SessionPrincipalKind.customer)) {
       await _respond(request.response, HttpStatus.unauthorized, {
@@ -722,6 +733,11 @@ Future<void> _handleRequest(
 
     if (isDeliveryOrderExecutionRoute) {
       await activeDeliveryOrderExecutionRoutes.handle(request, claims: claims);
+      return;
+    }
+
+    if (isDeliveryAssignmentRoute) {
+      await activeDeliveryAssignmentRoutes.handle(request, claims: claims);
       return;
     }
 

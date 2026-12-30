@@ -325,6 +325,9 @@ void main() {
             idempotencyKey: 't062-prior-offer',
             operationReference: 't062-prior-offer-reference',
             targetAccountId: courier.accountId,
+            offerExpiresAtUtc: DateTime.now().toUtc().add(
+              const Duration(minutes: 5),
+            ),
           ),
         );
         final rejected = await transitionService.transition(
