@@ -205,6 +205,7 @@ void main() {
           '0037_t061_order_execution_timeline.sql',
           '0038_t062_manual_delivery_unit_splitting.sql',
           '0039_t063_delivery_assignment.sql',
+          '0040_t064_purchase_progress.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -245,6 +246,7 @@ void main() {
           'delivery_fee_rules',
           'delivery_fee_versions',
           'delivery_unit_lines',
+          'delivery_unit_purchase_progress_events',
           'delivery_unit_split_operations',
           'delivery_unit_split_settings',
           'delivery_units',
@@ -320,6 +322,7 @@ void main() {
           '0037_t061_order_execution_timeline.sql',
           '0038_t062_manual_delivery_unit_splitting.sql',
           '0039_t063_delivery_assignment.sql',
+          '0040_t064_purchase_progress.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -356,6 +359,7 @@ void main() {
           'delivery_fee_rules',
           'delivery_fee_versions',
           'delivery_unit_lines',
+          'delivery_unit_purchase_progress_events',
           'delivery_unit_split_operations',
           'delivery_unit_split_settings',
           'delivery_units',

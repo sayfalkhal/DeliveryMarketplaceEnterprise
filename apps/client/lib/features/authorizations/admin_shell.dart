@@ -18,6 +18,8 @@ import 'package:delivery_marketplace_client/features/delivery_unit_split_admin/d
 import 'package:delivery_marketplace_client/features/delivery_unit_split_admin/delivery_unit_split_admin_service.dart';
 import 'package:delivery_marketplace_client/features/delivery_assignment/delivery_assignment_screen.dart';
 import 'package:delivery_marketplace_client/features/delivery_assignment/delivery_assignment_service.dart';
+import 'package:delivery_marketplace_client/features/purchase_checklist/delivery_purchase_checklist_screen.dart';
+import 'package:delivery_marketplace_client/features/purchase_checklist/delivery_purchase_checklist_service.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_accounts_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_roles_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_accounts_service.dart';
@@ -610,6 +612,17 @@ final class _AdminShellState extends State<AdminShell> {
             canReviewOffers: _canReviewDeliveryOffers,
             canViewSettings: _canViewDeliveryAssignmentSettings,
             canEditSettings: _canEditDeliveryAssignmentSettings,
+            onOfferAccepted: (offer) {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => DeliveryPurchaseChecklistScreen(
+                    service: DeliveryPurchaseChecklistService(widget.apiClient),
+                    orderId: offer.orderId,
+                    deliveryUnitId: offer.deliveryUnitId,
+                  ),
+                ),
+              );
+            },
           )
         : selected == _AdminDestination.sessions
         ? SessionScreen(

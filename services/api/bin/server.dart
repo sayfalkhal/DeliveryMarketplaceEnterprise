@@ -57,6 +57,7 @@ import 'package:delivery_marketplace_api/checkout/customer_order_history_service
 import 'package:delivery_marketplace_api/checkout/checkout_pricing_request_service.dart';
 import 'package:delivery_marketplace_api/checkout/delivery_available_orders_service.dart';
 import 'package:delivery_marketplace_api/delivery_orders/delivery_order_execution_service.dart';
+import 'package:delivery_marketplace_api/delivery_orders/delivery_purchase_progress_service.dart';
 import 'package:delivery_marketplace_api/delivery_orders/delivery_unit_split_service.dart';
 import 'package:delivery_marketplace_api/http/checkout/admin_checkout_settings_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/admin_checkout_pricing_request_routes.dart';
@@ -65,6 +66,7 @@ import 'package:delivery_marketplace_api/http/checkout/customer_order_confirmati
 import 'package:delivery_marketplace_api/http/checkout/customer_order_history_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/delivery_available_orders_routes.dart';
 import 'package:delivery_marketplace_api/http/delivery_orders/delivery_order_execution_routes.dart';
+import 'package:delivery_marketplace_api/http/delivery_orders/delivery_purchase_progress_routes.dart';
 import 'package:delivery_marketplace_api/http/delivery_orders/delivery_unit_split_routes.dart';
 import 'package:delivery_marketplace_api/delivery_orders/delivery_assignment_service.dart';
 import 'package:delivery_marketplace_api/http/delivery_orders/delivery_assignment_routes.dart';
@@ -437,6 +439,9 @@ Future<void> main(List<String> args) async {
       ),
       deliveryOrderExecutionRoutes: DeliveryOrderExecutionRoutes(
         DeliveryOrderExecutionService(connection),
+      ),
+      deliveryPurchaseProgressRoutes: DeliveryPurchaseProgressRoutes(
+        DeliveryPurchaseProgressService(connection: connection),
       ),
       deliveryAssignmentRoutes: DeliveryAssignmentRoutes(
         DeliveryAssignmentService(
