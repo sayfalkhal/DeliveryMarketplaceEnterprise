@@ -13,10 +13,14 @@ final class CustomerOrderExecutionUnitView {
   const CustomerOrderExecutionUnitView({
     required this.unitNumber,
     required this.status,
+    required this.createdAtUtc,
+    this.isActive = true,
   });
 
   final int unitNumber;
   final String status;
+  final DateTime createdAtUtc;
+  final bool isActive;
 }
 
 /// An immutable order or unit event projected by the customer order API.
@@ -48,6 +52,8 @@ final class CustomerOrderExecutionTimeline extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final locale = Localizations.localeOf(context).languageCode;
+    final activeUnits = units.where((unit) => unit.isActive).toList();
+    final priorUnits = units.where((unit) => !unit.isActive).toList();
     return Card(
       key: const Key('customer-order-execution'),
       child: Padding(
@@ -67,7 +73,12 @@ final class CustomerOrderExecutionTimeline extends StatelessWidget {
               title: Text(_copy(context, 'Order', 'الطلب')),
               subtitle: Text(_statusLabel(context, orderStatus)),
             ),
-            for (final unit in units)
+            if (activeUnits.isNotEmpty)
+              Text(
+                _copy(context, 'Execution units', 'وحدات التنفيذ'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            for (final unit in activeUnits)
               ListTile(
                 key: Key('customer-order-execution-unit-${unit.unitNumber}'),
                 contentPadding: EdgeInsets.zero,
@@ -81,6 +92,32 @@ final class CustomerOrderExecutionTimeline extends StatelessWidget {
                 ),
                 subtitle: Text(_statusLabel(context, unit.status)),
               ),
+            if (priorUnits.isNotEmpty) ...[
+              const Divider(),
+              Text(
+                _copy(context, 'Previous execution units', 'وحدات تنفيذ سابقة'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              for (final unit in priorUnits)
+                ListTile(
+                  key: Key(
+                    'customer-order-execution-prior-unit-${unit.unitNumber}',
+                  ),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.history),
+                  title: Text(
+                    _copy(
+                      context,
+                      'Execution unit ${unit.unitNumber}',
+                      'وحدة التنفيذ ${unit.unitNumber}',
+                    ),
+                  ),
+                  subtitle: Text(
+                    '${_statusLabel(context, unit.status)} · '
+                    '${DateFormat.yMMMd(locale).add_Hm().format(unit.createdAtUtc.toLocal())}',
+                  ),
+                ),
+            ],
             const Divider(),
             Text(
               _copy(context, 'Order events', 'أحداث الطلب'),
@@ -122,6 +159,24 @@ final class CustomerOrderExecutionTimeline extends StatelessWidget {
       switch (status) {
         'confirmed' => _copy(context, 'Confirmed', 'مؤكد'),
         'available' => _copy(context, 'Available', 'متاح'),
+        'offered' || 'assigned_pending' || 'offered_assigned_pending' => _copy(
+          context,
+          'Courier offer pending',
+          'بانتظار رد الدلفري',
+        ),
+        'accepted' => _copy(
+          context,
+          'Accepted by delivery',
+          'مقبول من الدلفري',
+        ),
+        'purchasing' => _copy(context, 'Shopping in progress', 'جارٍ الشراء'),
+        'purchased' => _copy(context, 'Purchased', 'تم الشراء'),
+        'delivered' => _copy(context, 'Delivered', 'تم التوصيل'),
+        'closed' => _copy(context, 'Closed', 'مغلق'),
+        'cancelled' => _copy(context, 'Cancelled', 'ملغى'),
+        'superseded' => _copy(context, 'Superseded', 'مستبدلة'),
+        'in_progress' => _copy(context, 'In progress', 'قيد التنفيذ'),
+        'mixed' => _copy(context, 'Mixed result', 'نتيجة مختلطة'),
         _ => status.replaceAll('_', ' '),
       };
 

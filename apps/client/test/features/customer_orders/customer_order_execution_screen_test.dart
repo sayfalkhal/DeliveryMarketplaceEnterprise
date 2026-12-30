@@ -4,6 +4,7 @@ import 'package:delivery_marketplace_client/core/network/api_client.dart';
 import 'package:delivery_marketplace_client/core/session/session_token_store.dart';
 import 'package:delivery_marketplace_client/features/customer_orders/customer_order_execution_screen.dart';
 import 'package:delivery_marketplace_client/features/customer_orders/customer_order_execution_service.dart';
+import 'package:delivery_marketplace_client/features/customer_orders/customer_order_execution_timeline.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,6 +74,74 @@ void main() {
     );
     api.close(force: true);
   });
+
+  testWidgets(
+    'shows partial delivery as server aggregate in progress and retains prior unit history',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CustomerOrderExecutionTimeline(
+              orderStatus: 'in_progress',
+              units: [
+                CustomerOrderExecutionUnitView(
+                  unitNumber: 1,
+                  status: 'delivered',
+                  createdAtUtc: DateTime.utc(2026, 12, 30, 10),
+                ),
+                CustomerOrderExecutionUnitView(
+                  unitNumber: 2,
+                  status: 'purchased',
+                  createdAtUtc: DateTime.utc(2026, 12, 30, 10, 1),
+                ),
+                CustomerOrderExecutionUnitView(
+                  unitNumber: 3,
+                  status: 'superseded',
+                  createdAtUtc: DateTime.utc(2026, 12, 30, 9),
+                  isActive: false,
+                ),
+              ],
+              events: [
+                CustomerOrderExecutionEventView(
+                  kind: 'unit_superseded',
+                  occurredAtUtc: DateTime.utc(2026, 12, 30, 9, 30),
+                  unitNumber: 3,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final orderStatus = find.byKey(
+        const Key('customer-order-execution-order-status'),
+      );
+      expect(
+        find.descendant(of: orderStatus, matching: find.text('In progress')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('customer-order-execution-unit-1')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('customer-order-execution-unit-2')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('customer-order-execution-unit-3')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('customer-order-execution-prior-unit-3')),
+        findsOneWidget,
+      );
+      expect(find.text('Delivered'), findsOneWidget);
+      expect(find.text('Purchased'), findsOneWidget);
+      expect(find.textContaining('Superseded'), findsOneWidget);
+      expect(find.textContaining('unit superseded · unit 3'), findsOneWidget);
+    },
+  );
 }
 
 ApiClient _api(_ExecutionBackend backend) => ApiClient(

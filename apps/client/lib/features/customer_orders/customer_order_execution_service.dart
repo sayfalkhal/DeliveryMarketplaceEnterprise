@@ -8,15 +8,21 @@ final class CustomerOrderExecutionUnit {
     required this.unitNumber,
     required this.status,
     required this.createdAtUtc,
+    this.isActive = true,
   });
 
   final int deliveryUnitId;
   final int unitNumber;
   final String status;
   final DateTime createdAtUtc;
+  final bool isActive;
 
-  CustomerOrderExecutionUnitView toView() =>
-      CustomerOrderExecutionUnitView(unitNumber: unitNumber, status: status);
+  CustomerOrderExecutionUnitView toView() => CustomerOrderExecutionUnitView(
+    unitNumber: unitNumber,
+    status: status,
+    createdAtUtc: createdAtUtc,
+    isActive: isActive,
+  );
 
   factory CustomerOrderExecutionUnit.fromJson(Object? value) {
     if (value is! Map<String, dynamic> ||
@@ -25,13 +31,15 @@ final class CustomerOrderExecutionUnit {
           'unitNumber',
           'status',
           'createdAtUtc',
+          'isActive',
         }).isNotEmpty ||
         value['deliveryUnitId'] is! int ||
         (value['deliveryUnitId'] as int) <= 0 ||
         value['unitNumber'] is! int ||
         (value['unitNumber'] as int) <= 0 ||
         value['status'] is! String ||
-        (value['status'] as String).trim().isEmpty) {
+        (value['status'] as String).trim().isEmpty ||
+        (value['isActive'] != null && value['isActive'] is! bool)) {
       throw const ApiProtocolException();
     }
     return CustomerOrderExecutionUnit(
@@ -39,6 +47,7 @@ final class CustomerOrderExecutionUnit {
       unitNumber: value['unitNumber'] as int,
       status: value['status'] as String,
       createdAtUtc: _utc(value['createdAtUtc']),
+      isActive: value['isActive'] as bool? ?? true,
     );
   }
 }

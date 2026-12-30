@@ -151,7 +151,8 @@ void main() {
                 'customer_orders_customer_account_id_idempotency_key_key',
                 'customer_orders_one_checkout_per_cart_version',
                 'first_order_promotion_reservations_active_unique',
-                'delivery_units_order_id_key'
+                'delivery_units_order_unit_number_unique',
+                'delivery_units_event_reference_unique'
               )""",
         );
         expect(orderIndexes.map((row) => row[0]).toSet(), {
@@ -159,7 +160,8 @@ void main() {
           'customer_orders_customer_account_id_idempotency_key_key',
           'customer_orders_one_checkout_per_cart_version',
           'first_order_promotion_reservations_active_unique',
-          'delivery_units_order_id_key',
+          'delivery_units_order_unit_number_unique',
+          'delivery_units_event_reference_unique',
         });
 
         final firstRunVersions = await _readVersions(firstConnection);

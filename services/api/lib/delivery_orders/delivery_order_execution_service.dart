@@ -1,8 +1,95 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:postgres/postgres.dart';
 
-/// Customer-scoped read model for the immutable execution facts established by
-/// checkout. T061 deliberately exposes no delivery mutation until later work
-/// defines lawful assignment and transition rules.
+enum DeliveryOrderExecutionActorKind {
+  assignmentService,
+  courier,
+  closureService,
+}
+
+enum DeliveryUnitTransitionOperation {
+  offer,
+  acceptOffer,
+  rejectOffer,
+  expireOffer,
+  reportUnavailable,
+  startPurchase,
+  markPurchased,
+  markDelivered,
+  close,
+}
+
+/// Created by a trusted backend service after authorization and resource-scope
+/// checks. It is never populated from an HTTP mutation payload.
+final class TrustedDeliveryOrderExecutionContext {
+  const TrustedDeliveryOrderExecutionContext({
+    required this.actorAccountId,
+    required this.actorKind,
+    required this.orderId,
+    required this.deliveryUnitId,
+    required this.authorizationReference,
+  });
+
+  final int actorAccountId;
+  final DeliveryOrderExecutionActorKind actorKind;
+  final int orderId;
+  final int deliveryUnitId;
+  final String authorizationReference;
+}
+
+final class DeliveryUnitTransitionCommand {
+  const DeliveryUnitTransitionCommand({
+    required this.orderId,
+    required this.deliveryUnitId,
+    required this.expectedOrderVersion,
+    required this.expectedUnitVersion,
+    required this.expectedOrderStatus,
+    required this.expectedUnitStatus,
+    required this.operation,
+    required this.idempotencyKey,
+    required this.operationReference,
+    this.targetAccountId,
+  });
+
+  final int orderId;
+  final int deliveryUnitId;
+  final int expectedOrderVersion;
+  final int expectedUnitVersion;
+  final String expectedOrderStatus;
+  final String expectedUnitStatus;
+  final DeliveryUnitTransitionOperation operation;
+  final String idempotencyKey;
+  final String operationReference;
+  final int? targetAccountId;
+}
+
+final class DeliveryOrderExecutionTransitionResult {
+  const DeliveryOrderExecutionTransitionResult({
+    required this.orderId,
+    required this.deliveryUnitId,
+    required this.unitStatus,
+    required this.orderStatus,
+    required this.unitVersion,
+    required this.orderVersion,
+    required this.eventId,
+    required this.idempotentReplay,
+  });
+
+  final int orderId;
+  final int deliveryUnitId;
+  final String unitStatus;
+  final String orderStatus;
+  final int unitVersion;
+  final int orderVersion;
+  final int eventId;
+  final bool idempotentReplay;
+}
+
+/// Customer-scoped read model and internal-only transition engine. T061 adds
+/// no HTTP write route; later task services must perform their own authority
+/// checks before constructing a trusted context.
 final class DeliveryOrderExecutionService {
   const DeliveryOrderExecutionService(this._connection);
 
@@ -15,49 +102,48 @@ final class DeliveryOrderExecutionService {
     if (customerAccountId <= 0 || orderId <= 0) {
       throw const DeliveryOrderExecutionValidationException();
     }
-
     return _connection.runTx(
-      (transaction) async {
-        final orders = await transaction.execute(
+      (tx) async {
+        final owner = await tx.execute(
           Sql.named('''
-            SELECT order_id, status
-            FROM customer_orders
-            WHERE order_id=@orderId
-              AND customer_account_id=@customerAccountId
+            SELECT order_id FROM customer_orders
+            WHERE order_id=@orderId AND customer_account_id=@customerId
           '''),
-          parameters: {
-            'orderId': orderId,
-            'customerAccountId': customerAccountId,
-          },
+          parameters: {'orderId': orderId, 'customerId': customerAccountId},
         );
-        if (orders.isEmpty) {
+        if (owner.isEmpty)
           throw const DeliveryOrderExecutionNotFoundException();
-        }
-
-        final units = await transaction.execute(
+        final aggregate = await tx.execute(
           Sql.named('''
-            SELECT delivery_unit_id, unit_number, status, created_at
-            FROM delivery_units
+            SELECT order_status FROM customer_order_execution_aggregate
             WHERE order_id=@orderId
+          '''),
+          parameters: {'orderId': orderId},
+        );
+        final units = await tx.execute(
+          Sql.named('''
+            SELECT delivery_unit_id, unit_number, status, created_at, is_active
+            FROM delivery_units WHERE order_id=@orderId
             ORDER BY unit_number, delivery_unit_id
           '''),
           parameters: {'orderId': orderId},
         );
-        final events = await transaction.execute(
+        final events = await tx.execute(
           Sql.named('''
-            SELECT order_event_id, event_kind, delivery_unit_id, occurred_at
+            SELECT order_event_id, event_kind, delivery_unit_id, occurred_at,
+                   from_status, to_status
             FROM customer_order_events
             WHERE order_id=@orderId
             ORDER BY occurred_at,
-                     CASE event_kind WHEN 'confirmed' THEN 0 ELSE 1 END,
-                     order_event_id
+              CASE event_kind WHEN 'confirmed' THEN 0
+                              WHEN 'unit_available' THEN 1 ELSE 2 END,
+              order_event_id
           '''),
           parameters: {'orderId': orderId},
         );
-
         return {
-          'orderId': orders.single[0],
-          'orderStatus': orders.single[1],
+          'orderId': orderId,
+          'orderStatus': aggregate.isEmpty ? 'mixed' : aggregate.single[0],
           'deliveryUnits': [
             for (final row in units)
               {
@@ -65,6 +151,7 @@ final class DeliveryOrderExecutionService {
                 'unitNumber': row[1],
                 'status': row[2],
                 'createdAtUtc': (row[3] as DateTime).toUtc().toIso8601String(),
+                'isActive': row[4],
               },
           ],
           'events': [
@@ -74,6 +161,8 @@ final class DeliveryOrderExecutionService {
                 'eventKind': row[1],
                 if (row[2] != null) 'deliveryUnitId': row[2],
                 'occurredAtUtc': (row[3] as DateTime).toUtc().toIso8601String(),
+                if (row[4] != null) 'fromStatus': row[4],
+                if (row[5] != null) 'toStatus': row[5],
               },
           ],
         };
@@ -84,6 +173,455 @@ final class DeliveryOrderExecutionService {
       ),
     );
   }
+
+  /// Applies a legal unit transition atomically. The trusted context is built
+  /// by an authorized internal service, never directly from client data.
+  Future<DeliveryOrderExecutionTransitionResult> transition({
+    required TrustedDeliveryOrderExecutionContext context,
+    required DeliveryUnitTransitionCommand command,
+  }) async {
+    _validate(context, command);
+    final requestHash = sha256
+        .convert(utf8.encode(jsonEncode(_canonical(context, command))))
+        .toString();
+    final eventKey = _eventKey(context, command);
+    return _connection.runTx(
+      (tx) async {
+        // Uniform lock order: aggregate, target unit, then active units by ID.
+        final orderRows = await tx.execute(
+          Sql.named('''
+            SELECT execution_version FROM customer_orders
+            WHERE order_id=@orderId FOR UPDATE
+          '''),
+          parameters: {'orderId': command.orderId},
+        );
+        if (orderRows.isEmpty)
+          throw const DeliveryOrderExecutionNotFoundException();
+        final order = orderRows.single;
+        final aggregateRows = await tx.execute(
+          Sql.named('''
+            SELECT order_status FROM customer_order_execution_aggregate
+            WHERE order_id=@orderId
+          '''),
+          parameters: {'orderId': command.orderId},
+        );
+        final aggregateBefore = aggregateRows.isEmpty
+            ? 'mixed'
+            : aggregateRows.single[0] as String;
+        final unitRows = await tx.execute(
+          Sql.named('''
+            SELECT status, state_version, is_active, offered_to_account_id,
+                   offer_reference, assigned_to_account_id,
+                   assignment_reference
+            FROM delivery_units
+            WHERE order_id=@orderId AND delivery_unit_id=@unitId
+            FOR UPDATE
+          '''),
+          parameters: {
+            'orderId': command.orderId,
+            'unitId': command.deliveryUnitId,
+          },
+        );
+        if (unitRows.isEmpty)
+          throw const DeliveryOrderExecutionNotFoundException();
+        final unit = unitRows.single;
+
+        final replayRows = await tx.execute(
+          Sql.named('''
+            SELECT request_hash, to_status, unit_version, order_version,
+                   aggregate_to_status, order_event_id
+            FROM customer_order_events
+            WHERE order_id=@orderId AND event_key=@eventKey
+          '''),
+          parameters: {'orderId': command.orderId, 'eventKey': eventKey},
+        );
+        if (replayRows.isNotEmpty) {
+          final row = replayRows.single;
+          if (row[0] != requestHash) {
+            throw const DeliveryOrderExecutionConflictException(
+              'idempotency_key_conflict',
+            );
+          }
+          return DeliveryOrderExecutionTransitionResult(
+            orderId: command.orderId,
+            deliveryUnitId: command.deliveryUnitId,
+            unitStatus: row[1] as String,
+            unitVersion: row[2] as int,
+            orderVersion: row[3] as int,
+            orderStatus: row[4] as String,
+            eventId: row[5] as int,
+            idempotentReplay: true,
+          );
+        }
+
+        final actor = await tx.execute(
+          Sql.named('''
+            SELECT account.account_id
+            FROM accounts AS account
+            JOIN roles AS role ON role.role_id=account.role_id
+            WHERE account.account_id=@id
+              AND (@requireDelivery=FALSE OR role.role_key='delivery')
+            FOR SHARE OF account
+          '''),
+          parameters: {
+            'id': context.actorAccountId,
+            'requireDelivery':
+                context.actorKind == DeliveryOrderExecutionActorKind.courier,
+          },
+        );
+        if (actor.isEmpty)
+          throw const DeliveryOrderExecutionAuthorizationException();
+        if (command.targetAccountId != null) {
+          final target = await tx.execute(
+            Sql.named('''
+                SELECT account.account_id FROM accounts AS account
+                JOIN roles AS role ON role.role_id=account.role_id
+                WHERE account.account_id=@id AND role.role_key='delivery'
+                FOR SHARE OF account
+              '''),
+            parameters: {'id': command.targetAccountId},
+          );
+          if (target.isEmpty) {
+            throw const DeliveryOrderExecutionAuthorizationException();
+          }
+        }
+        if (unit[2] != true) {
+          throw const DeliveryOrderExecutionConflictException('unit_inactive');
+        }
+        if (aggregateBefore != command.expectedOrderStatus ||
+            order[0] != command.expectedOrderVersion ||
+            unit[0] != command.expectedUnitStatus ||
+            unit[1] != command.expectedUnitVersion) {
+          throw const DeliveryOrderExecutionConflictException('state_changed');
+        }
+
+        final fromStatus = unit[0] as String;
+        final toStatus = _transitionTo(context, command, unit);
+        final nextUnitVersion = (unit[1] as int) + 1;
+        final nextOrderVersion = (order[0] as int) + 1;
+        final updated = await tx.execute(
+          Sql.named('''
+            UPDATE delivery_units
+            SET status=@toStatus, state_version=@unitVersion,
+                offered_to_account_id=@offeredTo, offer_reference=@offerReference,
+                assigned_to_account_id=@assignedTo,
+                assignment_reference=@assignmentReference
+            WHERE delivery_unit_id=@unitId AND order_id=@orderId
+              AND status=@fromStatus AND state_version=@oldVersion AND is_active
+            RETURNING delivery_unit_id
+          '''),
+          parameters: {
+            'toStatus': toStatus,
+            'unitVersion': nextUnitVersion,
+            'offeredTo': _nextOfferedTo(command, unit, toStatus),
+            'offerReference': _nextOfferReference(command, unit, toStatus),
+            'assignedTo': _nextAssignedTo(context, command, unit, toStatus),
+            'assignmentReference': _nextAssignmentReference(
+              command,
+              unit,
+              toStatus,
+            ),
+            'unitId': command.deliveryUnitId,
+            'orderId': command.orderId,
+            'fromStatus': fromStatus,
+            'oldVersion': command.expectedUnitVersion,
+          },
+        );
+        if (updated.isEmpty) {
+          throw const DeliveryOrderExecutionConflictException('state_changed');
+        }
+
+        final activeRows = await tx.execute(
+          Sql.named('''
+            SELECT status FROM delivery_units
+            WHERE order_id=@orderId AND is_active=TRUE
+            ORDER BY delivery_unit_id FOR UPDATE
+          '''),
+          parameters: {'orderId': command.orderId},
+        );
+        final aggregate = _aggregateStatus(
+          activeRows.map((row) => row[0] as String).toList(growable: false),
+        );
+        final orderUpdated = await tx.execute(
+          Sql.named('''
+            UPDATE customer_orders
+            SET execution_version=@version
+            WHERE order_id=@orderId AND execution_version=@oldVersion
+            RETURNING order_id
+          '''),
+          parameters: {
+            'version': nextOrderVersion,
+            'orderId': command.orderId,
+            'oldVersion': command.expectedOrderVersion,
+          },
+        );
+        if (orderUpdated.isEmpty) {
+          throw const DeliveryOrderExecutionConflictException('state_changed');
+        }
+
+        final event = await tx.execute(
+          Sql.named('''
+            INSERT INTO customer_order_events
+              (order_id, event_key, event_kind, actor_account_id,
+               event_snapshot, delivery_unit_id, occurred_at, actor_kind,
+               authorization_reference, from_status, to_status, operation_key,
+               request_hash, operation_reference, unit_version, order_version,
+               aggregate_from_status, aggregate_to_status)
+            VALUES
+              (@orderId, @eventKey, 'unit_transition', @actorId,
+               @snapshot::jsonb, @unitId, now(), @actorKind, @authRef,
+               @fromStatus, @toStatus, @operation, @requestHash, @operationRef,
+               @unitVersion, @orderVersion, @aggregateFrom, @aggregateTo)
+            RETURNING order_event_id
+          '''),
+          parameters: {
+            'orderId': command.orderId,
+            'eventKey': eventKey,
+            'actorId': context.actorAccountId,
+            'snapshot': jsonEncode({
+              'authorizationReference': context.authorizationReference,
+              'operationReference': command.operationReference,
+              'targetAccountId': command.targetAccountId,
+              'requestHash': requestHash,
+              'unitVersion': nextUnitVersion,
+              'orderVersion': nextOrderVersion,
+              'aggregateFromStatus': aggregateBefore,
+              'aggregateToStatus': aggregate,
+            }),
+            'unitId': command.deliveryUnitId,
+            'actorKind': _actorKey(context.actorKind),
+            'authRef': context.authorizationReference,
+            'fromStatus': fromStatus,
+            'toStatus': toStatus,
+            'operation': command.operation.name,
+            'requestHash': requestHash,
+            'operationRef': command.operationReference,
+            'unitVersion': nextUnitVersion,
+            'orderVersion': nextOrderVersion,
+            'aggregateFrom': aggregateBefore,
+            'aggregateTo': aggregate,
+          },
+        );
+        return DeliveryOrderExecutionTransitionResult(
+          orderId: command.orderId,
+          deliveryUnitId: command.deliveryUnitId,
+          unitStatus: toStatus,
+          orderStatus: aggregate,
+          unitVersion: nextUnitVersion,
+          orderVersion: nextOrderVersion,
+          eventId: event.single[0] as int,
+          idempotentReplay: false,
+        );
+      },
+      settings: TransactionSettings(
+        isolationLevel: IsolationLevel.readCommitted,
+      ),
+    );
+  }
+
+  static void _validate(
+    TrustedDeliveryOrderExecutionContext context,
+    DeliveryUnitTransitionCommand command,
+  ) {
+    if (context.actorAccountId <= 0 ||
+        context.orderId != command.orderId ||
+        context.deliveryUnitId != command.deliveryUnitId ||
+        command.orderId <= 0 ||
+        command.deliveryUnitId <= 0 ||
+        command.expectedOrderVersion < 0 ||
+        command.expectedUnitVersion < 0 ||
+        command.expectedOrderStatus.trim().isEmpty ||
+        command.expectedUnitStatus.trim().isEmpty ||
+        command.idempotencyKey.trim().isEmpty ||
+        command.idempotencyKey.length > 200 ||
+        command.operationReference.trim().isEmpty ||
+        context.authorizationReference.trim().isEmpty) {
+      throw const DeliveryOrderExecutionValidationException();
+    }
+    if ((command.operation == DeliveryUnitTransitionOperation.offer) !=
+            (command.targetAccountId != null) ||
+        (command.targetAccountId != null && command.targetAccountId! <= 0)) {
+      throw const DeliveryOrderExecutionValidationException();
+    }
+  }
+
+  static String _transitionTo(
+    TrustedDeliveryOrderExecutionContext context,
+    DeliveryUnitTransitionCommand command,
+    ResultRow unit,
+  ) {
+    final status = unit[0] as String;
+    final offeredTo = unit[3] as int?;
+    final offerRef = unit[4] as String?;
+    final assignedTo = unit[5] as int?;
+    bool isCourierOnOffer() =>
+        context.actorKind == DeliveryOrderExecutionActorKind.courier &&
+        offeredTo == context.actorAccountId &&
+        offerRef == command.operationReference;
+    bool isAssignedCourier() =>
+        context.actorKind == DeliveryOrderExecutionActorKind.courier &&
+        assignedTo == context.actorAccountId;
+
+    switch (command.operation) {
+      case DeliveryUnitTransitionOperation.offer:
+        if (context.actorKind !=
+                DeliveryOrderExecutionActorKind.assignmentService ||
+            status != 'available') {
+          throw const DeliveryOrderExecutionAuthorizationException();
+        }
+        return 'offered';
+      case DeliveryUnitTransitionOperation.acceptOffer:
+      case DeliveryUnitTransitionOperation.rejectOffer:
+        if (status != 'offered' || !isCourierOnOffer()) {
+          throw const DeliveryOrderExecutionAuthorizationException();
+        }
+        return command.operation == DeliveryUnitTransitionOperation.acceptOffer
+            ? 'accepted'
+            : 'available';
+      case DeliveryUnitTransitionOperation.expireOffer:
+        if (context.actorKind !=
+                DeliveryOrderExecutionActorKind.assignmentService ||
+            status != 'offered' ||
+            offeredTo == null ||
+            offerRef != command.operationReference) {
+          throw const DeliveryOrderExecutionAuthorizationException();
+        }
+        return 'available';
+      case DeliveryUnitTransitionOperation.reportUnavailable:
+        final assignmentService =
+            context.actorKind ==
+            DeliveryOrderExecutionActorKind.assignmentService;
+        if (status != 'offered' ||
+            (!assignmentService && !isCourierOnOffer()) ||
+            offeredTo == null ||
+            offerRef != command.operationReference) {
+          throw const DeliveryOrderExecutionAuthorizationException();
+        }
+        return 'available';
+      case DeliveryUnitTransitionOperation.startPurchase:
+        if (status != 'accepted' || !isAssignedCourier()) {
+          throw const DeliveryOrderExecutionAuthorizationException();
+        }
+        return 'purchasing';
+      case DeliveryUnitTransitionOperation.markPurchased:
+        if (status != 'purchasing' || !isAssignedCourier()) {
+          throw const DeliveryOrderExecutionAuthorizationException();
+        }
+        return 'purchased';
+      case DeliveryUnitTransitionOperation.markDelivered:
+        if (status != 'purchased' || !isAssignedCourier()) {
+          throw const DeliveryOrderExecutionAuthorizationException();
+        }
+        return 'delivered';
+      case DeliveryUnitTransitionOperation.close:
+        if (context.actorKind !=
+                DeliveryOrderExecutionActorKind.closureService ||
+            status != 'delivered' ||
+            assignedTo == null) {
+          throw const DeliveryOrderExecutionAuthorizationException();
+        }
+        return 'closed';
+    }
+  }
+
+  static int? _nextOfferedTo(
+    DeliveryUnitTransitionCommand command,
+    ResultRow unit,
+    String to,
+  ) => command.operation == DeliveryUnitTransitionOperation.offer
+      ? command.targetAccountId
+      : to == 'offered'
+      ? unit[3] as int?
+      : null;
+
+  static String? _nextOfferReference(
+    DeliveryUnitTransitionCommand command,
+    ResultRow unit,
+    String to,
+  ) => command.operation == DeliveryUnitTransitionOperation.offer
+      ? command.operationReference
+      : to == 'offered'
+      ? unit[4] as String?
+      : null;
+
+  static int? _nextAssignedTo(
+    TrustedDeliveryOrderExecutionContext context,
+    DeliveryUnitTransitionCommand command,
+    ResultRow unit,
+    String to,
+  ) => command.operation == DeliveryUnitTransitionOperation.acceptOffer
+      ? context.actorAccountId
+      : (to == 'available' || to == 'offered')
+      ? null
+      : unit[5] as int?;
+
+  static String? _nextAssignmentReference(
+    DeliveryUnitTransitionCommand command,
+    ResultRow unit,
+    String to,
+  ) => command.operation == DeliveryUnitTransitionOperation.acceptOffer
+      ? command.operationReference
+      : (to == 'available' || to == 'offered')
+      ? null
+      : unit[6] as String?;
+
+  static String _aggregateStatus(List<String> statuses) {
+    if (statuses.isEmpty) return 'mixed';
+    if (statuses.every((value) => value == 'closed')) return 'closed';
+    if (statuses.every((value) => value == 'cancelled')) return 'cancelled';
+    if (statuses.any((value) => value == 'cancelled')) return 'mixed';
+    if (statuses.every((value) => value == 'delivered')) return 'delivered';
+    if (statuses.any(
+      (value) => const {
+        'accepted',
+        'purchasing',
+        'purchased',
+        'delivered',
+        'closed',
+      }.contains(value),
+    )) {
+      return 'in_progress';
+    }
+    return 'confirmed';
+  }
+
+  static String _eventKey(
+    TrustedDeliveryOrderExecutionContext context,
+    DeliveryUnitTransitionCommand command,
+  ) {
+    final keyHash = sha256
+        .convert(utf8.encode(command.idempotencyKey))
+        .toString();
+    return 't061:${context.actorAccountId}:${command.operation.name}:'
+        '${command.deliveryUnitId}:$keyHash';
+  }
+
+  static Map<String, Object?> _canonical(
+    TrustedDeliveryOrderExecutionContext context,
+    DeliveryUnitTransitionCommand command,
+  ) => {
+    'actorAccountId': context.actorAccountId,
+    'actorKind': _actorKey(context.actorKind),
+    'authorizationReference': context.authorizationReference,
+    'orderId': command.orderId,
+    'deliveryUnitId': command.deliveryUnitId,
+    'expectedOrderVersion': command.expectedOrderVersion,
+    'expectedUnitVersion': command.expectedUnitVersion,
+    'expectedOrderStatus': command.expectedOrderStatus,
+    'expectedUnitStatus': command.expectedUnitStatus,
+    'operation': command.operation.name,
+    'idempotencyKey': command.idempotencyKey,
+    'operationReference': command.operationReference,
+    'targetAccountId': command.targetAccountId,
+  };
+
+  static String _actorKey(DeliveryOrderExecutionActorKind kind) =>
+      switch (kind) {
+        DeliveryOrderExecutionActorKind.assignmentService =>
+          'assignment_service',
+        DeliveryOrderExecutionActorKind.courier => 'courier',
+        DeliveryOrderExecutionActorKind.closureService => 'closure_service',
+      };
 }
 
 final class DeliveryOrderExecutionValidationException implements Exception {
@@ -92,4 +630,13 @@ final class DeliveryOrderExecutionValidationException implements Exception {
 
 final class DeliveryOrderExecutionNotFoundException implements Exception {
   const DeliveryOrderExecutionNotFoundException();
+}
+
+final class DeliveryOrderExecutionAuthorizationException implements Exception {
+  const DeliveryOrderExecutionAuthorizationException();
+}
+
+final class DeliveryOrderExecutionConflictException implements Exception {
+  const DeliveryOrderExecutionConflictException(this.code);
+  final String code;
 }
