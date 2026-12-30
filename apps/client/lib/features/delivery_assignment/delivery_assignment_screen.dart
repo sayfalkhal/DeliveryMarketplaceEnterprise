@@ -18,6 +18,7 @@ final class DeliveryAssignmentScreen extends StatefulWidget {
     required this.canReviewOffers,
     required this.canViewSettings,
     required this.canEditSettings,
+    this.onOfferAccepted,
   });
 
   final DeliveryAssignmentService service;
@@ -25,6 +26,7 @@ final class DeliveryAssignmentScreen extends StatefulWidget {
   final bool canReviewOffers;
   final bool canViewSettings;
   final bool canEditSettings;
+  final ValueChanged<DeliveryAssignmentOffer>? onOfferAccepted;
 
   @override
   State<DeliveryAssignmentScreen> createState() =>
@@ -595,6 +597,7 @@ final class _DeliveryAssignmentScreenState
             : 'تم رفض العرض. حالة الوحدة: ${transition.unitStatus}.',
         success: true,
       );
+      if (accept) widget.onOfferAccepted?.call(offer);
       await _loadOffers();
     } catch (error) {
       if (!mounted) return;
