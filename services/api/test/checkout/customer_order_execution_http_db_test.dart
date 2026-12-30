@@ -268,6 +268,23 @@ void main() {
         final firstUnit = fixture.unitIds[0];
         final secondUnit = fixture.unitIds[1];
         await expectLater(
+          connection.execute(
+            Sql.named('''
+            INSERT INTO customer_order_events
+              (order_id, event_key, event_kind, actor_account_id,
+               event_snapshot, delivery_unit_id)
+            VALUES (@orderId, 't061-invalid-superseded-audit',
+                    'unit_superseded', @actorId, '{}'::jsonb, @unitId)
+          '''),
+            parameters: {
+              'orderId': fixture.orderId,
+              'actorId': fixture.assignmentActorId,
+              'unitId': firstUnit,
+            },
+          ),
+          throwsA(isA<ServerException>()),
+        );
+        await expectLater(
           service.transition(
             context: _context(
               fixture,
