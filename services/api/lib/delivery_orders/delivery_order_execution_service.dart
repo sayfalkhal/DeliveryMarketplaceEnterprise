@@ -30,6 +30,10 @@ final class TrustedDeliveryOrderExecutionContext {
     required this.orderId,
     required this.deliveryUnitId,
     required this.authorizationReference,
+    this.requiredScreenKey,
+    this.requiredActionKey,
+    this.requiredResourceKey,
+    this.requiredRecordKey,
   });
 
   final int actorAccountId;
@@ -37,6 +41,10 @@ final class TrustedDeliveryOrderExecutionContext {
   final int orderId;
   final int deliveryUnitId;
   final String authorizationReference;
+  final String? requiredScreenKey;
+  final String? requiredActionKey;
+  final String? requiredResourceKey;
+  final String? requiredRecordKey;
 }
 
 final class DeliveryUnitTransitionCommand {
@@ -51,6 +59,7 @@ final class DeliveryUnitTransitionCommand {
     required this.idempotencyKey,
     required this.operationReference,
     this.targetAccountId,
+    this.offerExpiresAtUtc,
   });
 
   final int orderId;
@@ -63,6 +72,10 @@ final class DeliveryUnitTransitionCommand {
   final String idempotencyKey;
   final String operationReference;
   final int? targetAccountId;
+
+  /// Server-calculated deadline. It is output policy, not client input, so it
+  /// is intentionally excluded from the idempotency request hash.
+  final DateTime? offerExpiresAtUtc;
 }
 
 final class DeliveryOrderExecutionTransitionResult {
@@ -267,7 +280,7 @@ final class DeliveryOrderExecutionService {
           Sql.named('''
             SELECT status, state_version, is_active, offered_to_account_id,
                    offer_reference, assigned_to_account_id,
-                   assignment_reference
+                   assignment_reference, offer_expires_at
             FROM delivery_units
             WHERE order_id=@orderId AND delivery_unit_id=@unitId
             FOR UPDATE
@@ -280,6 +293,35 @@ final class DeliveryOrderExecutionService {
         if (unitRows.isEmpty)
           throw const DeliveryOrderExecutionNotFoundException();
         final unit = unitRows.single;
+
+        // Time-bounded T063 offers are checked against the database clock
+        // while holding the same order/unit locks used for the transition.
+        final clockRows = await tx.execute(
+          Sql.named('SELECT clock_timestamp()'),
+        );
+        final dbNow = clockRows.single[0] as DateTime;
+        final offerExpiry = unit[7] as DateTime?;
+        if ((command.operation == DeliveryUnitTransitionOperation.acceptOffer ||
+                command.operation ==
+                    DeliveryUnitTransitionOperation.rejectOffer) &&
+            offerExpiry != null &&
+            !offerExpiry.isAfter(dbNow)) {
+          throw const DeliveryOrderExecutionConflictException('offer_expired');
+        }
+        if (command.operation == DeliveryUnitTransitionOperation.offer &&
+            (command.offerExpiresAtUtc == null ||
+                !command.offerExpiresAtUtc!.isAfter(dbNow))) {
+          throw const DeliveryOrderExecutionConflictException(
+            'offer_deadline_invalid',
+          );
+        }
+        if (command.operation == DeliveryUnitTransitionOperation.expireOffer &&
+            offerExpiry != null &&
+            offerExpiry.isAfter(dbNow)) {
+          throw const DeliveryOrderExecutionConflictException(
+            'offer_not_expired',
+          );
+        }
 
         final replayRows = await tx.execute(
           Sql.named('''
@@ -326,6 +368,60 @@ final class DeliveryOrderExecutionService {
         );
         if (actor.isEmpty)
           throw const DeliveryOrderExecutionAuthorizationException();
+        if (context.requiredScreenKey != null) {
+          final permissionRows = await tx.execute(
+            Sql.named('''
+              SELECT actor.account_id
+              FROM accounts actor
+              JOIN roles role ON role.role_id=actor.role_id
+              JOIN role_permission_grants grant_row
+                ON grant_row.role_id=role.role_id
+              JOIN permissions permission
+                ON permission.permission_id=grant_row.permission_id
+              WHERE actor.account_id=@actorId
+                AND permission.screen_key=@screenKey
+                AND permission.action_key=@actionKey
+                AND (
+                  @resourceKey::TEXT IS NULL
+                  OR EXISTS (
+                    SELECT 1 FROM account_resource_scopes scope
+                    WHERE scope.account_id=actor.account_id
+                      AND scope.resource_key=@resourceKey
+                      AND scope.record_key=@recordKey
+                  )
+                )
+              FOR SHARE OF actor, role, grant_row, permission
+            '''),
+            parameters: {
+              'actorId': context.actorAccountId,
+              'screenKey': context.requiredScreenKey,
+              'actionKey': context.requiredActionKey,
+              'resourceKey': context.requiredResourceKey,
+              'recordKey': context.requiredRecordKey,
+            },
+          );
+          if (permissionRows.isEmpty) {
+            throw const DeliveryOrderExecutionAuthorizationException();
+          }
+          if (context.requiredResourceKey != null) {
+            final scopeRows = await tx.execute(
+              Sql.named('''
+                SELECT account_id FROM account_resource_scopes
+                WHERE account_id=@actorId
+                  AND resource_key=@resourceKey AND record_key=@recordKey
+                FOR SHARE
+              '''),
+              parameters: {
+                'actorId': context.actorAccountId,
+                'resourceKey': context.requiredResourceKey,
+                'recordKey': context.requiredRecordKey,
+              },
+            );
+            if (scopeRows.isEmpty) {
+              throw const DeliveryOrderExecutionAuthorizationException();
+            }
+          }
+        }
         if (command.targetAccountId != null) {
           final target = await tx.execute(
             Sql.named('''
@@ -360,7 +456,8 @@ final class DeliveryOrderExecutionService {
             SET status=@toStatus, state_version=@unitVersion,
                 offered_to_account_id=@offeredTo, offer_reference=@offerReference,
                 assigned_to_account_id=@assignedTo,
-                assignment_reference=@assignmentReference
+                assignment_reference=@assignmentReference,
+                offer_expires_at=@offerExpiresAt
             WHERE delivery_unit_id=@unitId AND order_id=@orderId
               AND status=@fromStatus AND state_version=@oldVersion AND is_active
             RETURNING delivery_unit_id
@@ -376,6 +473,10 @@ final class DeliveryOrderExecutionService {
               unit,
               toStatus,
             ),
+            'offerExpiresAt':
+                command.operation == DeliveryUnitTransitionOperation.offer
+                ? command.offerExpiresAtUtc
+                : null,
             'unitId': command.deliveryUnitId,
             'orderId': command.orderId,
             'fromStatus': fromStatus,
@@ -436,6 +537,10 @@ final class DeliveryOrderExecutionService {
             'snapshot': jsonEncode({
               'authorizationReference': context.authorizationReference,
               'operationReference': command.operationReference,
+              if (command.offerExpiresAtUtc != null)
+                'offerExpiresAtUtc': command.offerExpiresAtUtc!
+                    .toUtc()
+                    .toIso8601String(),
               'targetAccountId': command.targetAccountId,
               'requestHash': requestHash,
               'unitVersion': nextUnitVersion,
@@ -491,6 +596,19 @@ final class DeliveryOrderExecutionService {
         command.idempotencyKey.length > 200 ||
         command.operationReference.trim().isEmpty ||
         context.authorizationReference.trim().isEmpty) {
+      throw const DeliveryOrderExecutionValidationException();
+    }
+    final requiredFields = [
+      context.requiredScreenKey,
+      context.requiredActionKey,
+      context.requiredResourceKey,
+      context.requiredRecordKey,
+    ];
+    if (requiredFields.any((field) => field != null) &&
+        (context.requiredScreenKey == null ||
+            context.requiredActionKey == null ||
+            ((context.requiredResourceKey == null) !=
+                (context.requiredRecordKey == null)))) {
       throw const DeliveryOrderExecutionValidationException();
     }
     if ((command.operation == DeliveryUnitTransitionOperation.offer) !=

@@ -16,6 +16,8 @@ import 'package:delivery_marketplace_client/features/checkout_settings/checkout_
 import 'package:delivery_marketplace_client/features/checkout_settings/checkout_pricing_requests_service.dart';
 import 'package:delivery_marketplace_client/features/delivery_unit_split_admin/delivery_unit_split_admin_screen.dart';
 import 'package:delivery_marketplace_client/features/delivery_unit_split_admin/delivery_unit_split_admin_service.dart';
+import 'package:delivery_marketplace_client/features/delivery_assignment/delivery_assignment_screen.dart';
+import 'package:delivery_marketplace_client/features/delivery_assignment/delivery_assignment_service.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_accounts_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_roles_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_accounts_service.dart';
@@ -58,6 +60,10 @@ final class AdminShell extends StatefulWidget {
     this.deliveryUnitSplitSettingsScreenKey =
         'admin.delivery_unit.split.settings',
     this.deliveryUnitSplitScreenKey = 'admin.delivery_unit.split',
+    this.deliveryAssignmentScreenKey = 'admin.delivery.assignment',
+    this.deliveryAssignmentSettingsScreenKey =
+        'admin.delivery.assignment.settings',
+    this.deliveryOffersScreenKey = 'delivery.orders.offers',
     required this.onSignedOut,
   });
 
@@ -82,6 +88,9 @@ final class AdminShell extends StatefulWidget {
   final String checkoutPricingRequestsScreenKey;
   final String deliveryUnitSplitSettingsScreenKey;
   final String deliveryUnitSplitScreenKey;
+  final String deliveryAssignmentScreenKey;
+  final String deliveryAssignmentSettingsScreenKey;
+  final String deliveryOffersScreenKey;
   final ValueChanged<StoredSessionToken> onSignedOut;
 
   @override
@@ -103,6 +112,7 @@ enum _AdminDestination {
   checkoutSettings,
   checkoutPricingRequests,
   deliveryUnitSplit,
+  deliveryAssignment,
   sessions,
 }
 
@@ -142,6 +152,9 @@ final class _AdminShellState extends State<AdminShell> {
     if (destination == _AdminDestination.deliveryUnitSplit) {
       return _canOpenDeliveryUnitSplit;
     }
+    if (destination == _AdminDestination.deliveryAssignment) {
+      return _canOpenDeliveryAssignment;
+    }
     final screenKey = switch (destination) {
       _AdminDestination.accounts => widget.accountsScreenKey,
       _AdminDestination.stores => widget.storesScreenKey,
@@ -158,6 +171,8 @@ final class _AdminShellState extends State<AdminShell> {
       _AdminDestination.checkoutPricingRequests =>
         widget.checkoutPricingRequestsScreenKey,
       _AdminDestination.deliveryUnitSplit => widget.deliveryUnitSplitScreenKey,
+      _AdminDestination.deliveryAssignment =>
+        widget.deliveryAssignmentScreenKey,
       _AdminDestination.sessions => null,
     };
     if (screenKey == null) return true;
@@ -201,6 +216,32 @@ final class _AdminShellState extends State<AdminShell> {
 
   bool get _canSplitDeliveryUnits => _grants.any(
     (grant) => grant.allows(widget.deliveryUnitSplitScreenKey, 'edit'),
+  );
+
+  bool get _canOpenDeliveryAssignment =>
+      _canOfferDeliveryAssignments ||
+      _canReviewDeliveryOffers ||
+      _canViewDeliveryAssignmentSettings ||
+      _canEditDeliveryAssignmentSettings;
+
+  bool get _canOfferDeliveryAssignments => _grants.any(
+    (grant) => grant.allows(widget.deliveryAssignmentScreenKey, 'edit'),
+  );
+
+  bool get _canReviewDeliveryOffers =>
+      _grants.any(
+        (grant) => grant.allows(widget.deliveryOffersScreenKey, 'view'),
+      ) ||
+      _grants.any(
+        (grant) => grant.allows(widget.deliveryOffersScreenKey, 'edit'),
+      );
+
+  bool get _canViewDeliveryAssignmentSettings => _grants.any(
+    (grant) => grant.allows(widget.deliveryAssignmentSettingsScreenKey, 'view'),
+  );
+
+  bool get _canEditDeliveryAssignmentSettings => _grants.any(
+    (grant) => grant.allows(widget.deliveryAssignmentSettingsScreenKey, 'edit'),
   );
 
   bool _hasAction(String key, Set<String> actions) => _grants.any(
@@ -560,6 +601,16 @@ final class _AdminShellState extends State<AdminShell> {
             canEditSettings: _canEditDeliveryUnitSplitSettings,
             canSplitOrders: _canSplitDeliveryUnits,
           )
+        : selected == _AdminDestination.deliveryAssignment &&
+              _canOpenDeliveryAssignment
+        ? DeliveryAssignmentScreen(
+            key: const ValueKey('delivery-assignment-route'),
+            service: DeliveryAssignmentService(widget.apiClient),
+            canOffer: _canOfferDeliveryAssignments,
+            canReviewOffers: _canReviewDeliveryOffers,
+            canViewSettings: _canViewDeliveryAssignmentSettings,
+            canEditSettings: _canEditDeliveryAssignmentSettings,
+          )
         : selected == _AdminDestination.sessions
         ? SessionScreen(
             apiClient: widget.apiClient,
@@ -652,6 +703,12 @@ final class _AdminShellState extends State<AdminShell> {
           _AdminDestination.deliveryUnitSplit,
           featureCopy(context, 'Manual order split', 'تقسيم الطلبات يدوياً'),
           Icons.call_split_outlined,
+        ),
+      if (_allows(_AdminDestination.deliveryAssignment))
+        (
+          _AdminDestination.deliveryAssignment,
+          featureCopy(context, 'Delivery assignment', 'إسناد التوصيل'),
+          Icons.local_shipping_outlined,
         ),
     ];
     return Scaffold(
