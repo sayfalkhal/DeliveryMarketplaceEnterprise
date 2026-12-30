@@ -106,13 +106,48 @@ final class DeliveryOrderExecutionService {
       (tx) async {
         final owner = await tx.execute(
           Sql.named('''
-            SELECT order_id FROM customer_orders
+            SELECT order_id, snapshot FROM customer_orders
             WHERE order_id=@orderId AND customer_account_id=@customerId
           '''),
           parameters: {'orderId': orderId, 'customerId': customerAccountId},
         );
         if (owner.isEmpty)
           throw const DeliveryOrderExecutionNotFoundException();
+        final snapshot = _jsonObject(owner.single[1]);
+        final cart = _jsonObject(snapshot['cart']);
+        final itemDetails = <String, Map<String, Object?>>{};
+        final catalogLines = cart['lines'];
+        if (catalogLines is List) {
+          for (final raw in catalogLines) {
+            final line = _jsonObject(raw);
+            final lineId = line['cartLineId'];
+            if (lineId is! int || lineId <= 0) continue;
+            itemDetails['catalog:$lineId'] = {
+              'storeNameAr': line['storeNameAr'],
+              'storeNameEn': line['storeNameEn'],
+              'branchId': line['branchId'],
+              'itemNameAr': line['productNameAr'],
+              'itemNameEn': line['productNameEn'],
+            };
+          }
+        }
+        final customLines = cart['customLines'];
+        if (customLines is List) {
+          for (final raw in customLines) {
+            final line = _jsonObject(raw);
+            final lineId = line['customLineId'];
+            if (lineId is! int || lineId <= 0) continue;
+            final description = line['description'] is String
+                ? line['description'] as String
+                : line['sourceStoreName'];
+            itemDetails['custom:$lineId'] = {
+              'storeNameAr': line['sourceStoreName'],
+              'storeNameEn': line['sourceStoreName'],
+              'itemNameAr': description,
+              'itemNameEn': description,
+            };
+          }
+        }
         final aggregate = await tx.execute(
           Sql.named('''
             SELECT order_status FROM customer_order_execution_aggregate
@@ -128,6 +163,25 @@ final class DeliveryOrderExecutionService {
           '''),
           parameters: {'orderId': orderId},
         );
+        final allocationRows = await tx.execute(
+          Sql.named('''
+            SELECT delivery_unit_id, source_line_key, quantity
+            FROM delivery_unit_lines
+            WHERE order_id=@orderId
+            ORDER BY delivery_unit_id, source_line_key
+          '''),
+          parameters: {'orderId': orderId},
+        );
+        final allocationsByUnit = <int, List<Map<String, Object?>>>{};
+        for (final row in allocationRows) {
+          final unitId = row[0] as int;
+          final lineId = row[1] as String;
+          allocationsByUnit.putIfAbsent(unitId, () => []).add({
+            'lineId': lineId,
+            'quantity': row[2],
+            ...?itemDetails[lineId],
+          });
+        }
         final events = await tx.execute(
           Sql.named('''
             SELECT order_event_id, event_kind, delivery_unit_id, occurred_at,
@@ -152,6 +206,7 @@ final class DeliveryOrderExecutionService {
                 'status': row[2],
                 'createdAtUtc': (row[3] as DateTime).toUtc().toIso8601String(),
                 'isActive': row[4],
+                'items': allocationsByUnit[row[0] as int] ?? const [],
               },
           ],
           'events': [
@@ -622,6 +677,20 @@ final class DeliveryOrderExecutionService {
         DeliveryOrderExecutionActorKind.courier => 'courier',
         DeliveryOrderExecutionActorKind.closureService => 'closure_service',
       };
+
+  static Map<String, Object?> _jsonObject(Object? value) {
+    if (value is Map<String, Object?>) return value;
+    if (value is Map) return Map<String, Object?>.from(value);
+    if (value is String) {
+      try {
+        final decoded = jsonDecode(value);
+        if (decoded is Map) return Map<String, Object?>.from(decoded);
+      } on FormatException {
+        return const {};
+      }
+    }
+    return const {};
+  }
 }
 
 final class DeliveryOrderExecutionValidationException implements Exception {

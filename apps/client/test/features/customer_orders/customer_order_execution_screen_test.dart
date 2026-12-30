@@ -142,6 +142,42 @@ void main() {
       expect(find.textContaining('unit superseded · unit 3'), findsOneWidget);
     },
   );
+
+  testWidgets('renders custom unit allocations without a fabricated branch', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CustomerOrderExecutionTimeline(
+            orderStatus: 'confirmed',
+            units: [
+              CustomerOrderExecutionUnitView(
+                unitNumber: 1,
+                status: 'available',
+                createdAtUtc: DateTime.utc(2026, 12, 30, 10),
+                items: const [
+                  CustomerOrderExecutionItemView(
+                    itemNameAr: 'طلب خاص',
+                    itemNameEn: null,
+                    storeNameAr: null,
+                    storeNameEn: null,
+                    branchId: null,
+                    quantity: 2,
+                  ),
+                ],
+              ),
+            ],
+            events: const [],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('طلب خاص'), findsOneWidget);
+    expect(find.textContaining('Quantity: 2'), findsOneWidget);
+    expect(find.textContaining('Branch #'), findsNothing);
+  });
 }
 
 ApiClient _api(_ExecutionBackend backend) => ApiClient(

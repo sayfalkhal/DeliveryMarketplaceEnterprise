@@ -57,6 +57,7 @@ import 'package:delivery_marketplace_api/checkout/customer_order_history_service
 import 'package:delivery_marketplace_api/checkout/checkout_pricing_request_service.dart';
 import 'package:delivery_marketplace_api/checkout/delivery_available_orders_service.dart';
 import 'package:delivery_marketplace_api/delivery_orders/delivery_order_execution_service.dart';
+import 'package:delivery_marketplace_api/delivery_orders/delivery_unit_split_service.dart';
 import 'package:delivery_marketplace_api/http/checkout/admin_checkout_settings_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/admin_checkout_pricing_request_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/customer_checkout_pricing_request_routes.dart';
@@ -64,6 +65,7 @@ import 'package:delivery_marketplace_api/http/checkout/customer_order_confirmati
 import 'package:delivery_marketplace_api/http/checkout/customer_order_history_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/delivery_available_orders_routes.dart';
 import 'package:delivery_marketplace_api/http/delivery_orders/delivery_order_execution_routes.dart';
+import 'package:delivery_marketplace_api/http/delivery_orders/delivery_unit_split_routes.dart';
 import 'package:delivery_marketplace_api/http/favorites/customer_favorites_routes.dart';
 import 'package:delivery_marketplace_api/http/promotions/customer_offers_routes.dart';
 import 'package:delivery_marketplace_api/http/promotions/customer_promotion_segment_routes.dart';
@@ -356,6 +358,9 @@ Future<void> main(List<String> args) async {
       connection: connection,
       cartRepository: CustomerCartRepository(connection),
     );
+    final deliveryUnitSplitting = DeliveryUnitSplitService(
+      connection: connection,
+    );
     final deliveryAvailableOrders = DeliveryAvailableOrdersService(
       connection: connection,
       authorization: authorization,
@@ -421,6 +426,7 @@ Future<void> main(List<String> args) async {
       adminCheckoutSettingsRoutes: AdminCheckoutSettingsRoutes(
         checkoutPolicySettings,
       ),
+      deliveryUnitSplitRoutes: DeliveryUnitSplitRoutes(deliveryUnitSplitting),
       customerOrderConfirmationRoutes: CustomerOrderConfirmationRoutes(
         customerOrderService,
       ),

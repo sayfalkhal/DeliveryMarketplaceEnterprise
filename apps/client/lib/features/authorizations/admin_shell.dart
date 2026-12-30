@@ -14,6 +14,8 @@ import 'package:delivery_marketplace_client/features/checkout_settings/checkout_
 import 'package:delivery_marketplace_client/features/checkout_settings/checkout_settings_service.dart';
 import 'package:delivery_marketplace_client/features/checkout_settings/checkout_pricing_requests_screen.dart';
 import 'package:delivery_marketplace_client/features/checkout_settings/checkout_pricing_requests_service.dart';
+import 'package:delivery_marketplace_client/features/delivery_unit_split_admin/delivery_unit_split_admin_screen.dart';
+import 'package:delivery_marketplace_client/features/delivery_unit_split_admin/delivery_unit_split_admin_service.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_accounts_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_roles_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_accounts_service.dart';
@@ -53,6 +55,9 @@ final class AdminShell extends StatefulWidget {
     this.pricingAgreementsScreenKey = 'admin.pricing.merchant_agreements',
     this.checkoutSettingsScreenKey = 'admin.checkout.settings',
     this.checkoutPricingRequestsScreenKey = 'admin.checkout.custom_item_prices',
+    this.deliveryUnitSplitSettingsScreenKey =
+        'admin.delivery_unit.split.settings',
+    this.deliveryUnitSplitScreenKey = 'admin.delivery_unit.split',
     required this.onSignedOut,
   });
 
@@ -75,6 +80,8 @@ final class AdminShell extends StatefulWidget {
   final String pricingAgreementsScreenKey;
   final String checkoutSettingsScreenKey;
   final String checkoutPricingRequestsScreenKey;
+  final String deliveryUnitSplitSettingsScreenKey;
+  final String deliveryUnitSplitScreenKey;
   final ValueChanged<StoredSessionToken> onSignedOut;
 
   @override
@@ -95,6 +102,7 @@ enum _AdminDestination {
   pricing,
   checkoutSettings,
   checkoutPricingRequests,
+  deliveryUnitSplit,
   sessions,
 }
 
@@ -131,6 +139,9 @@ final class _AdminShellState extends State<AdminShell> {
     if (destination == _AdminDestination.checkoutPricingRequests) {
       return _canOpenCheckoutPricingRequests;
     }
+    if (destination == _AdminDestination.deliveryUnitSplit) {
+      return _canOpenDeliveryUnitSplit;
+    }
     final screenKey = switch (destination) {
       _AdminDestination.accounts => widget.accountsScreenKey,
       _AdminDestination.stores => widget.storesScreenKey,
@@ -146,6 +157,7 @@ final class _AdminShellState extends State<AdminShell> {
       _AdminDestination.checkoutSettings => widget.checkoutSettingsScreenKey,
       _AdminDestination.checkoutPricingRequests =>
         widget.checkoutPricingRequestsScreenKey,
+      _AdminDestination.deliveryUnitSplit => widget.deliveryUnitSplitScreenKey,
       _AdminDestination.sessions => null,
     };
     if (screenKey == null) return true;
@@ -174,6 +186,21 @@ final class _AdminShellState extends State<AdminShell> {
 
   bool get _canOpenCheckoutPricingRequests => _grants.any(
     (g) => g.allows(widget.checkoutPricingRequestsScreenKey, 'view'),
+  );
+
+  bool get _canOpenDeliveryUnitSplit =>
+      _canViewDeliveryUnitSplitSettings || _canSplitDeliveryUnits;
+
+  bool get _canViewDeliveryUnitSplitSettings => _grants.any(
+    (grant) => grant.allows(widget.deliveryUnitSplitSettingsScreenKey, 'view'),
+  );
+
+  bool get _canEditDeliveryUnitSplitSettings => _grants.any(
+    (grant) => grant.allows(widget.deliveryUnitSplitSettingsScreenKey, 'edit'),
+  );
+
+  bool get _canSplitDeliveryUnits => _grants.any(
+    (grant) => grant.allows(widget.deliveryUnitSplitScreenKey, 'edit'),
   );
 
   bool _hasAction(String key, Set<String> actions) => _grants.any(
@@ -524,6 +551,15 @@ final class _AdminShellState extends State<AdminShell> {
               (g) => g.allows(widget.checkoutPricingRequestsScreenKey, 'edit'),
             ),
           )
+        : selected == _AdminDestination.deliveryUnitSplit &&
+              _canOpenDeliveryUnitSplit
+        ? DeliveryUnitSplitAdminScreen(
+            key: const ValueKey('admin-delivery-unit-split-route'),
+            service: DeliveryUnitSplitAdminService(widget.apiClient),
+            canViewSettings: _canViewDeliveryUnitSplitSettings,
+            canEditSettings: _canEditDeliveryUnitSplitSettings,
+            canSplitOrders: _canSplitDeliveryUnits,
+          )
         : selected == _AdminDestination.sessions
         ? SessionScreen(
             apiClient: widget.apiClient,
@@ -610,6 +646,12 @@ final class _AdminShellState extends State<AdminShell> {
           _AdminDestination.checkoutPricingRequests,
           featureCopy(context, 'Custom item prices', 'أسعار الأصناف المخصصة'),
           Icons.price_change_outlined,
+        ),
+      if (_allows(_AdminDestination.deliveryUnitSplit))
+        (
+          _AdminDestination.deliveryUnitSplit,
+          featureCopy(context, 'Manual order split', 'تقسيم الطلبات يدوياً'),
+          Icons.call_split_outlined,
         ),
     ];
     return Scaffold(

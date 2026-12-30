@@ -15,12 +15,33 @@ final class CustomerOrderExecutionUnitView {
     required this.status,
     required this.createdAtUtc,
     this.isActive = true,
+    this.items = const [],
   });
 
   final int unitNumber;
   final String status;
   final DateTime createdAtUtc;
   final bool isActive;
+  final List<CustomerOrderExecutionItemView> items;
+}
+
+/// Customer-safe snapshot of a line explicitly assigned to an execution unit.
+final class CustomerOrderExecutionItemView {
+  const CustomerOrderExecutionItemView({
+    required this.itemNameAr,
+    required this.itemNameEn,
+    required this.storeNameAr,
+    required this.storeNameEn,
+    required this.branchId,
+    required this.quantity,
+  });
+
+  final String? itemNameAr;
+  final String? itemNameEn;
+  final String? storeNameAr;
+  final String? storeNameEn;
+  final int? branchId;
+  final int quantity;
 }
 
 /// An immutable order or unit event projected by the customer order API.
@@ -92,6 +113,7 @@ final class CustomerOrderExecutionTimeline extends StatelessWidget {
                 ),
                 subtitle: Text(_statusLabel(context, unit.status)),
               ),
+            for (final unit in activeUnits) ..._unitItems(context, unit),
             if (priorUnits.isNotEmpty) ...[
               const Divider(),
               Text(
@@ -117,6 +139,7 @@ final class CustomerOrderExecutionTimeline extends StatelessWidget {
                     '${DateFormat.yMMMd(locale).add_Hm().format(unit.createdAtUtc.toLocal())}',
                   ),
                 ),
+              for (final unit in priorUnits) ..._unitItems(context, unit),
             ],
             const Divider(),
             Text(
@@ -153,6 +176,46 @@ final class CustomerOrderExecutionTimeline extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  List<Widget> _unitItems(
+    BuildContext context,
+    CustomerOrderExecutionUnitView unit,
+  ) {
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    if (unit.items.isEmpty) return const [];
+    return [
+      ...unit.items.asMap().entries.map((entry) {
+        final index = entry.key;
+        final item = entry.value;
+        final itemName = isArabic
+            ? item.itemNameAr ?? item.itemNameEn
+            : item.itemNameEn ?? item.itemNameAr;
+        final storeName = isArabic
+            ? item.storeNameAr ?? item.storeNameEn
+            : item.storeNameEn ?? item.storeNameAr;
+        return ListTile(
+          key: Key(
+            'customer-order-execution-unit-${unit.unitNumber}-item-$index',
+          ),
+          contentPadding: const EdgeInsetsDirectional.only(start: 28),
+          dense: true,
+          leading: const Icon(Icons.shopping_bag_outlined, size: 20),
+          title: Text(
+            itemName ??
+                _copy(context, 'Custom order line', 'بند مخصص في الطلب'),
+          ),
+          subtitle: Text(
+            [
+              if (storeName != null) storeName,
+              if (item.branchId != null)
+                '${_copy(context, 'Branch', 'الفرع')} #${item.branchId}',
+              '${_copy(context, 'Quantity', 'الكمية')}: ${item.quantity}',
+            ].join(' · '),
+          ),
+        );
+      }),
+    ];
   }
 
   static String _statusLabel(BuildContext context, String status) =>
