@@ -3,6 +3,8 @@
 import 'package:flutter/material.dart';
 
 import '../promotions_admin/feature_copy.dart';
+import '../purchase_change_approval/purchase_change_approval_screen.dart';
+import '../purchase_change_approval/purchase_change_approval_service.dart';
 import 'customer_order_execution_service.dart';
 import 'customer_order_execution_timeline.dart';
 
@@ -11,10 +13,12 @@ final class CustomerOrderExecutionScreen extends StatefulWidget {
     super.key,
     required this.orderId,
     required this.service,
+    this.purchaseChangeApprovalService,
   });
 
   final int orderId;
   final CustomerOrderExecutionService service;
+  final PurchaseChangeApprovalService? purchaseChangeApprovalService;
 
   @override
   State<CustomerOrderExecutionScreen> createState() =>
@@ -104,6 +108,38 @@ final class _CustomerOrderExecutionScreenState
                       )
                       .toList(growable: false),
                 ),
+                if (widget.purchaseChangeApprovalService != null)
+                  for (final unit in execution.deliveryUnits)
+                    if (unit.isActive && unit.status == 'purchasing')
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: OutlinedButton.icon(
+                          key: Key(
+                            'purchase-change-approval-${unit.deliveryUnitId}',
+                          ),
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    CustomerPurchaseChangeApprovalScreen(
+                                      service:
+                                          widget.purchaseChangeApprovalService!,
+                                      orderId: execution.orderId,
+                                      deliveryUnitId: unit.deliveryUnitId,
+                                    ),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.fact_check_outlined),
+                          label: Text(
+                            _copy(
+                              context,
+                              'Review purchase change proposals · unit ${unit.unitNumber}',
+                              'مراجعة طلبات تغيير الشراء · الوحدة ${unit.unitNumber}',
+                            ),
+                          ),
+                        ),
+                      ),
               ],
             ),
     );

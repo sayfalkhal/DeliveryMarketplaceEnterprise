@@ -4,6 +4,7 @@ import 'package:delivery_marketplace_client/core/network/api_client.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_cart_screen.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_cart_service.dart';
 import 'package:delivery_marketplace_client/features/promotions_admin/feature_copy.dart';
+import 'package:delivery_marketplace_client/features/purchase_change_approval/purchase_change_approval_service.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -17,11 +18,13 @@ final class CustomerOrderHistoryScreen extends StatefulWidget {
     required this.service,
     required this.cartService,
     this.executionService,
+    this.purchaseChangeApprovalService,
   });
 
   final CustomerOrderHistoryService service;
   final CustomerCartService cartService;
   final CustomerOrderExecutionService? executionService;
+  final PurchaseChangeApprovalService? purchaseChangeApprovalService;
 
   @override
   State<CustomerOrderHistoryScreen> createState() =>
@@ -269,6 +272,8 @@ final class _CustomerOrderHistoryScreenState
               builder: (_) => CustomerOrderExecutionScreen(
                 orderId: detail.summary.orderId,
                 service: widget.executionService!,
+                purchaseChangeApprovalService:
+                    widget.purchaseChangeApprovalService,
               ),
             ),
           ),

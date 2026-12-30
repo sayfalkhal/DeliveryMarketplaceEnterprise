@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:delivery_marketplace_api/checkout/customer_purchase_change_service.dart';
 import 'package:postgres/postgres.dart';
 
 enum DeliveryOrderExecutionActorKind {
@@ -104,9 +105,13 @@ final class DeliveryOrderExecutionTransitionResult {
 /// no HTTP write route; later task services must perform their own authority
 /// checks before constructing a trusted context.
 final class DeliveryOrderExecutionService {
-  const DeliveryOrderExecutionService(this._connection);
+  const DeliveryOrderExecutionService(
+    this._connection, {
+    CustomerPurchaseChangeService? purchaseChangeService,
+  }) : _purchaseChangeService = purchaseChangeService;
 
   final Connection _connection;
+  final CustomerPurchaseChangeService? _purchaseChangeService;
 
   Future<Map<String, Object?>> readForCustomer({
     required int customerAccountId,
@@ -448,6 +453,46 @@ final class DeliveryOrderExecutionService {
 
         final fromStatus = unit[0] as String;
         final toStatus = _transitionTo(context, command, unit);
+        if (command.operation ==
+            DeliveryUnitTransitionOperation.markPurchased) {
+          final purchaseChanges = _purchaseChangeService;
+          if (purchaseChanges == null) {
+            // Older test or non-production constructors remain safe: they may
+            // exercise ordinary purchases, but cannot bypass a required
+            // customer decision when the T065 service is not wired.
+            final approvalRequired = await tx.execute(
+              Sql.named('''
+                SELECT 1
+                FROM delivery_unit_purchase_progress_events
+                WHERE order_id=@orderId AND delivery_unit_id=@unitId
+                  AND event_kind='line_actual'
+                  AND event_snapshot @> '{"requiresCustomerApproval":true}'::JSONB
+                LIMIT 1
+              '''),
+              parameters: {
+                'orderId': command.orderId,
+                'unitId': command.deliveryUnitId,
+              },
+            );
+            if (approvalRequired.isNotEmpty) {
+              throw const DeliveryOrderExecutionConflictException(
+                'customer_approval_guard_unavailable',
+              );
+            }
+          } else {
+            try {
+              await purchaseChanges.assertUnitPurchaseAllowedInTransaction(
+                tx,
+                orderId: command.orderId,
+                deliveryUnitId: command.deliveryUnitId,
+              );
+            } on CustomerPurchaseChangeConflictException catch (error) {
+              throw DeliveryOrderExecutionConflictException(error.code);
+            } on CustomerPurchaseChangeNotFoundException catch (error) {
+              throw DeliveryOrderExecutionConflictException(error.code);
+            }
+          }
+        }
         final nextUnitVersion = (unit[1] as int) + 1;
         final nextOrderVersion = (order[0] as int) + 1;
         final updated = await tx.execute(

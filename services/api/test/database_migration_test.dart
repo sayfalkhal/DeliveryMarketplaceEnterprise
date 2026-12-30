@@ -206,6 +206,7 @@ void main() {
           '0038_t062_manual_delivery_unit_splitting.sql',
           '0039_t063_delivery_assignment.sql',
           '0040_t064_purchase_progress.sql',
+          '0041_t065_customer_purchase_change_approval.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -241,6 +242,8 @@ void main() {
           'customer_promotion_segment_membership_events',
           'customer_promotion_segment_memberships',
           'customer_promotion_segments',
+          'customer_purchase_change_decision_events',
+          'customer_purchase_change_proposals',
           'delivery_assignment_setting_events',
           'delivery_assignment_settings',
           'delivery_fee_rules',
@@ -323,6 +326,7 @@ void main() {
           '0038_t062_manual_delivery_unit_splitting.sql',
           '0039_t063_delivery_assignment.sql',
           '0040_t064_purchase_progress.sql',
+          '0041_t065_customer_purchase_change_approval.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',
@@ -354,6 +358,8 @@ void main() {
           'customer_promotion_segment_membership_events',
           'customer_promotion_segment_memberships',
           'customer_promotion_segments',
+          'customer_purchase_change_decision_events',
+          'customer_purchase_change_proposals',
           'delivery_assignment_setting_events',
           'delivery_assignment_settings',
           'delivery_fee_rules',
