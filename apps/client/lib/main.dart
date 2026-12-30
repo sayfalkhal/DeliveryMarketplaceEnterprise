@@ -9,6 +9,7 @@ import 'package:delivery_marketplace_client/features/customer_catalog/customer_c
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_cart_service.dart';
 import 'package:delivery_marketplace_client/features/customer_orders/customer_order_history_screen.dart';
 import 'package:delivery_marketplace_client/features/customer_orders/customer_order_history_service.dart';
+import 'package:delivery_marketplace_client/features/customer_orders/customer_order_execution_service.dart';
 import 'package:delivery_marketplace_client/features/promotions_admin/feature_copy.dart';
 import 'package:delivery_marketplace_client/features/auth/auth_service.dart';
 import 'package:delivery_marketplace_client/features/authorizations/admin_shell.dart';
@@ -196,6 +197,7 @@ final class _CustomerShellState extends State<_CustomerShell> {
             key: const ValueKey('active-customer-order-history-screen'),
             service: CustomerOrderHistoryService(widget.apiClient),
             cartService: CustomerCartService(widget.apiClient),
+            executionService: CustomerOrderExecutionService(widget.apiClient),
           ),
         ],
       ),

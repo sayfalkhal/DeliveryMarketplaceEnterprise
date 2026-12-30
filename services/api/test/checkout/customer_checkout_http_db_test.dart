@@ -1466,7 +1466,9 @@ void main() {
             (SELECT count(*) FROM first_order_promotion_reservations),
             (SELECT count(*) FROM first_order_promotion_reservation_events)
         ''');
-        expect(orderCounts.single.toList(), [2, 2, 2, 2, 2]);
+        // Each confirmed order keeps its checkout event and now records the
+        // initial available delivery-unit event in the same transaction.
+        expect(orderCounts.single.toList(), [2, 2, 4, 2, 2]);
         final reservation = await connection.execute(
           Sql.named('''
             SELECT first_order_eligibility_key, status

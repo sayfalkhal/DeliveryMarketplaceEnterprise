@@ -4,6 +4,7 @@ import 'package:delivery_marketplace_client/core/network/api_client.dart';
 import 'package:delivery_marketplace_client/core/session/session_token_store.dart';
 import 'package:delivery_marketplace_client/features/customer_catalog/customer_cart_service.dart';
 import 'package:delivery_marketplace_client/features/customer_orders/customer_order_history_screen.dart';
+import 'package:delivery_marketplace_client/features/customer_orders/customer_order_execution_service.dart';
 import 'package:delivery_marketplace_client/features/customer_orders/customer_order_history_service.dart';
 import 'package:delivery_marketplace_client/l10n/app_localizations.dart';
 // Keep using Flutter's Material widgets until `material_ui` is a declared app
@@ -125,6 +126,36 @@ void main() {
     );
     api.close(force: true);
   });
+
+  testWidgets('execution timeline is reachable from customer order details', (
+    tester,
+  ) async {
+    final backend = _HistoryScreenBackend();
+    final api = ApiClient(
+      baseUri: Uri.parse('https://fixture.invalid/'),
+      tokenStore: const _TokenStore(),
+      httpClient: FakeApiHttpClient(backend.handle),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CustomerOrderHistoryScreen(
+          service: CustomerOrderHistoryService(api),
+          cartService: CustomerCartService(api),
+          executionService: CustomerOrderExecutionService(api),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('customer-order-history-41')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('customer-order-execution-open')));
+    await tester.pumpAndSettle();
+
+    expect(backend.requests, contains('GET /api/customer/orders/41/execution'));
+    expect(find.byKey(const Key('customer-order-execution')), findsOneWidget);
+    expect(find.textContaining('Execution unit available'), findsOneWidget);
+    api.close(force: true);
+  });
 }
 
 final class _HistoryScreenBackend {
@@ -197,6 +228,38 @@ final class _HistoryScreenBackend {
                 },
               },
             },
+          },
+        },
+      );
+    }
+    if (method == 'GET' && uri.path == '/api/customer/orders/41/execution') {
+      return (
+        statusCode: 200,
+        body: {
+          'execution': {
+            'orderId': 41,
+            'orderStatus': 'confirmed',
+            'deliveryUnits': [
+              {
+                'deliveryUnitId': 901,
+                'unitNumber': 1,
+                'status': 'available',
+                'createdAtUtc': '2026-12-25T12:00:00Z',
+              },
+            ],
+            'events': [
+              {
+                'eventId': 1,
+                'eventKind': 'confirmed',
+                'occurredAtUtc': '2026-12-25T12:00:00Z',
+              },
+              {
+                'eventId': 2,
+                'eventKind': 'unit_available',
+                'deliveryUnitId': 901,
+                'occurredAtUtc': '2026-12-25T12:00:00Z',
+              },
+            ],
           },
         },
       );

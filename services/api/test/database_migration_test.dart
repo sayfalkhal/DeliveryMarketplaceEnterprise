@@ -151,7 +151,8 @@ void main() {
                 'customer_orders_customer_account_id_idempotency_key_key',
                 'customer_orders_one_checkout_per_cart_version',
                 'first_order_promotion_reservations_active_unique',
-                'delivery_units_order_id_key'
+                'delivery_units_order_unit_number_unique',
+                'delivery_units_event_reference_unique'
               )""",
         );
         expect(orderIndexes.map((row) => row[0]).toSet(), {
@@ -159,7 +160,8 @@ void main() {
           'customer_orders_customer_account_id_idempotency_key_key',
           'customer_orders_one_checkout_per_cart_version',
           'first_order_promotion_reservations_active_unique',
-          'delivery_units_order_id_key',
+          'delivery_units_order_unit_number_unique',
+          'delivery_units_event_reference_unique',
         });
 
         final firstRunVersions = await _readVersions(firstConnection);
@@ -200,6 +202,7 @@ void main() {
           '0034_checkout_policy_settings.sql',
           '0035_customer_checkout_orders.sql',
           '0036_t058_checkout_atomicity.sql',
+          '0037_t061_order_execution_timeline.sql',
         ]);
 
         final tablesAfterFirstRun = await _readCurrentSchemaTables(
@@ -307,6 +310,7 @@ void main() {
           '0034_checkout_policy_settings.sql',
           '0035_customer_checkout_orders.sql',
           '0036_t058_checkout_atomicity.sql',
+          '0037_t061_order_execution_timeline.sql',
         ]);
         expect(await _readCurrentSchemaTables(firstConnection), [
           'account_credentials',

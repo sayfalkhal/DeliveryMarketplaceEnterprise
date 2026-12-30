@@ -7,6 +7,8 @@ import 'package:delivery_marketplace_client/features/promotions_admin/feature_co
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import 'customer_order_execution_screen.dart';
+import 'customer_order_execution_service.dart';
 import 'customer_order_history_service.dart';
 
 final class CustomerOrderHistoryScreen extends StatefulWidget {
@@ -14,10 +16,12 @@ final class CustomerOrderHistoryScreen extends StatefulWidget {
     super.key,
     required this.service,
     required this.cartService,
+    this.executionService,
   });
 
   final CustomerOrderHistoryService service;
   final CustomerCartService cartService;
+  final CustomerOrderExecutionService? executionService;
 
   @override
   State<CustomerOrderHistoryScreen> createState() =>
@@ -256,6 +260,22 @@ final class _CustomerOrderHistoryScreenState
           ),
         ),
       ),
+      if (widget.executionService != null) ...[
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          key: const Key('customer-order-execution-open'),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => CustomerOrderExecutionScreen(
+                orderId: detail.summary.orderId,
+                service: widget.executionService!,
+              ),
+            ),
+          ),
+          icon: const Icon(Icons.timeline),
+          label: Text(_copy('View execution status', 'عرض حالة التنفيذ')),
+        ),
+      ],
       const SizedBox(height: 8),
       Text(
         _copy('Items in original order', 'أصناف الطلب الأصلي'),
