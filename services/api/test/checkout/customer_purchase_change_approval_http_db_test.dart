@@ -124,7 +124,11 @@ void main() {
         orderId: fixture.orderId,
         deliveryUnitId: fixture.unitId,
       );
-      expect(listed.single['status'], 'superseded');
+      final superseded = (listed as List).where(
+        (proposal) => proposal['proposalId'] == proposalId,
+      );
+      expect(superseded, hasLength(1));
+      expect(superseded.single['status'], 'superseded');
 
       final execution = DeliveryOrderExecutionService(
         connection,
@@ -213,7 +217,11 @@ void main() {
           connection: connection,
           migrationsDirectory: Directory('lib/database/migrations'),
         );
-        final fixture = await _seedFixture(connection, quantity: 4);
+        final fixture = await _seedFixture(
+          connection,
+          quantity: 4,
+          allocationQuantity: 2,
+        );
         final second = await connection.execute(
           Sql.named('''INSERT INTO delivery_units
             (order_id,unit_number,status,snapshot,assigned_to_account_id,assignment_reference)
@@ -234,13 +242,6 @@ void main() {
             'courierId': fixture.courierId,
             'unitId': fixture.unitId,
           },
-        );
-        await connection.execute(
-          Sql.named(
-            '''UPDATE delivery_unit_lines SET quantity=2
-            WHERE delivery_unit_id=@unitId AND source_line_key='catalog:41' ''',
-          ),
-          parameters: {'unitId': fixture.unitId},
         );
         await connection.execute(
           Sql.named('''INSERT INTO delivery_unit_lines
@@ -561,7 +562,11 @@ void main() {
         connection: connection,
         migrationsDirectory: Directory('lib/database/migrations'),
       );
-      final fixture = await _seedFixture(connection);
+      final fixture = await _seedFixture(
+        connection,
+        quantity: 4,
+        allocationQuantity: 2,
+      );
       await connection.execute(
         Sql.named('''UPDATE delivery_units
           SET status='purchasing', assigned_to_account_id=@courierId,
@@ -1094,6 +1099,7 @@ Future<Connection> _connect(Map<String, String> environment) async {
 Future<_ApprovalFixture> _seedFixture(
   Connection connection, {
   int quantity = 2,
+  int? allocationQuantity,
 }) async {
   final customer = await AccountRepository(connection)
       .createAccount(roleKey: 'customer', status: 't065-fixture-active');
@@ -1184,7 +1190,7 @@ Future<_ApprovalFixture> _seedFixture(
     parameters: {
       'unitId': unit.single[0],
       'orderId': orderId,
-      'quantity': quantity,
+      'quantity': allocationQuantity ?? quantity,
     },
   );
   return _ApprovalFixture(
