@@ -222,7 +222,6 @@ void main() {
           connection,
           quantity: 4,
           allocationQuantity: 2,
-          includeCustom: true,
         );
         final second = await connection.execute(
           Sql.named('''INSERT INTO delivery_units
@@ -271,11 +270,11 @@ void main() {
         await concurrentConnection.execute('SET search_path TO "$schema"');
         final higherActualService = CustomerPurchaseChangeService(
           connection: connection,
-          quotes: _quoteService(connection, includeCustom: true),
+          quotes: _quoteService(connection),
         );
         final basePriceService = CustomerPurchaseChangeService(
           connection: concurrentConnection,
-          quotes: _quoteService(concurrentConnection, includeCustom: true),
+          quotes: _quoteService(concurrentConnection),
         );
         final proposals = await Future.wait([
           higherActualService.createProposal(
@@ -319,11 +318,7 @@ void main() {
         final originalQuoteLine = originalQuoteLines.singleWhere(
           (line) => line['productId'] == 41,
         ) as Map;
-        final originalCustomLine = originalQuoteLines.singleWhere(
-          (line) => line['lineType'] == 'custom' && line['customLineId'] == 91,
-        ) as Map;
         expect(originalQuoteLine['effectiveUnitPriceMinor'], '1500');
-        expect(originalCustomLine['quantity'], 1);
         final higherLines =
             (((higherProposal['proposal'] as Map)['quote'] as Map)['itemLines']
                 as List);
@@ -333,18 +328,6 @@ void main() {
                 line['quantity'] == 2 &&
                 line['effectiveUnitPriceMinor'] == '1600' &&
                 line['sourceCurrency'] == 'USD',
-          ),
-          isTrue,
-        );
-        expect(
-          higherLines.any(
-            (line) =>
-                line['lineType'] == 'custom' &&
-                line['customLineId'] == 91 &&
-                line['quantity'] == originalCustomLine['quantity'] &&
-                line['unitPriceMinor'] ==
-                    originalCustomLine['unitPriceMinor'] &&
-                line['priceRevision'] == originalCustomLine['priceRevision'],
           ),
           isTrue,
         );
@@ -377,18 +360,6 @@ void main() {
                 line['quantity'] == 2 &&
                 line['effectiveUnitPriceMinor'] == '1600' &&
                 line['sourceCurrency'] == 'USD',
-          ),
-          isTrue,
-        );
-        expect(
-          aggregateLines.any(
-            (line) =>
-                line['lineType'] == 'custom' &&
-                line['customLineId'] == 91 &&
-                line['quantity'] == originalCustomLine['quantity'] &&
-                line['unitPriceMinor'] ==
-                    originalCustomLine['unitPriceMinor'] &&
-                line['priceRevision'] == originalCustomLine['priceRevision'],
           ),
           isTrue,
         );
@@ -477,6 +448,67 @@ void main() {
       }
     },
   );
+
+  test('T065 catalog changes preserve existing custom line snapshot', () async {
+    final connection = await _connect(Platform.environment);
+    final schema =
+        't065_custom_${pid}_${DateTime.now().microsecondsSinceEpoch}';
+    var schemaCreated = false;
+    try {
+      await connection.execute('CREATE SCHEMA "$schema"');
+      schemaCreated = true;
+      await connection.execute('SET search_path TO "$schema"');
+      await applyMigrations(
+        connection: connection,
+        migrationsDirectory: Directory('lib/database/migrations'),
+      );
+      final fixture = await _seedFixture(connection, includeCustom: true);
+      await _insertActualEvent(
+        connection,
+        fixture,
+        unitId: fixture.unitId,
+        revision: 1,
+        quantity: 2,
+        priceMinor: 1600,
+        key: 't065-custom-actual',
+        requiresApproval: true,
+      );
+      final service = CustomerPurchaseChangeService(
+        connection: connection,
+        quotes: _quoteService(connection),
+      );
+      final proposal = await service.createProposal(
+        courierAccountId: fixture.courierId,
+        orderId: fixture.orderId,
+        deliveryUnitId: fixture.unitId,
+        expectedOrderVersion: 0,
+        expectedUnitVersion: 0,
+        sourceLineKey: 'catalog:41',
+        expectedActualRevision: 1,
+        changeKind: 'quantity',
+        proposedQuantity: 2,
+        idempotencyKey: 't065-custom-preserved',
+      );
+      final proposedLines =
+          (((proposal['proposal'] as Map)['quote'] as Map)['itemLines']
+              as List);
+      expect(
+        proposedLines.any(
+          (line) =>
+              line['lineType'] == 'custom' &&
+              line['customLineId'] == 91 &&
+              line['quantity'] == 1 &&
+              line['unitPriceMinor'] == '700' &&
+              line['priceRevision'] == 3,
+        ),
+        isTrue,
+      );
+    } finally {
+      if (schemaCreated)
+        await connection.execute('DROP SCHEMA "$schema" CASCADE');
+      await connection.close();
+    }
+  });
 
   test(
     'T065 zero-quantity actual can be replaced by a B05-priced quote',
