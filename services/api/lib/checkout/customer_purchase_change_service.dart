@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:delivery_marketplace_api/pricing/money/fx_money_policy.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_models.dart';
 import 'package:delivery_marketplace_api/pricing/quotes/quote_service.dart';
 import 'package:postgres/postgres.dart';
@@ -91,7 +92,8 @@ final class CustomerPurchaseChangeService {
       final rows = await tx.execute(
         Sql.named('''
           SELECT o.customer_account_id, o.snapshot, o.execution_version,
-                 u.state_version, u.status, u.assigned_to_account_id
+                 u.state_version, u.status, u.assigned_to_account_id,
+                 o.quote_id
           FROM customer_orders o JOIN delivery_units u USING(order_id)
           WHERE o.order_id=@orderId AND u.delivery_unit_id=@unitId
           FOR UPDATE OF o, u
@@ -160,21 +162,47 @@ final class CustomerPurchaseChangeService {
         throw const CustomerPurchaseChangeConflictException(
           'snapshot_line_unavailable',
         );
-      original['allocatedQuantity'] = allocation.single[0] as int;
-      final quoteRequest = _revisedRequest(
-        snapshot,
-        original,
-        sourceLineKey,
-        changeKind,
-        proposedProductId,
-        proposedQuantity,
+      final allocatedQuantity = allocation.single[0] as int;
+      original['allocatedQuantity'] = allocatedQuantity;
+      final currentChange = <String, Object?>{
+        'deliveryUnitId': deliveryUnitId,
+        'sourceLineKey': sourceLineKey,
+        'actualRevision': expectedActualRevision,
+        'actual': actual,
+        'source': _sourceView(original),
+        'changeKind': changeKind,
+        'proposedProductId': proposedProductId,
+        'proposedQuantity': proposedQuantity,
+      };
+      final aggregateChanges = await _currentAggregateChanges(
+        tx,
+        orderId: orderId,
+        orderSnapshot: snapshot,
+        currentChange: currentChange,
       );
+      final quoteRequest = _aggregateRequest(snapshot, aggregateChanges);
+      final trustedPricing = _trustedPurchasePricingForChanges(
+        parentQuoteId: row[6] as int,
+        changes: aggregateChanges,
+      );
+      final actualRevisions = <String, int>{
+        for (final change in aggregateChanges)
+          _actualRevisionKey(
+            change['deliveryUnitId'] as int,
+            change['sourceLineKey'] as String,
+          ): change['actualRevision'] as int,
+      };
       return {
         'customerId': row[0] as int,
+        'parentQuoteId': row[6] as int,
         'snapshot': snapshot,
         'original': original,
         'actual': actual,
         'request': quoteRequest,
+        'trustedPricing': trustedPricing,
+        'aggregateChanges': aggregateChanges,
+        'currentChange': currentChange,
+        'actualRevisions': actualRevisions,
         'orderVersion': row[2] as int,
         'unitVersion': row[3] as int,
       };
@@ -197,11 +225,14 @@ final class CustomerPurchaseChangeService {
     final actual = Map<String, Object?>.from(preflight['actual'] as Map);
     final original = Map<String, Object?>.from(preflight['original'] as Map);
     final quoteRequest = preflight['request'] as QuoteRequest;
+    final trustedPricing =
+        preflight['trustedPricing'] as TrustedPurchasePricingInput;
     late final QuoteSnapshot quote;
     try {
       quote = await _quotes.createQuote(
         customerAccountId: customerId,
         request: quoteRequest,
+        trustedPurchasePricing: trustedPricing,
       );
     } on QuotePricingException {
       throw const CustomerPurchaseChangeConflictException(
@@ -242,6 +273,7 @@ final class CustomerPurchaseChangeService {
     }
     if (!_quoteMatchesActual(
       quote.publicSnapshot.itemLines,
+      quoteRequest,
       changeKind,
       proposedProductId,
       proposedQuantity,
@@ -308,23 +340,45 @@ final class CustomerPurchaseChangeService {
           'actual_revision_changed',
         );
       }
+      final aggregateNow = await _currentAggregateChanges(
+        tx,
+        orderId: orderId,
+        orderSnapshot: Map<String, Object?>.from(preflight['snapshot'] as Map),
+        currentChange: Map<String, Object?>.from(
+          preflight['currentChange'] as Map,
+        ),
+      );
+      if (!_sameJson(aggregateNow, preflight['aggregateChanges'])) {
+        throw const CustomerPurchaseChangeConflictException(
+          'aggregate_quote_stale',
+        );
+      }
       final existing = await tx.execute(
-        Sql.named('''SELECT p.proposal_id
+        Sql.named('''SELECT p.proposal_id,p.change_snapshot
         FROM customer_purchase_change_proposals p
         LEFT JOIN customer_purchase_change_decision_events d USING(proposal_id)
         WHERE p.order_id=@orderId AND p.delivery_unit_id=@unitId
-          AND p.actual_revisions @> jsonb_build_object(CAST(@lineKey AS TEXT),CAST(@actualRevision AS BIGINT))
+          AND p.actual_revisions @> jsonb_build_object(CAST(@revisionKey AS TEXT),CAST(@actualRevision AS BIGINT))
           AND d.proposal_id IS NULL
         LIMIT 1'''),
         parameters: {
           'orderId': orderId,
           'unitId': deliveryUnitId,
-          'lineKey': sourceLineKey,
+          'revisionKey': _actualRevisionKey(deliveryUnitId, sourceLineKey),
           'actualRevision': expectedActualRevision,
         },
       );
       if (existing.isNotEmpty)
-        throw const CustomerPurchaseChangeConflictException('proposal_pending');
+        if (existing.any(
+          (row) => _sameJson(
+            _json(row[1])['aggregateChanges'],
+            preflight['aggregateChanges'],
+          ),
+        )) {
+          throw const CustomerPurchaseChangeConflictException(
+            'proposal_pending',
+          );
+        }
       final revisionRows = await tx.execute(
         Sql.named('''SELECT COALESCE(MAX(proposal_revision),0)+1 FROM customer_purchase_change_proposals
           WHERE order_id=@orderId AND delivery_unit_id=@unitId'''),
@@ -334,12 +388,15 @@ final class CustomerPurchaseChangeService {
       final ref = 'purchase-change:$orderId:$deliveryUnitId:$revision';
       final changeSnapshot = {
         'sourceLineKey': sourceLineKey,
+        'deliveryUnitId': deliveryUnitId,
         'actualRevision': expectedActualRevision,
         'actual': actual,
         'source': _sourceView(original),
         'changeKind': changeKind,
         'proposedProductId': proposedProductId,
         'proposedQuantity': proposedQuantity,
+        'trustedPurchasePricing': trustedPricing.toJson(),
+        'aggregateChanges': preflight['aggregateChanges'],
         'quote': quote.publicSnapshot.toJson(),
       };
       final rows = await tx.execute(
@@ -359,9 +416,9 @@ final class CustomerPurchaseChangeService {
           'ref': ref,
           'orderVersion': expectedOrderVersion,
           'unitVersion': expectedUnitVersion,
-          'actualRevisions': jsonEncode({
-            sourceLineKey: expectedActualRevision,
-          }),
+          'actualRevisions': jsonEncode(
+            preflight['actualRevisions'] as Map<String, int>,
+          ),
           'changeSnapshot': jsonEncode(changeSnapshot),
           'quoteId': quote.quoteId,
         },
@@ -416,7 +473,7 @@ final class CustomerPurchaseChangeService {
         .toString();
     final result = await _connection.runTx((tx) async {
       final rows = await tx.execute(
-        Sql.named('''SELECT o.customer_account_id,p.proposal_revision,p.order_id,p.delivery_unit_id,u.status
+        Sql.named('''SELECT o.customer_account_id,p.proposal_revision,p.order_id,p.delivery_unit_id,u.status,o.snapshot
         FROM customer_purchase_change_proposals p JOIN customer_orders o USING(order_id)
         JOIN delivery_units u ON u.order_id=p.order_id AND u.delivery_unit_id=p.delivery_unit_id
         WHERE p.proposal_id=@proposalId AND p.order_id=@orderId AND p.delivery_unit_id=@unitId
@@ -465,35 +522,43 @@ final class CustomerPurchaseChangeService {
         );
       final proposal = await tx.execute(
         Sql.named(
-          '''SELECT actual_revisions,quote_id FROM customer_purchase_change_proposals WHERE proposal_id=@proposalId''',
+          '''SELECT actual_revisions,quote_id,change_snapshot FROM customer_purchase_change_proposals WHERE proposal_id=@proposalId''',
         ),
         parameters: {'proposalId': proposalId},
       );
       final actualRevisions = _json(proposal.single[0]);
-      for (final entry in actualRevisions.entries) {
-        final current = await tx.execute(
-          Sql.named(
-            '''SELECT line_revision FROM delivery_unit_purchase_progress_events
-          WHERE order_id=@orderId AND delivery_unit_id=@unitId AND source_line_key=@line AND event_kind='line_actual'
-          ORDER BY line_revision DESC,event_id DESC LIMIT 1''',
-          ),
-          parameters: {
-            'orderId': orderId,
-            'unitId': deliveryUnitId,
-            'line': entry.key,
-          },
-        );
-        if (current.isEmpty || current.single[0] != entry.value)
-          throw const CustomerPurchaseChangeConflictException(
-            'actual_revision_changed',
-          );
-      }
       if (decision == 'approved') {
         try {
+          final storedSnapshot = _json(proposal.single[2]);
+          final currentAggregate = await _currentAggregateChanges(
+            tx,
+            orderId: orderId,
+            orderSnapshot: _json(row[5]),
+          );
+          final currentRevisions = <String, int>{
+            for (final change in currentAggregate)
+              _actualRevisionKey(
+                change['deliveryUnitId'] as int,
+                change['sourceLineKey'] as String,
+              ): change['actualRevision'] as int,
+          };
+          if (!_sameJson(actualRevisions, currentRevisions) ||
+              !_sameJson(
+                storedSnapshot['aggregateChanges'],
+                currentAggregate,
+              )) {
+            throw const CustomerPurchaseChangeConflictException(
+              'aggregate_quote_stale',
+            );
+          }
+          final trustedPricing = _trustedPurchasePricingFromSnapshot(
+            storedSnapshot,
+          );
           final validation = await _quotes.validateQuoteInTransaction(
             session: tx,
             customerAccountId: customerAccountId,
             quoteId: proposal.single[1] as int,
+            trustedPurchasePricing: trustedPricing,
           );
           if (validation.status != QuoteValidationStatus.current ||
               validation.repriceRequired)
@@ -578,13 +643,27 @@ final class CustomerPurchaseChangeService {
   }) async {
     final ownerRows = await session.execute(
       Sql.named(
-        '''SELECT customer_account_id FROM customer_orders WHERE order_id=@orderId''',
+        '''SELECT customer_account_id,snapshot FROM customer_orders WHERE order_id=@orderId''',
       ),
       parameters: {'orderId': orderId},
     );
     if (ownerRows.isEmpty)
       throw const CustomerPurchaseChangeNotFoundException('order_not_found');
     final customerId = ownerRows.single[0] as int;
+    final orderSnapshot = _json(ownerRows.single[1]);
+    final aggregateChanges = await _currentAggregateChanges(
+      session,
+      orderId: orderId,
+      orderSnapshot: orderSnapshot,
+    );
+    final aggregateRevisions = <String, int>{
+      for (final change in aggregateChanges)
+        _actualRevisionKey(
+          change['deliveryUnitId'] as int,
+          change['sourceLineKey'] as String,
+        ): change['actualRevision'] as int,
+    };
+    final aggregateRevisionJson = jsonEncode(aggregateRevisions);
     final actualRows = await session.execute(
       Sql.named(
         '''SELECT DISTINCT ON (source_line_key) source_line_key,line_revision,
@@ -598,34 +677,68 @@ final class CustomerPurchaseChangeService {
       final event = _json(row[5]);
       if (event['requiresCustomerApproval'] != true) continue;
       final line = row[0] as String;
+      final lineApproval = await session.execute(
+        Sql.named('''SELECT p.proposal_id
+          FROM customer_purchase_change_proposals p
+          JOIN customer_purchase_change_decision_events d USING(proposal_id)
+          WHERE p.order_id=@orderId AND p.delivery_unit_id=@unitId
+            AND p.change_snapshot->>'sourceLineKey'=@lineKey
+            AND p.change_snapshot->>'actualRevision'=@revision
+            AND d.decision='approved'
+          ORDER BY p.proposal_id DESC LIMIT 1'''),
+        parameters: {
+          'orderId': orderId,
+          'unitId': deliveryUnitId,
+          'lineKey': line,
+          'revision': (row[1] as int).toString(),
+        },
+      );
+      if (lineApproval.isEmpty) {
+        throw const CustomerPurchaseChangeConflictException(
+          'customer_approval_required',
+        );
+      }
       final proposals = await session.execute(
-        Sql.named('''SELECT proposal_id,proposal_revision,change_snapshot,actual_revisions,quote_id
-        FROM customer_purchase_change_proposals WHERE order_id=@orderId AND delivery_unit_id=@unitId
-        ORDER BY proposal_revision DESC,proposal_id DESC'''),
-        parameters: {'orderId': orderId, 'unitId': deliveryUnitId},
+        Sql.named('''SELECT p.proposal_id,p.proposal_revision,p.change_snapshot,p.quote_id
+        FROM customer_purchase_change_proposals p
+        JOIN customer_purchase_change_decision_events d USING(proposal_id)
+        WHERE p.order_id=@orderId AND d.decision='approved'
+          AND p.actual_revisions=@actualRevisions::jsonb
+        ORDER BY p.proposal_id DESC LIMIT 1'''),
+        parameters: {
+          'orderId': orderId,
+          'actualRevisions': aggregateRevisionJson,
+        },
       );
       Map<String, Object?>? candidate;
-      for (final p in proposals) {
-        final ar = _json(p[3]);
-        if (ar[line] == row[1]) {
-          candidate = {
-            'id': p[0],
-            'revision': p[1],
-            'snapshot': _json(p[2]),
-            'quoteId': p[4],
-          };
-          break;
-        }
+      if (proposals.isNotEmpty) {
+        final p = proposals.single;
+        candidate = {
+          'id': p[0],
+          'revision': p[1],
+          'snapshot': _json(p[2]),
+          'quoteId': p[3],
+        };
       }
       if (candidate == null)
         throw const CustomerPurchaseChangeConflictException(
           'customer_approval_required',
         );
+      final candidateSnapshot = candidate['snapshot'] as Map<String, Object?>;
+      if (!_sameJson(candidateSnapshot['aggregateChanges'], aggregateChanges)) {
+        throw const CustomerPurchaseChangeConflictException(
+          'aggregate_quote_stale',
+        );
+      }
       try {
+        final trustedPricing = _trustedPurchasePricingFromSnapshot(
+          candidateSnapshot,
+        );
         final validation = await _quotes.validateQuoteInTransaction(
           session: session,
           customerAccountId: customerId,
           quoteId: candidate['quoteId'] as int,
+          trustedPurchasePricing: trustedPricing,
         );
         if (validation.status != QuoteValidationStatus.current ||
             validation.repriceRequired)
@@ -677,48 +790,32 @@ final class CustomerPurchaseChangeService {
         throw const CustomerPurchaseChangeConflictException(
           'customer_approval_required',
         );
-      final snap = candidate['snapshot'] as Map<String, Object?>;
+      final snap = candidateSnapshot;
+      final aggregate = snap['aggregateChanges'];
+      if (aggregate is! List || aggregate.any((value) => value is! Map)) {
+        throw const CustomerPurchaseChangeConflictException(
+          'aggregate_quote_evidence_missing',
+        );
+      }
+      final aggregateRequest = _aggregateRequest(
+        orderSnapshot,
+        aggregate
+            .map((value) => Map<String, Object?>.from(value as Map))
+            .toList(),
+      );
       final quote = _json(snap['quote']);
-      final kind = snap['changeKind'];
-      final quantity = row[2] as int;
-      if (kind == 'unavailable') {
-        final source = _json(snap['source']);
-        if (quantity != 0 ||
-            (quote['itemLines'] as List).any(
-              (raw) =>
-                  raw is Map &&
-                  raw['storeId'] == source['storeId'] &&
-                  raw['branchId'] == source['branchId'] &&
-                  raw['productId'] == source['productId'],
-            ))
-          throw const CustomerPurchaseChangeConflictException(
-            'approved_quote_actual_mismatch',
-          );
-      } else {
-        final actualProduct = kind == 'replacement'
-            ? snap['proposedProductId']
-            : _sourceId(snap['source']);
-        final lines = quote['itemLines'];
-        final expectedQuantity = kind == 'replacement'
-            ? snap['proposedQuantity']
-            : quantity;
-        final source = _json(snap['source']);
-        if (lines is! List ||
-            !lines.any((raw) {
-              if (raw is! Map) return false;
-              final item = Map<String, Object?>.from(raw);
-              return item['storeId'] == source['storeId'] &&
-                  item['branchId'] == source['branchId'] &&
-                  item['productId'] == actualProduct &&
-                  item['quantity'] == expectedQuantity &&
-                  (kind == 'replacement' ||
-                      (item['effectiveUnitPriceMinor'] ==
-                              (row[3] as int?)?.toString() &&
-                          item['sourceCurrency'] == row[4]));
-            }))
-          throw const CustomerPurchaseChangeConflictException(
-            'approved_quote_actual_mismatch',
-          );
+      final quoteLines = quote['itemLines'];
+      if (quoteLines is! List ||
+          !_quoteMatchesRequest(
+            quoteLines
+                .whereType<Map>()
+                .map((line) => Map<String, Object?>.from(line))
+                .toList(),
+            aggregateRequest,
+          )) {
+        throw const CustomerPurchaseChangeConflictException(
+          'approved_quote_actual_mismatch',
+        );
       }
     }
   }
@@ -732,7 +829,9 @@ final class CustomerPurchaseChangeService {
     final rows = await _connection.execute(
       Sql.named(
         '''SELECT p.proposal_id,p.proposal_revision,p.change_snapshot,p.created_at,
-      d.decision,d.occurred_at FROM customer_purchase_change_proposals p LEFT JOIN customer_purchase_change_decision_events d USING(proposal_id)
+      d.decision,d.occurred_at,o.snapshot FROM customer_purchase_change_proposals p
+      JOIN customer_orders o USING(order_id)
+      LEFT JOIN customer_purchase_change_decision_events d USING(proposal_id)
       WHERE p.proposal_id=@id AND p.order_id=@orderId AND p.delivery_unit_id=@unitId''',
       ),
       parameters: {'id': proposalId, 'orderId': orderId, 'unitId': unitId},
@@ -754,9 +853,18 @@ final class CustomerPurchaseChangeService {
         'lineKey': s['sourceLineKey'],
       },
     );
+    final lineSuperseded =
+        current.isEmpty || current.single[0] != s['actualRevision'];
+    final aggregateCurrent = await _connection.runTx((tx) async {
+      final changes = await _currentAggregateChanges(
+        tx,
+        orderId: orderId,
+        orderSnapshot: _json(r[6]),
+      );
+      return _sameJson(s['aggregateChanges'], changes);
+    });
     final superseded =
-        decision == null &&
-        (current.isEmpty || current.single[0] != s['actualRevision']);
+        decision == null && (lineSuperseded || !aggregateCurrent);
     final status = decision ?? (superseded ? 'superseded' : 'pending');
     return {
       'proposal': {
@@ -888,58 +996,237 @@ final class CustomerPurchaseChangeService {
     };
   }
 
-  QuoteRequest _revisedRequest(
-    Map<String, Object?> snapshot,
-    Map<String, Object?> original,
-    String line,
-    String kind,
-    int? product,
-    int? qty,
-  ) {
-    final quote = _json(snapshot['quote']);
-    final request = QuoteRequest.fromJson(_json(quote['request']));
-    if (request.customLineIds.isNotEmpty)
-      throw const CustomerPurchaseChangeConflictException(
-        'custom_line_repricing_unsupported',
-      );
-    final originalProduct = original['productId'];
-    final store = original['storeId'];
-    final branch = original['branchId'];
-    final matches = request.lines
-        .where(
-          (l) =>
-              l.productId == originalProduct &&
-              l.storeId == store &&
-              l.branchId == branch,
-        )
-        .toList();
-    if (matches.length != 1)
-      throw const CustomerPurchaseChangeConflictException(
-        'quote_line_mapping_ambiguous',
-      );
-    final updated = <QuoteLineRequest>[];
-    for (final l in request.lines) {
-      if (l != matches.single) {
-        updated.add(l);
+  Future<List<Map<String, Object?>>> _currentAggregateChanges(
+    Session tx, {
+    required int orderId,
+    required Map<String, Object?> orderSnapshot,
+    Map<String, Object?>? currentChange,
+  }) async {
+    final targetUnitId = currentChange?['deliveryUnitId'] as int?;
+    final targetLineKey = currentChange?['sourceLineKey'] as String?;
+    final changes = <Map<String, Object?>>[];
+    final seen = <String>{};
+    final rows = await tx.execute(
+      Sql.named(
+        '''SELECT DISTINCT ON (delivery_unit_id,source_line_key)
+          delivery_unit_id,source_line_key,line_revision,actual_quantity,
+          actual_unit_price_minor,currency,event_snapshot
+        FROM delivery_unit_purchase_progress_events
+        WHERE order_id=@orderId AND event_kind='line_actual'
+        ORDER BY delivery_unit_id,source_line_key,line_revision DESC,event_id DESC''',
+      ),
+      parameters: {'orderId': orderId},
+    );
+    for (final row in rows) {
+      final unitId = row[0] as int;
+      final lineKey = row[1] as String;
+      final key = _actualRevisionKey(unitId, lineKey);
+      final event = _json(row[6]);
+      if (event['requiresCustomerApproval'] != true) {
         continue;
       }
-      if (kind == 'unavailable') continue;
-      updated.add(
-        QuoteLineRequest(
-          storeId: l.storeId,
-          branchId: l.branchId,
-          productId: kind == 'replacement' ? product! : l.productId,
-          quantity: qty!,
-        ),
+      if (currentChange != null &&
+          unitId == targetUnitId &&
+          lineKey == targetLineKey) {
+        changes.add(currentChange);
+        seen.add(key);
+        continue;
+      }
+      final actual = <String, Object?>{
+        'revision': row[2],
+        'quantity': row[3],
+        'unitPriceMinor': (row[4] as int?)?.toString(),
+        'currency': row[5],
+        'requiresCustomerApproval': true,
+      };
+      final priorRows = await tx.execute(
+        Sql.named('''SELECT p.change_snapshot,d.decision
+          FROM customer_purchase_change_proposals p
+          LEFT JOIN customer_purchase_change_decision_events d USING(proposal_id)
+          WHERE p.order_id=@orderId AND p.delivery_unit_id=@unitId
+            AND p.change_snapshot->>'sourceLineKey'=@lineKey
+          ORDER BY p.proposal_revision DESC,p.proposal_id DESC LIMIT 1'''),
+        parameters: {'orderId': orderId, 'unitId': unitId, 'lineKey': lineKey},
+      );
+      if (priorRows.isNotEmpty && priorRows.single[1] != 'rejected') {
+        final prior = _json(priorRows.single[0]);
+        if (prior['actualRevision'] == row[2]) {
+          changes.add(_aggregateChangeView(prior, unitId));
+          seen.add(key);
+          continue;
+        }
+      }
+      final original = _originalLine(orderSnapshot, lineKey);
+      if (original == null) {
+        throw const CustomerPurchaseChangeConflictException(
+          'custom_line_change_unsupported',
+        );
+      }
+      final allocation = await tx.execute(
+        Sql.named('''SELECT quantity FROM delivery_unit_lines
+          WHERE order_id=@orderId AND delivery_unit_id=@unitId
+            AND source_line_key=@lineKey'''),
+        parameters: {'orderId': orderId, 'unitId': unitId, 'lineKey': lineKey},
+      );
+      if (allocation.isEmpty) {
+        throw const CustomerPurchaseChangeConflictException(
+          'unit_allocation_unavailable',
+        );
+      }
+      original['allocatedQuantity'] = allocation.single[0] as int;
+      final quantity = actual['quantity'] as int;
+      changes.add({
+        'deliveryUnitId': unitId,
+        'sourceLineKey': lineKey,
+        'actualRevision': actual['revision'],
+        'actual': actual,
+        'source': _sourceView(original),
+        'changeKind': quantity == 0 ? 'unavailable' : 'quantity',
+        'proposedProductId': null,
+        'proposedQuantity': quantity,
+      });
+      seen.add(key);
+    }
+    if (currentChange != null &&
+        !seen.contains(_actualRevisionKey(targetUnitId!, targetLineKey!))) {
+      throw const CustomerPurchaseChangeConflictException(
+        'actual_revision_not_approval_required',
       );
     }
-    if (updated.isEmpty)
+    return changes;
+  }
+
+  Map<String, Object?> _aggregateChangeView(
+    Map<String, Object?> snapshot,
+    int deliveryUnitId,
+  ) => {
+    'deliveryUnitId': deliveryUnitId,
+    'sourceLineKey': snapshot['sourceLineKey'],
+    'actualRevision': snapshot['actualRevision'],
+    'actual': snapshot['actual'],
+    'source': snapshot['source'],
+    'changeKind': snapshot['changeKind'],
+    'proposedProductId': snapshot['proposedProductId'],
+    'proposedQuantity': snapshot['proposedQuantity'],
+  };
+
+  QuoteRequest _aggregateRequest(
+    Map<String, Object?> orderSnapshot,
+    List<Map<String, Object?>> changes,
+  ) {
+    final quote = _json(orderSnapshot['quote']);
+    final request = QuoteRequest.fromJson(_json(quote['request']));
+    final quantities = <(int, int, int), int>{
+      for (final line in request.lines)
+        (line.storeId, line.branchId, line.productId): line.quantity,
+    };
+    final bySource = <String, List<Map<String, Object?>>>{};
+    for (final change in changes) {
+      final line = change['sourceLineKey'];
+      if (line is! String || !RegExp(r'^catalog:[1-9][0-9]*$').hasMatch(line)) {
+        throw const CustomerPurchaseChangeConflictException(
+          'custom_line_change_unsupported',
+        );
+      }
+      bySource.putIfAbsent(line, () => <Map<String, Object?>>[]).add(change);
+    }
+    for (final sourceChanges in bySource.values) {
+      final source = _json(sourceChanges.first['source']);
+      final storeId = source['storeId'];
+      final branchId = source['branchId'];
+      final productId = source['productId'];
+      final requestedQuantity = source['requestedQuantity'];
+      if (storeId is! int ||
+          branchId is! int ||
+          productId is! int ||
+          requestedQuantity is! int) {
+        throw const CustomerPurchaseChangeConflictException(
+          'snapshot_line_unavailable',
+        );
+      }
+      final sourceKey = (storeId, branchId, productId);
+      final matchingRequest = request.lines
+          .where(
+            (line) =>
+                line.storeId == storeId &&
+                line.branchId == branchId &&
+                line.productId == productId,
+          )
+          .toList();
+      if (matchingRequest.length != 1 ||
+          matchingRequest.single.quantity != requestedQuantity) {
+        throw const CustomerPurchaseChangeConflictException(
+          'quote_line_mapping_ambiguous',
+        );
+      }
+      final units = <int>{};
+      var allocated = 0;
+      for (final change in sourceChanges) {
+        final unitId = change['deliveryUnitId'];
+        final allocatedQuantity = _json(change['source'])['allocatedQuantity'];
+        if (unitId is! int ||
+            allocatedQuantity is! int ||
+            allocatedQuantity <= 0 ||
+            !units.add(unitId)) {
+          throw const CustomerPurchaseChangeConflictException(
+            'unit_allocation_unavailable',
+          );
+        }
+        allocated += allocatedQuantity;
+      }
+      if (allocated > requestedQuantity) {
+        throw const CustomerPurchaseChangeConflictException(
+          'unit_allocation_exceeds_order_quantity',
+        );
+      }
+      quantities[sourceKey] = requestedQuantity - allocated;
+      for (final change in sourceChanges) {
+        final kind = change['changeKind'];
+        final proposedQuantity = change['proposedQuantity'];
+        if (kind == 'quantity') {
+          if (proposedQuantity is! int || proposedQuantity <= 0) {
+            throw const CustomerPurchaseChangeConflictException(
+              'invalid_change_snapshot',
+            );
+          }
+          quantities[sourceKey] = quantities[sourceKey]! + proposedQuantity;
+        } else if (kind == 'replacement') {
+          final proposedProduct = change['proposedProductId'];
+          if (proposedProduct is! int ||
+              proposedProduct <= 0 ||
+              proposedQuantity is! int ||
+              proposedQuantity <= 0) {
+            throw const CustomerPurchaseChangeConflictException(
+              'invalid_change_snapshot',
+            );
+          }
+          final replacementKey = (storeId, branchId, proposedProduct);
+          quantities[replacementKey] =
+              (quantities[replacementKey] ?? 0) + proposedQuantity;
+        } else if (kind != 'unavailable') {
+          throw const CustomerPurchaseChangeConflictException(
+            'invalid_change_snapshot',
+          );
+        }
+      }
+    }
+    final updated = <QuoteLineRequest>[
+      for (final entry in quantities.entries)
+        if (entry.value > 0)
+          QuoteLineRequest(
+            storeId: entry.key.$1,
+            branchId: entry.key.$2,
+            productId: entry.key.$3,
+            quantity: entry.value,
+          ),
+    ];
+    if (updated.isEmpty && request.customLineIds.isEmpty)
       throw const CustomerPurchaseChangeConflictException(
         'empty_repriced_order_unsupported',
       );
     return QuoteRequest(
       lines: updated,
-      customLineIds: const [],
+      customLineIds: request.customLineIds,
       pricingRequestId: request.pricingRequestId,
       pricingRequestRevision: request.pricingRequestRevision,
       customerAddressId: request.customerAddressId,
@@ -948,6 +1235,100 @@ final class CustomerPurchaseChangeService {
       couponCode: request.couponCode,
       loyaltyRedemptionRequested: request.loyaltyRedemptionRequested,
     );
+  }
+
+  TrustedPurchasePricingInput _trustedPurchasePricingForChanges({
+    required int parentQuoteId,
+    required List<Map<String, Object?>> changes,
+  }) {
+    final segments = <TrustedPurchasePriceSegment>[];
+    for (final change in changes) {
+      if (change['changeKind'] != 'quantity') continue;
+      final actual = _json(change['actual']);
+      final source = _json(change['source']);
+      final priceRaw = actual['unitPriceMinor'];
+      final currencyRaw = actual['currency'];
+      final price = priceRaw is String ? BigInt.tryParse(priceRaw) : null;
+      final currency = currencyRaw is String
+          ? FxCurrency.values.where((value) => value.name == currencyRaw)
+          : const <FxCurrency>[];
+      final proposedQuantity = change['proposedQuantity'];
+      if (proposedQuantity is! int ||
+          proposedQuantity <= 0 ||
+          price == null ||
+          price <= BigInt.zero ||
+          currency.length != 1) {
+        throw const CustomerPurchaseChangeConflictException(
+          'actual_price_unavailable',
+        );
+      }
+      segments.add(
+        TrustedPurchasePriceSegment(
+          sourceLineKey: change['sourceLineKey'] as String,
+          actualRevision: change['actualRevision'] as int,
+          deliveryUnitId: change['deliveryUnitId'] as int,
+          storeId: source['storeId'] as int,
+          branchId: source['branchId'] as int,
+          productId: source['productId'] as int,
+          quantity: proposedQuantity,
+          unitPriceMinor: price,
+          currency: currency.single,
+        ),
+      );
+    }
+    return TrustedPurchasePricingInput(
+      parentQuoteId: parentQuoteId,
+      segments: segments,
+    );
+  }
+
+  String _actualRevisionKey(int unitId, String lineKey) => '$unitId|$lineKey';
+
+  bool _quoteMatchesRequest(
+    List<Map<String, Object?>> itemLines,
+    QuoteRequest request,
+  ) {
+    for (final requested in request.lines) {
+      final actualQuantity = itemLines
+          .where(
+            (line) =>
+                line['storeId'] == requested.storeId &&
+                line['branchId'] == requested.branchId &&
+                line['productId'] == requested.productId,
+          )
+          .fold<int>(
+            0,
+            (total, line) => total + (line['quantity'] as int? ?? 0),
+          );
+      if (actualQuantity != requested.quantity) return false;
+    }
+    final customIds = itemLines
+        .where((line) => line['lineType'] == 'custom')
+        .map((line) => line['customLineId'])
+        .whereType<int>()
+        .toSet();
+    return customIds.length == request.customLineIds.length &&
+        customIds.containsAll(request.customLineIds);
+  }
+
+  TrustedPurchasePricingInput _trustedPurchasePricingFromSnapshot(
+    Map<String, Object?> snapshot,
+  ) {
+    final raw = snapshot['trustedPurchasePricing'];
+    if (raw is! Map) {
+      throw const CustomerPurchaseChangeConflictException(
+        'trusted_pricing_evidence_missing',
+      );
+    }
+    try {
+      return TrustedPurchasePricingInput.fromJson(
+        Map<String, Object?>.from(raw),
+      );
+    } on Object {
+      throw const CustomerPurchaseChangeConflictException(
+        'trusted_pricing_evidence_invalid',
+      );
+    }
   }
 
   Map<String, Object?>? _originalLine(
@@ -980,35 +1361,52 @@ final class CustomerPurchaseChangeService {
   };
   bool _quoteMatchesActual(
     List<Map<String, Object?>> lines,
+    QuoteRequest request,
     String kind,
     int? proposedProduct,
     int? proposedQuantity,
     Map<String, Object?> actual,
     Map<String, Object?> original,
   ) {
-    if (kind == 'unavailable')
-      return actual['quantity'] == 0 &&
-          !lines.any(
+    for (final requested in request.lines) {
+      final quotedQuantity = lines
+          .where(
             (line) =>
-                line['storeId'] == original['storeId'] &&
-                line['branchId'] == original['branchId'] &&
-                line['productId'] == original['productId'],
+                line['storeId'] == requested.storeId &&
+                line['branchId'] == requested.branchId &&
+                line['productId'] == requested.productId,
+          )
+          .fold<int>(
+            0,
+            (total, line) => total + (line['quantity'] as int? ?? 0),
           );
-    if (kind == 'replacement')
-      return lines.any(
-        (line) =>
-            line['storeId'] == original['storeId'] &&
-            line['branchId'] == original['branchId'] &&
-            line['productId'] == proposedProduct &&
-            line['quantity'] == proposedQuantity,
-      );
+      if (quotedQuantity != requested.quantity) return false;
+    }
+    if (kind == 'unavailable') {
+      return actual['quantity'] == 0;
+    }
+    if (kind == 'replacement') {
+      final proposedTotal = request.lines
+          .where(
+            (line) =>
+                line.storeId == original['storeId'] &&
+                line.branchId == original['branchId'] &&
+                line.productId == proposedProduct,
+          )
+          .fold<int>(0, (total, line) => total + line.quantity);
+      return proposedTotal >= (proposedQuantity ?? 0);
+    }
     final product = _sourceId(original);
+    final trustedPrice = actual['unitPriceMinor'];
+    final trustedCurrency = actual['currency'];
     return lines.any(
       (line) =>
+          line['storeId'] == original['storeId'] &&
+          line['branchId'] == original['branchId'] &&
           line['productId'] == product &&
           line['quantity'] == actual['quantity'] &&
-          line['effectiveUnitPriceMinor'] == actual['unitPriceMinor'] &&
-          line['sourceCurrency'] == actual['currency'],
+          line['effectiveUnitPriceMinor'] == trustedPrice &&
+          line['sourceCurrency'] == trustedCurrency,
     );
   }
 
@@ -1021,6 +1419,22 @@ final class CustomerPurchaseChangeService {
     final value = raw is String ? jsonDecode(raw) : raw;
     if (value is! Map) return <String, Object?>{};
     return Map<String, Object?>.from(value);
+  }
+
+  bool _sameJson(Object? left, Object? right) =>
+      jsonEncode(_canonicalJson(left)) == jsonEncode(_canonicalJson(right));
+
+  Object? _canonicalJson(Object? value) {
+    if (value is Map) {
+      final entries = value.entries.toList()
+        ..sort((a, b) => a.key.toString().compareTo(b.key.toString()));
+      return {
+        for (final entry in entries)
+          entry.key.toString(): _canonicalJson(entry.value),
+      };
+    }
+    if (value is Iterable) return value.map(_canonicalJson).toList();
+    return value;
   }
 
   void _validateIds(int a, int o, int u) {

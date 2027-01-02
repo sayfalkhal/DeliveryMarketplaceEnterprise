@@ -78,26 +78,28 @@ void main() {
         key: 't065-stale-actual-v2',
         requiresApproval: true,
       );
-      await expectLater(
-        service.createProposal(
-          courierAccountId: fixture.courierId,
-          orderId: fixture.orderId,
-          deliveryUnitId: fixture.unitId,
-          expectedOrderVersion: 0,
-          expectedUnitVersion: 0,
-          sourceLineKey: 'catalog:41',
-          expectedActualRevision: 2,
-          changeKind: 'quantity',
-          proposedQuantity: 2,
-          idempotencyKey: 't065-mismatched-b05-price',
-        ),
-        throwsA(
-          isA<CustomerPurchaseChangeConflictException>().having(
-            (error) => error.code,
-            'code',
-            'authoritative_quote_does_not_match_actual',
-          ),
-        ),
+      final currentProposal = await service.createProposal(
+        courierAccountId: fixture.courierId,
+        orderId: fixture.orderId,
+        deliveryUnitId: fixture.unitId,
+        expectedOrderVersion: 0,
+        expectedUnitVersion: 0,
+        sourceLineKey: 'catalog:41',
+        expectedActualRevision: 2,
+        changeKind: 'quantity',
+        proposedQuantity: 2,
+        idempotencyKey: 't065-trusted-actual-price-v2',
+      );
+      expect(
+        (((currentProposal['proposal'] as Map)['quote'] as Map)['itemLines']
+                as List)
+            .any(
+              (line) =>
+                  line['quantity'] == 2 &&
+                  line['effectiveUnitPriceMinor'] == '1600' &&
+                  line['sourceCurrency'] == 'USD',
+            ),
+        isTrue,
       );
       await expectLater(
         service.decide(
@@ -113,7 +115,7 @@ void main() {
           isA<CustomerPurchaseChangeConflictException>().having(
             (error) => error.code,
             'code',
-            'actual_revision_changed',
+            'aggregate_quote_stale',
           ),
         ),
       );
@@ -195,6 +197,230 @@ void main() {
       await connection.close();
     }
   });
+
+  test(
+    'T065 split allocations keep cumulative price approvals unit scoped',
+    () async {
+      final connection = await _connect(Platform.environment);
+      final schema =
+          't065_split_${pid}_${DateTime.now().microsecondsSinceEpoch}';
+      var schemaCreated = false;
+      try {
+        await connection.execute('CREATE SCHEMA "$schema"');
+        schemaCreated = true;
+        await connection.execute('SET search_path TO "$schema"');
+        await applyMigrations(
+          connection: connection,
+          migrationsDirectory: Directory('lib/database/migrations'),
+        );
+        final fixture = await _seedFixture(connection, quantity: 4);
+        final second = await connection.execute(
+          Sql.named('''INSERT INTO delivery_units
+            (order_id,unit_number,status,snapshot,assigned_to_account_id,assignment_reference)
+            VALUES (@orderId,2,'purchasing','{}'::jsonb,@courierId,'t065-split-2')
+            RETURNING delivery_unit_id'''),
+          parameters: {
+            'orderId': fixture.orderId,
+            'courierId': fixture.courierId,
+          },
+        );
+        final secondUnitId = second.single[0] as int;
+        await connection.execute(
+          Sql.named('''UPDATE delivery_units
+            SET status='purchasing',assigned_to_account_id=@courierId,
+                assignment_reference='t065-split-1'
+            WHERE delivery_unit_id=@unitId'''),
+          parameters: {
+            'courierId': fixture.courierId,
+            'unitId': fixture.unitId,
+          },
+        );
+        await connection.execute(
+          Sql.named(
+            '''UPDATE delivery_unit_lines SET quantity=2
+            WHERE delivery_unit_id=@unitId AND source_line_key='catalog:41' ''',
+          ),
+          parameters: {'unitId': fixture.unitId},
+        );
+        await connection.execute(
+          Sql.named('''INSERT INTO delivery_unit_lines
+            (delivery_unit_id,order_id,source_line_key,quantity)
+            VALUES (@unitId,@orderId,'catalog:41',2)'''),
+          parameters: {'unitId': secondUnitId, 'orderId': fixture.orderId},
+        );
+        for (final (unitId, revision, quantity, price, key) in [
+          (fixture.unitId, 1, 2, 1600, 't065-split-a1'),
+          (secondUnitId, 1, 2, 1500, 't065-split-b1'),
+        ]) {
+          await _insertActualEvent(
+            connection,
+            fixture,
+            unitId: unitId,
+            revision: revision,
+            quantity: quantity,
+            priceMinor: price,
+            key: key,
+            requiresApproval: true,
+          );
+        }
+
+        final higherActualService = CustomerPurchaseChangeService(
+          connection: connection,
+          quotes: _quoteService(connection),
+        );
+        final higherProposal = await higherActualService.createProposal(
+          courierAccountId: fixture.courierId,
+          orderId: fixture.orderId,
+          deliveryUnitId: fixture.unitId,
+          expectedOrderVersion: 0,
+          expectedUnitVersion: 0,
+          sourceLineKey: 'catalog:41',
+          expectedActualRevision: 1,
+          changeKind: 'quantity',
+          proposedQuantity: 2,
+          idempotencyKey: 't065-split-higher-price',
+        );
+        final higherProposalId =
+            ((higherProposal['proposal'] as Map)['proposalId'] as int);
+        final originalQuote = await connection.execute(
+          Sql.named('SELECT snapshot FROM customer_orders WHERE order_id=@id'),
+          parameters: {'id': fixture.orderId},
+        );
+        final originalQuoteLine =
+            (((originalQuote.single[0] as Map)['quote'] as Map)['itemLines']
+                        as List)
+                    .single
+                as Map;
+        expect(originalQuoteLine['effectiveUnitPriceMinor'], '1500');
+        final higherLines =
+            (((higherProposal['proposal'] as Map)['quote'] as Map)['itemLines']
+                as List);
+        expect(
+          higherLines.any(
+            (line) =>
+                line['quantity'] == 2 &&
+                line['effectiveUnitPriceMinor'] == '1600' &&
+                line['sourceCurrency'] == 'USD',
+          ),
+          isTrue,
+        );
+        expect(
+          higherLines.any(
+            (line) =>
+                line['quantity'] == 2 &&
+                line['effectiveUnitPriceMinor'] == '1500' &&
+                line['sourceCurrency'] == 'USD',
+          ),
+          isTrue,
+        );
+        final approved = await higherActualService.decide(
+          customerAccountId: fixture.customerId,
+          orderId: fixture.orderId,
+          deliveryUnitId: fixture.unitId,
+          proposalId: higherProposalId,
+          expectedProposalRevision: 1,
+          decision: 'approved',
+          idempotencyKey: 't065-split-higher-approve',
+        );
+        expect((approved['decision'] as Map)['decision'], 'approved');
+
+        final basePriceService = CustomerPurchaseChangeService(
+          connection: connection,
+          quotes: _quoteService(connection),
+        );
+        final baseProposal = await basePriceService.createProposal(
+          courierAccountId: fixture.courierId,
+          orderId: fixture.orderId,
+          deliveryUnitId: secondUnitId,
+          expectedOrderVersion: 0,
+          expectedUnitVersion: 0,
+          sourceLineKey: 'catalog:41',
+          expectedActualRevision: 1,
+          changeKind: 'quantity',
+          proposedQuantity: 2,
+          idempotencyKey: 't065-split-base-price',
+        );
+        final aggregateLines =
+            (((baseProposal['proposal'] as Map)['quote'] as Map)['itemLines']
+                as List);
+        expect(
+          aggregateLines.any(
+            (line) =>
+                line['quantity'] == 2 &&
+                line['effectiveUnitPriceMinor'] == '1600' &&
+                line['sourceCurrency'] == 'USD',
+          ),
+          isTrue,
+        );
+        expect(
+          aggregateLines.any(
+            (line) =>
+                line['quantity'] == 2 &&
+                line['effectiveUnitPriceMinor'] == '1500' &&
+                line['sourceCurrency'] == 'USD',
+          ),
+          isTrue,
+        );
+        final baseProposalId =
+            ((baseProposal['proposal'] as Map)['proposalId'] as int);
+        final rejected = await basePriceService.decide(
+          customerAccountId: fixture.customerId,
+          orderId: fixture.orderId,
+          deliveryUnitId: secondUnitId,
+          proposalId: baseProposalId,
+          expectedProposalRevision: 1,
+          decision: 'rejected',
+          idempotencyKey: 't065-split-base-reject',
+        );
+        expect((rejected['decision'] as Map)['decision'], 'rejected');
+
+        // A later actual on the first allocation gets a new proposal and does
+        // not alter the prior customer decision or the other allocation.
+        await _insertActualEvent(
+          connection,
+          fixture,
+          unitId: fixture.unitId,
+          revision: 2,
+          quantity: 2,
+          priceMinor: 1700,
+          key: 't065-split-a2',
+          requiresApproval: true,
+        );
+        final latestService = CustomerPurchaseChangeService(
+          connection: connection,
+          quotes: _quoteService(connection),
+        );
+        final latest = await latestService.createProposal(
+          courierAccountId: fixture.courierId,
+          orderId: fixture.orderId,
+          deliveryUnitId: fixture.unitId,
+          expectedOrderVersion: 0,
+          expectedUnitVersion: 0,
+          sourceLineKey: 'catalog:41',
+          expectedActualRevision: 2,
+          changeKind: 'quantity',
+          proposedQuantity: 2,
+          idempotencyKey: 't065-split-cumulative-v2',
+        );
+        expect(((latest['proposal'] as Map)['proposalRevision']), 2);
+        final decisions = await connection.execute(
+          Sql.named(
+            '''SELECT decision FROM customer_purchase_change_decision_events
+            WHERE proposal_id IN (@first,@second) ORDER BY proposal_id''',
+          ),
+          parameters: {'first': higherProposalId, 'second': baseProposalId},
+        );
+        expect(decisions.map((row) => row[0]).toList(), [
+          'approved',
+          'rejected',
+        ]);
+      } finally {
+        if (schemaCreated)
+          await connection.execute('DROP SCHEMA "$schema" CASCADE');
+        await connection.close();
+      }
+    },
+  );
 
   test(
     'T065 zero-quantity actual can be replaced by a B05-priced quote',
@@ -721,7 +947,7 @@ void main() {
                base_unit_version, actual_revisions, change_snapshot, quote_id)
             VALUES (@orderId, @unitId, 1, @courierId, 'fixture-proposal-v1',
                     @hash, 'fixture-proposal-ref-v1', 2, 3,
-                    '{"catalog:41":1}'::jsonb,
+                    '{"1|catalog:41":1}'::jsonb,
                     '{"sourceLineKey":"catalog:41","changeKind":"quantity","actualQuantity":2}'::jsonb,
                     @quoteId)
             RETURNING proposal_id
@@ -827,7 +1053,7 @@ void main() {
       );
       expect(stored.single[0], 1);
       expect(stored.single[1], fixture.courierId);
-      expect(stored.single[2], {'catalog:41': 1});
+      expect(stored.single[2], {'${fixture.unitId}|catalog:41': 1});
       expect(stored.single[3], fixture.quoteId);
       expect(stored.single[4], fixture.customerId);
       expect(stored.single[5], 'approved');
@@ -865,7 +1091,10 @@ Future<Connection> _connect(Map<String, String> environment) async {
   );
 }
 
-Future<_ApprovalFixture> _seedFixture(Connection connection) async {
+Future<_ApprovalFixture> _seedFixture(
+  Connection connection, {
+  int quantity = 2,
+}) async {
   final customer = await AccountRepository(connection)
       .createAccount(roleKey: 'customer', status: 't065-fixture-active');
   final courier = await AccountRepository(connection)
@@ -884,8 +1113,13 @@ Future<_ApprovalFixture> _seedFixture(Connection connection) async {
     ),
   );
   final quoteRequest = QuoteRequest(
-    lines: const [
-      QuoteLineRequest(storeId: 701, branchId: 702, productId: 41, quantity: 2),
+    lines: [
+      QuoteLineRequest(
+        storeId: 701,
+        branchId: 702,
+        productId: 41,
+        quantity: quantity,
+      ),
     ],
     customerAddressId: address.addressId,
     reportCurrency: FxCurrency.LBP,
@@ -927,7 +1161,7 @@ Future<_ApprovalFixture> _seedFixture(Connection connection) async {
               'productId': 41,
               'productNameAr': 'صنف',
               'productNameEn': 'Fixture item',
-              'quantity': 2,
+              'quantity': quantity,
             },
           ],
         },
@@ -946,8 +1180,12 @@ Future<_ApprovalFixture> _seedFixture(Connection connection) async {
   await connection.execute(
     Sql.named('''INSERT INTO delivery_unit_lines
       (delivery_unit_id,order_id,source_line_key,quantity)
-      VALUES (@unitId,@orderId,'catalog:41',2)'''),
-    parameters: {'unitId': unit.single[0], 'orderId': orderId},
+      VALUES (@unitId,@orderId,'catalog:41',@quantity)'''),
+    parameters: {
+      'unitId': unit.single[0],
+      'orderId': orderId,
+      'quantity': quantity,
+    },
   );
   return _ApprovalFixture(
     orderId: orderId,
@@ -1091,7 +1329,7 @@ Future<void> _insertActualEvent(
 QuoteService _quoteService(Connection connection) => QuoteService(
   repository: QuoteRepository(connection),
   contextProvider: _T065QuoteContext(),
-  sourceProvider: _T065QuoteSource(),
+  sourceProvider: const _T065QuoteSource(),
   pointsBalanceProvider: _T065PointsBalance(),
 );
 
@@ -1136,6 +1374,8 @@ final class _T065PointsBalance
 
 final class _T065QuoteSource
     implements QuoteSourceProvider, TransactionalQuoteSourceProvider {
+  const _T065QuoteSource();
+
   @override
   Future<QuoteSourceBundle> load({
     required QuoteRequest request,
