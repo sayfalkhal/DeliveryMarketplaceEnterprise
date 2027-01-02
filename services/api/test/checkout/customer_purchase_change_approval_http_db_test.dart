@@ -271,11 +271,11 @@ void main() {
         await concurrentConnection.execute('SET search_path TO "$schema"');
         final higherActualService = CustomerPurchaseChangeService(
           connection: connection,
-          quotes: _quoteService(connection),
+          quotes: _quoteService(connection, includeCustom: true),
         );
         final basePriceService = CustomerPurchaseChangeService(
           connection: concurrentConnection,
-          quotes: _quoteService(concurrentConnection),
+          quotes: _quoteService(concurrentConnection, includeCustom: true),
         );
         final proposals = await Future.wait([
           higherActualService.createProposal(
@@ -426,7 +426,7 @@ void main() {
         );
         final latestService = CustomerPurchaseChangeService(
           connection: connection,
-          quotes: _quoteService(connection),
+          quotes: _quoteService(connection, includeCustom: true),
         );
         final latest = await latestService.createProposal(
           courierAccountId: fixture.courierId,
