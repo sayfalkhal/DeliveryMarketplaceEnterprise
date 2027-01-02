@@ -328,14 +328,9 @@ void main() {
         final conflicts = attempts
             .whereType<CustomerPurchaseChangeConflictException>()
             .toList();
-        expect(conflicts, hasLength(1));
-        expect(conflicts.single.code, 'aggregate_quote_stale');
-        final higherProposal = attempts[0] is Map<String, Object?>
-            ? attempts[0] as Map<String, Object?>
-            : await createHigherProposal();
-        final baseProposal = attempts[1] is Map<String, Object?>
-            ? attempts[1] as Map<String, Object?>
-            : await createBaseProposal();
+        expect(conflicts, isEmpty);
+        final higherProposal = attempts[0] as Map<String, Object?>;
+        final baseProposal = attempts[1] as Map<String, Object?>;
         final baseProposalId =
             ((baseProposal['proposal'] as Map)['proposalId'] as int);
         final higherProposalId =
