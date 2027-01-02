@@ -268,13 +268,22 @@ void main() {
 
         concurrentConnection = await _connect(Platform.environment);
         await concurrentConnection.execute('SET search_path TO "$schema"');
+        final sourceBarrier = _T065QuoteSourceBarrier(2);
         final higherActualService = CustomerPurchaseChangeService(
           connection: connection,
-          quotes: _quoteService(connection),
+          quotes: _quoteService(
+            connection,
+            sourceProvider: _T065QuoteSource(beforeLoad: sourceBarrier.arrive),
+          ),
         );
         final basePriceService = CustomerPurchaseChangeService(
           connection: concurrentConnection,
-          quotes: _quoteService(concurrentConnection),
+          quotes: _quoteService(
+            concurrentConnection,
+            sourceProvider: _T065QuoteSource(
+              beforeLoad: sourceBarrier.arrive,
+            ),
+          ),
         );
         Future<Object> captureProposal(
           Future<Map<String, Object?>> proposal,
@@ -1460,10 +1469,11 @@ Future<void> _insertActualEvent(
 QuoteService _quoteService(
   Connection connection, {
   bool includeCustom = false,
+  QuoteSourceProvider? sourceProvider,
 }) => QuoteService(
   repository: QuoteRepository(connection),
   contextProvider: _T065QuoteContext(),
-  sourceProvider: const _T065QuoteSource(),
+  sourceProvider: sourceProvider ?? const _T065QuoteSource(),
   pointsBalanceProvider: _T065PointsBalance(),
   customLinePriceSource: includeCustom ? const _T065CustomLines() : null,
 );
@@ -1547,39 +1557,44 @@ final class _T065PointsBalance
 
 final class _T065QuoteSource
     implements QuoteSourceProvider, TransactionalQuoteSourceProvider {
-  const _T065QuoteSource();
+  const _T065QuoteSource({this.beforeLoad});
+
+  final Future<void> Function()? beforeLoad;
 
   @override
   Future<QuoteSourceBundle> load({
     required QuoteRequest request,
     required QuoteTrustedContext context,
-  }) async => QuoteSourceBundle(
-    pricedLines: [
-      for (final line in request.lines)
-        QuotePricedLine(
-          storeId: line.storeId,
-          branchId: line.branchId,
-          productId: line.productId,
-          nameAr: 'صنف',
-          nameEn: 'Fixture item',
-          quantity: line.quantity,
-          originalUnitPriceMinor: BigInt.from(1500),
-          effectiveUnitPriceMinor: BigInt.from(1500),
-          currency: FxCurrency.USD,
-          priceFingerprint: 't065-fixture-price',
-        ),
-    ],
-    deliveryFeePolicy: _t065FeePolicy,
-    deliveryFeeFxVersion: _t065Fx,
-    fxVersions: [_t065Fx],
-    promotions: const [],
-    bonusItemPrices: const [],
-    commissionScopes: const [],
-    commissionResolutions: const [],
-    sourceVersions: const {'fixture': 1},
-    publicVersionRefs: const {'fixturePrice': 1},
-    privateSnapshot: const {},
-  );
+  }) async {
+    await beforeLoad?.call();
+    return QuoteSourceBundle(
+      pricedLines: [
+        for (final line in request.lines)
+          QuotePricedLine(
+            storeId: line.storeId,
+            branchId: line.branchId,
+            productId: line.productId,
+            nameAr: 'صنف',
+            nameEn: 'Fixture item',
+            quantity: line.quantity,
+            originalUnitPriceMinor: BigInt.from(1500),
+            effectiveUnitPriceMinor: BigInt.from(1500),
+            currency: FxCurrency.USD,
+            priceFingerprint: 't065-fixture-price',
+          ),
+      ],
+      deliveryFeePolicy: _t065FeePolicy,
+      deliveryFeeFxVersion: _t065Fx,
+      fxVersions: [_t065Fx],
+      promotions: const [],
+      bonusItemPrices: const [],
+      commissionScopes: const [],
+      commissionResolutions: const [],
+      sourceVersions: const {'fixture': 1},
+      publicVersionRefs: const {'fixturePrice': 1},
+      privateSnapshot: const {},
+    );
+  }
 
   @override
   Future<QuoteSourceBundle> loadInTransaction({
@@ -1587,6 +1602,22 @@ final class _T065QuoteSource
     required QuoteRequest request,
     required QuoteTrustedContext context,
   }) => load(request: request, context: context);
+}
+
+final class _T065QuoteSourceBarrier {
+  _T065QuoteSourceBarrier(this.expectedArrivals);
+
+  final int expectedArrivals;
+  final Completer<void> _released = Completer<void>();
+  var _arrivals = 0;
+
+  Future<void> arrive() {
+    _arrivals += 1;
+    if (_arrivals >= expectedArrivals && !_released.isCompleted) {
+      _released.complete();
+    }
+    return _released.future;
+  }
 }
 
 final FxRateVersion _t065Fx = FxRateVersion(
