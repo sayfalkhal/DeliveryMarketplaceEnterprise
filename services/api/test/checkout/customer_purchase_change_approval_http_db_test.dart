@@ -287,11 +287,10 @@ void main() {
           Sql.named('SELECT snapshot FROM customer_orders WHERE order_id=@id'),
           parameters: {'id': fixture.orderId},
         );
+        final storedQuote =
+            ((originalQuote.single[0] as Map)['quote'] as Map)['quote'] as Map;
         final originalQuoteLine =
-            (((originalQuote.single[0] as Map)['quote'] as Map)['itemLines']
-                        as List)
-                    .single
-                as Map;
+            (storedQuote['itemLines'] as List).single as Map;
         expect(originalQuoteLine['effectiveUnitPriceMinor'], '1500');
         final higherLines =
             (((higherProposal['proposal'] as Map)['quote'] as Map)['itemLines']
