@@ -18,8 +18,10 @@ import 'package:delivery_marketplace_client/features/delivery_unit_split_admin/d
 import 'package:delivery_marketplace_client/features/delivery_unit_split_admin/delivery_unit_split_admin_service.dart';
 import 'package:delivery_marketplace_client/features/delivery_assignment/delivery_assignment_screen.dart';
 import 'package:delivery_marketplace_client/features/delivery_assignment/delivery_assignment_service.dart';
+import 'package:delivery_marketplace_client/features/customer_catalog/customer_catalog_service.dart';
 import 'package:delivery_marketplace_client/features/purchase_checklist/delivery_purchase_checklist_screen.dart';
 import 'package:delivery_marketplace_client/features/purchase_checklist/delivery_purchase_checklist_service.dart';
+import 'package:delivery_marketplace_client/features/purchase_change_approval/purchase_change_approval_service.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_accounts_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_roles_screen.dart';
 import 'package:delivery_marketplace_client/features/admin_accounts/admin_accounts_service.dart';
@@ -617,6 +619,10 @@ final class _AdminShellState extends State<AdminShell> {
                 MaterialPageRoute<void>(
                   builder: (_) => DeliveryPurchaseChecklistScreen(
                     service: DeliveryPurchaseChecklistService(widget.apiClient),
+                    purchaseChangeService: PurchaseChangeApprovalService(
+                      widget.apiClient,
+                    ),
+                    catalogService: CustomerCatalogService(widget.apiClient),
                     orderId: offer.orderId,
                     deliveryUnitId: offer.deliveryUnitId,
                   ),

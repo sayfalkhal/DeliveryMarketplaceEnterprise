@@ -10,6 +10,92 @@ enum QuoteValidationStatus { current, stale }
 
 enum QuoteCurrencyComparison { comparable, incomparable }
 
+/// Trusted actual-purchase price evidence supplied by the delivery workflow.
+/// This is deliberately separate from [QuoteRequest], whose JSON form is
+/// customer-facing and must never accept purchase prices or revisions.
+final class TrustedPurchasePriceSegment {
+  const TrustedPurchasePriceSegment({
+    required this.sourceLineKey,
+    required this.actualRevision,
+    required this.deliveryUnitId,
+    required this.storeId,
+    required this.branchId,
+    required this.productId,
+    required this.quantity,
+    required this.unitPriceMinor,
+    required this.currency,
+  });
+
+  final String sourceLineKey;
+  final int actualRevision;
+  final int deliveryUnitId;
+  final int storeId;
+  final int branchId;
+  final int productId;
+  final int quantity;
+  final BigInt unitPriceMinor;
+  final FxCurrency currency;
+
+  Map<String, Object?> toJson() => {
+    'sourceLineKey': sourceLineKey,
+    'actualRevision': actualRevision,
+    'deliveryUnitId': deliveryUnitId,
+    'storeId': storeId,
+    'branchId': branchId,
+    'productId': productId,
+    'quantity': quantity,
+    'unitPriceMinor': unitPriceMinor.toString(),
+    'currency': currency.name,
+  };
+
+  factory TrustedPurchasePriceSegment.fromJson(Map<String, Object?> json) =>
+      TrustedPurchasePriceSegment(
+        sourceLineKey: json['sourceLineKey']! as String,
+        actualRevision: json['actualRevision']! as int,
+        deliveryUnitId: json['deliveryUnitId']! as int,
+        storeId: json['storeId']! as int,
+        branchId: json['branchId']! as int,
+        productId: json['productId']! as int,
+        quantity: json['quantity']! as int,
+        unitPriceMinor: BigInt.parse(json['unitPriceMinor']! as String),
+        currency: FxCurrency.values.byName(json['currency']! as String),
+      );
+}
+
+/// Internal-only set of exact actual-price segments. Persisted in quote
+/// private data so the same evidence must be supplied again for validation.
+final class TrustedPurchasePricingInput {
+  TrustedPurchasePricingInput({
+    required this.parentQuoteId,
+    required List<TrustedPurchasePriceSegment> segments,
+  }) : segments = List.unmodifiable(segments);
+
+  final int parentQuoteId;
+  final List<TrustedPurchasePriceSegment> segments;
+
+  Map<String, Object?> toJson() => {
+    'parentQuoteId': parentQuoteId,
+    'segments': segments.map((segment) => segment.toJson()).toList(),
+  };
+
+  factory TrustedPurchasePricingInput.fromJson(Map<String, Object?> json) {
+    final raw = json['segments'];
+    if (raw is! List || raw.any((segment) => segment is! Map)) {
+      throw const QuoteValidationException('trustedPurchasePricing');
+    }
+    return TrustedPurchasePricingInput(
+      parentQuoteId: json['parentQuoteId']! as int,
+      segments: raw
+          .map(
+            (segment) => TrustedPurchasePriceSegment.fromJson(
+              Map<String, Object?>.from(segment as Map),
+            ),
+          )
+          .toList(growable: false),
+    );
+  }
+}
+
 enum QuoteError {
   invalidInput,
   contextUnavailable,
@@ -266,6 +352,9 @@ final class QuotePricedLine {
     required this.effectiveUnitPriceMinor,
     required this.currency,
     required this.priceFingerprint,
+    this.trustedSourceLineKey,
+    this.trustedActualRevision,
+    this.trustedDeliveryUnitId,
   });
 
   final int storeId;
@@ -278,6 +367,9 @@ final class QuotePricedLine {
   final BigInt effectiveUnitPriceMinor;
   final FxCurrency currency;
   final String priceFingerprint;
+  final String? trustedSourceLineKey;
+  final int? trustedActualRevision;
+  final int? trustedDeliveryUnitId;
 }
 
 final class QuoteSourceBundle {

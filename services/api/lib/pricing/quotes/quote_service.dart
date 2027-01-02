@@ -43,13 +43,25 @@ final class QuoteService {
   Future<QuoteSnapshot> createQuote({
     required int customerAccountId,
     required QuoteRequest request,
+    TrustedPurchasePricingInput? trustedPurchasePricing,
   }) async {
     _validateCustomer(customerAccountId);
     _validateRequest(request);
     final context = await _context(customerAccountId, request);
+    final parent = await _purchaseParent(
+      customerAccountId,
+      request,
+      trustedPurchasePricing,
+    );
     late final _CalculatedQuote calculated;
     try {
-      calculated = await _calculate(customerAccountId, request, context);
+      calculated = await _calculate(
+        customerAccountId,
+        request,
+        context,
+        trustedPurchasePricing: trustedPurchasePricing,
+        preservedParentQuote: parent,
+      );
     } on QuotePricingException catch (error) {
       if (error.code == QuoteError.conflict &&
           request.customLineIds.isNotEmpty) {
@@ -83,15 +95,32 @@ final class QuoteService {
   Future<QuoteValidationResult> validateQuote({
     required int customerAccountId,
     required int quoteId,
+    TrustedPurchasePricingInput? trustedPurchasePricing,
   }) async {
     final stored = await getQuote(
       customerAccountId: customerAccountId,
       quoteId: quoteId,
     );
     final context = await _context(customerAccountId, stored.request);
+    final trustedResult = _validateStoredPurchaseEvidence(
+      stored,
+      trustedPurchasePricing,
+    );
+    if (trustedResult != null) return trustedResult;
+    final parent = await _purchaseParent(
+      customerAccountId,
+      stored.request,
+      trustedPurchasePricing,
+    );
     late final _CalculatedQuote current;
     try {
-      current = await _calculate(customerAccountId, stored.request, context);
+      current = await _calculate(
+        customerAccountId,
+        stored.request,
+        context,
+        trustedPurchasePricing: trustedPurchasePricing,
+        preservedParentQuote: parent,
+      );
     } on QuotePricingException catch (error) {
       if (error.code == QuoteError.invalidCoupon) {
         return const QuoteValidationResult(
@@ -141,11 +170,23 @@ final class QuoteService {
     required Session session,
     required int customerAccountId,
     required int quoteId,
+    TrustedPurchasePricingInput? trustedPurchasePricing,
   }) async {
     _validateOwnerAndId(customerAccountId, quoteId);
     final stored = await QuoteRepository(session)
         .findOwned(customerAccountId: customerAccountId, quoteId: quoteId);
     if (stored == null) throw const QuoteNotFoundException();
+    final trustedResult = _validateStoredPurchaseEvidence(
+      stored,
+      trustedPurchasePricing,
+    );
+    if (trustedResult != null) return trustedResult;
+    final parent = await _purchaseParent(
+      customerAccountId,
+      stored.request,
+      trustedPurchasePricing,
+      session: session,
+    );
     final context = await _context(
       customerAccountId,
       stored.request,
@@ -158,6 +199,8 @@ final class QuoteService {
         stored.request,
         context,
         session: session,
+        trustedPurchasePricing: trustedPurchasePricing,
+        preservedParentQuote: parent,
       );
     } on QuotePricingException catch (error) {
       if (error.code == QuoteError.invalidCoupon) {
@@ -208,6 +251,9 @@ final class QuoteService {
     final stored = await QuoteRepository(session)
         .findOwned(customerAccountId: customerAccountId, quoteId: quoteId);
     if (stored == null) throw const QuoteNotFoundException();
+    if (stored.privateSnapshot['trustedPurchasePricing'] != null) {
+      throw const QuoteConflictException();
+    }
     if (stored.request.couponCode?.trim().isNotEmpty != true) return null;
     final context = await _context(
       customerAccountId,
@@ -233,16 +279,29 @@ final class QuoteService {
   Future<QuoteRepriceResult> repriceQuote({
     required int customerAccountId,
     required int quoteId,
+    TrustedPurchasePricingInput? trustedPurchasePricing,
   }) async {
     final prior = await getQuote(
       customerAccountId: customerAccountId,
       quoteId: quoteId,
     );
     final context = await _context(customerAccountId, prior.request);
+    final trustedResult = _validateStoredPurchaseEvidence(
+      prior,
+      trustedPurchasePricing,
+    );
+    if (trustedResult != null) throw const QuoteConflictException();
+    final parent = await _purchaseParent(
+      customerAccountId,
+      prior.request,
+      trustedPurchasePricing,
+    );
     final calculated = await _calculate(
       customerAccountId,
       prior.request,
       context,
+      trustedPurchasePricing: trustedPurchasePricing,
+      preservedParentQuote: parent,
     );
     final current = await _repository.createSnapshot(
       customerAccountId: customerAccountId,
@@ -273,6 +332,77 @@ final class QuoteService {
     );
   }
 
+  Future<QuoteSnapshot?> _purchaseParent(
+    int customerAccountId,
+    QuoteRequest request,
+    TrustedPurchasePricingInput? trusted, {
+    Session? session,
+  }) async {
+    if (trusted == null) return null;
+    if (trusted.parentQuoteId <= 0) {
+      throw const QuoteValidationException('trustedPurchasePricing');
+    }
+    final repository = session == null ? _repository : QuoteRepository(session);
+    final parent = await repository.findOwned(
+      customerAccountId: customerAccountId,
+      quoteId: trusted.parentQuoteId,
+    );
+    if (parent == null ||
+        parent.privateSnapshot['trustedPurchasePricing'] != null ||
+        parent.request.reportCurrency != request.reportCurrency ||
+        parent.request.customerAddressId != request.customerAddressId ||
+        parent.request.pricingRequestId != request.pricingRequestId ||
+        parent.request.pricingRequestRevision !=
+            request.pricingRequestRevision ||
+        parent.request.couponCode != request.couponCode ||
+        parent.request.loyaltyRedemptionRequested !=
+            request.loyaltyRedemptionRequested ||
+        parent.request.optionalCustomerFeeAccepted !=
+            request.optionalCustomerFeeAccepted ||
+        parent.request.customLineIds.toSet().length !=
+            request.customLineIds.toSet().length ||
+        !parent.request.customLineIds.toSet().containsAll(
+          request.customLineIds,
+        )) {
+      throw const QuoteConflictException();
+    }
+    return parent;
+  }
+
+  QuoteValidationResult? _validateStoredPurchaseEvidence(
+    QuoteSnapshot stored,
+    TrustedPurchasePricingInput? supplied,
+  ) {
+    final raw = stored.privateSnapshot['trustedPurchasePricing'];
+    if (raw == null && supplied == null) return null;
+    if (raw == null || supplied == null || raw is! Map) {
+      return const QuoteValidationResult(
+        status: QuoteValidationStatus.stale,
+        repriceRequired: true,
+        changedPublicVersionRefs: ['quotePricing'],
+      );
+    }
+    try {
+      final persisted = TrustedPurchasePricingInput.fromJson(
+        Map<String, Object?>.from(raw),
+      );
+      if (!_sameJson(persisted.toJson(), supplied.toJson())) {
+        return const QuoteValidationResult(
+          status: QuoteValidationStatus.stale,
+          repriceRequired: true,
+          changedPublicVersionRefs: ['quotePricing'],
+        );
+      }
+    } on Object {
+      return const QuoteValidationResult(
+        status: QuoteValidationStatus.stale,
+        repriceRequired: true,
+        changedPublicVersionRefs: ['quotePricing'],
+      );
+    }
+    return null;
+  }
+
   Future<QuoteTrustedContext> _context(
     int customerAccountId,
     QuoteRequest request, {
@@ -297,18 +427,109 @@ final class QuoteService {
     return context;
   }
 
+  QuoteCustomLinePriceBundle _preservedCustomPrices(
+    QuoteSnapshot parent,
+    QuoteRequest request,
+  ) {
+    final parentIds = parent.request.customLineIds.toSet();
+    final requestedIds = request.customLineIds.toSet();
+    if (parent.request.pricingRequestId != request.pricingRequestId ||
+        parent.request.pricingRequestRevision !=
+            request.pricingRequestRevision ||
+        parentIds.length != requestedIds.length ||
+        !parentIds.containsAll(requestedIds)) {
+      throw const QuoteConflictException();
+    }
+    final rawRevisions = parent.sourceVersions['customLinePriceRevisions'];
+    if (rawRevisions is! List || rawRevisions.any((value) => value is! Map)) {
+      throw const QuoteSourceUnavailableException();
+    }
+    final revisions = <int, int>{};
+    for (final raw in rawRevisions) {
+      final revision = Map<String, Object?>.from(raw as Map);
+      final id = revision['customLineId'];
+      final priceRevision = revision['priceRevision'];
+      if (id is! int ||
+          priceRevision is! int ||
+          id <= 0 ||
+          priceRevision <= 0 ||
+          revisions.containsKey(id)) {
+        throw const QuoteSourceUnavailableException();
+      }
+      revisions[id] = priceRevision;
+    }
+    final lines = parent.publicSnapshot.itemLines
+        .where((line) => line['lineType'] == 'custom')
+        .map((raw) {
+          final id = raw['customLineId'];
+          final revision = raw['priceRevision'];
+          final quantity = raw['quantity'];
+          final amount = raw['unitPriceMinor'];
+          final currencyName = raw['sourceCurrency'];
+          if (id is! int ||
+              revision is! int ||
+              quantity is! int ||
+              amount is! String ||
+              currencyName is! String ||
+              raw['storeName'] is! String ||
+              (raw['description'] != null && raw['description'] is! String) ||
+              (raw['imageId'] != null && raw['imageId'] is! String) ||
+              revisions[id] != revision) {
+            throw const QuoteSourceUnavailableException();
+          }
+          final unitPriceMinor = BigInt.tryParse(amount);
+          final currencies = FxCurrency.values.where(
+            (value) => value.name == currencyName,
+          );
+          if (unitPriceMinor == null ||
+              unitPriceMinor <= BigInt.zero ||
+              quantity <= 0 ||
+              currencies.length != 1) {
+            throw const QuoteSourceUnavailableException();
+          }
+          return QuotePricedCustomLine(
+            customLineId: id,
+            sourceStoreName: raw['storeName'] as String,
+            description: raw['description'] as String?,
+            imageId: raw['imageId'] as String?,
+            quantity: quantity,
+            unitPriceMinor: unitPriceMinor,
+            currency: currencies.single,
+            priceRevision: revision,
+          );
+        })
+        .toList(growable: false);
+    if (revisions.keys.toSet().length != requestedIds.length ||
+        !revisions.keys.toSet().containsAll(requestedIds) ||
+        lines.map((line) => line.customLineId).toSet().length !=
+            requestedIds.length) {
+      throw const QuoteSourceUnavailableException();
+    }
+    return QuoteCustomLinePriceBundle(
+      pricingRequestId: request.pricingRequestId!,
+      pricingRequestRevision: request.pricingRequestRevision!,
+      lines: lines,
+    );
+  }
+
   Future<_CalculatedQuote> _calculate(
     int customerAccountId,
     QuoteRequest request,
     QuoteTrustedContext context, {
     Session? session,
+    TrustedPurchasePricingInput? trustedPurchasePricing,
+    QuoteSnapshot? preservedParentQuote,
   }) async {
     final couponService = _couponService;
     final requestedCouponCode = request.couponCode?.trim();
-    if (requestedCouponCode?.isNotEmpty == true && couponService == null) {
+    if (preservedParentQuote == null &&
+        requestedCouponCode?.isNotEmpty == true &&
+        couponService == null) {
       throw const QuotePricingException(QuoteError.invalidCoupon);
     }
-    final loyaltyPointsBalance = session == null
+    final loyaltyPointsBalance = preservedParentQuote != null
+        ? preservedParentQuote.publicSnapshot.loyaltyPointsBalance
+        : session == null
         ? await _pointsBalanceProvider.balanceForCustomer(customerAccountId)
         : await (_pointsBalanceProvider
                   is TransactionalQuotePointsBalanceProvider
@@ -332,11 +553,13 @@ final class QuoteService {
                       context: context,
                     )
               : throw const QuoteSourceUnavailableException());
-    final couponVersionIds = couponService == null
+    final couponVersionIds =
+        preservedParentQuote != null || couponService == null
         ? const <int>{}
         : await couponService.couponPromotionVersionIds(session: session);
     PromotionCouponCheckoutResolution? couponResolution;
-    if (requestedCouponCode?.isNotEmpty == true) {
+    if (preservedParentQuote == null &&
+        requestedCouponCode?.isNotEmpty == true) {
       if (couponService == null) {
         throw const QuotePricingException(QuoteError.invalidCoupon);
       }
@@ -373,25 +596,29 @@ final class QuoteService {
         .toList(growable: false);
     QuoteCustomLinePriceBundle? customPrices;
     if (request.customLineIds.isNotEmpty) {
-      final customPriceSource = _customLinePriceSource;
-      if (customPriceSource == null) {
-        throw const QuoteSourceUnavailableException();
+      if (preservedParentQuote != null) {
+        customPrices = _preservedCustomPrices(preservedParentQuote, request);
+      } else {
+        final customPriceSource = _customLinePriceSource;
+        if (customPriceSource == null) {
+          throw const QuoteSourceUnavailableException();
+        }
+        customPrices = session == null
+            ? await customPriceSource.load(
+                customerAccountId: customerAccountId,
+                request: request,
+              )
+            : await (customPriceSource
+                      is TransactionalQuoteCustomLinePriceSourceProvider
+                  ? (customPriceSource
+                            as TransactionalQuoteCustomLinePriceSourceProvider)
+                        .loadInTransaction(
+                          session: session,
+                          customerAccountId: customerAccountId,
+                          request: request,
+                        )
+                  : throw const QuoteSourceUnavailableException());
       }
-      customPrices = session == null
-          ? await customPriceSource.load(
-              customerAccountId: customerAccountId,
-              request: request,
-            )
-          : await (customPriceSource
-                    is TransactionalQuoteCustomLinePriceSourceProvider
-                ? (customPriceSource
-                          as TransactionalQuoteCustomLinePriceSourceProvider)
-                      .loadInTransaction(
-                        session: session,
-                        customerAccountId: customerAccountId,
-                        request: request,
-                      )
-                : throw const QuoteSourceUnavailableException());
       final requestedCustomIds = request.customLineIds.toSet();
       if (customPrices.pricingRequestId != request.pricingRequestId ||
           customPrices.pricingRequestRevision !=
@@ -431,7 +658,7 @@ final class QuoteService {
         throw const QuoteSourceUnavailableException();
       }
     }
-    final orderedLines = [
+    final catalogLines = [
       for (final requestLine in request.lines)
         pricedByKey[(
           requestLine.storeId,
@@ -439,6 +666,11 @@ final class QuoteService {
           requestLine.productId,
         )]!,
     ];
+    final orderedLines = _applyTrustedPurchaseSegments(
+      request,
+      catalogLines,
+      trustedPurchasePricing,
+    );
 
     final deliveryPolicy = sources.deliveryFeePolicy;
     final deliveryFx = sources.deliveryFeeFxVersion;
@@ -498,7 +730,9 @@ final class QuoteService {
       if (conversion.versionId != null) usedFxIds.add(conversion.versionId!);
       promotionLines.add(
         PromotionEvaluationLineInput(
-          lineKey: '${line.storeId}:${line.branchId}:${line.productId}',
+          lineKey: line.trustedSourceLineKey == null
+              ? '${line.storeId}:${line.branchId}:${line.productId}'
+              : '${line.trustedDeliveryUnitId}:${line.trustedSourceLineKey}:${line.trustedActualRevision}',
           productId: line.productId,
           storeId: line.storeId,
           branchId: line.branchId,
@@ -576,37 +810,40 @@ final class QuoteService {
     if (feeConversion.versionId != null)
       usedFxIds.add(feeConversion.versionId!);
 
-    late final PromotionEvaluationResult evaluation;
-    try {
-      evaluation = PromotionEvaluator.evaluate(
-        definitions: activePromotions,
-        input: PromotionEvaluationInput(
-          atUtc: context.atUtc,
-          lines: promotionLines,
-          regionKey: context.regionKey,
-          customerSegmentKeys: context.customerSegmentKeys,
-          firstOrderEvidenceByKey: context.firstOrderEvidenceByKey,
-          deliveryFeeQuote: deliveryQuote,
-          fxVersions: [
-            ...sources.fxVersions,
-            if (!sources.fxVersions.any(
-              (version) =>
-                  version.fxRateVersionId == deliveryFx.fxRateVersionId,
-            ))
-              deliveryFx,
-          ],
-          reportCurrency: request.reportCurrency,
-          bonusItemPrices: sources.bonusItemPrices,
-        ),
-      );
-    } on PromotionEvaluationException {
-      throw const QuotePricingException(QuoteError.promotionEvaluationFailed);
+    PromotionEvaluationResult? evaluation;
+    if (preservedParentQuote == null) {
+      try {
+        evaluation = PromotionEvaluator.evaluate(
+          definitions: activePromotions,
+          input: PromotionEvaluationInput(
+            atUtc: context.atUtc,
+            lines: promotionLines,
+            regionKey: context.regionKey,
+            customerSegmentKeys: context.customerSegmentKeys,
+            firstOrderEvidenceByKey: context.firstOrderEvidenceByKey,
+            deliveryFeeQuote: deliveryQuote,
+            fxVersions: [
+              ...sources.fxVersions,
+              if (!sources.fxVersions.any(
+                (version) =>
+                    version.fxRateVersionId == deliveryFx.fxRateVersionId,
+              ))
+                deliveryFx,
+            ],
+            reportCurrency: request.reportCurrency,
+            bonusItemPrices: sources.bonusItemPrices,
+          ),
+        );
+      } on PromotionEvaluationException {
+        throw const QuotePricingException(QuoteError.promotionEvaluationFailed);
+      }
     }
-    usedFxIds.addAll(evaluation.reportFxRateVersionIds);
-    Map<String, Object?>? publicCoupon;
+    if (evaluation != null) usedFxIds.addAll(evaluation.reportFxRateVersionIds);
+    Map<String, Object?>? publicCoupon =
+        preservedParentQuote?.publicSnapshot.coupon;
     QuoteCouponReservationDraft? couponReservationDraft;
     if (couponResolution != null) {
-      final couponApplied = evaluation.applied
+      final couponApplied = evaluation!.applied
           .where(
             (item) =>
                 item.promotionVersionId ==
@@ -651,7 +888,9 @@ final class QuoteService {
         },
       );
     }
-    final discount = evaluation.reportCustomerDiscountMinor;
+    final discount =
+        preservedParentQuote?.publicSnapshot.discountMinor ??
+        evaluation?.reportCustomerDiscountMinor;
     if (discount == null || discount < BigInt.zero) {
       throw const QuotePricingException(QuoteError.currencyMismatch);
     }
@@ -662,73 +901,89 @@ final class QuoteService {
     }
 
     final funding = <Map<String, Object?>>[];
-    try {
-      for (final applied in evaluation.applied) {
-        final commissionRequired =
-            applied.isDeliveryDiscount &&
-            applied.fundingSource == PromotionFundingSource.merchantCommission;
-        final appliedScopes = applied.basisLines
-            .map((line) => (line.storeId, line.branchId))
-            .toSet();
-        final attributed = PromotionFundingAttributor.attribute(
-          applied: applied,
-          atUtc: context.atUtc,
-          commissionRequested: commissionRequired,
-          commissionScopes: commissionRequired
-              ? sources.commissionScopes
-                    .where(
-                      (scope) => appliedScopes.contains((
-                        scope.storeId,
-                        scope.branchId,
-                      )),
-                    )
-                    .toList(growable: false)
-              : const [],
-          commissionResolutions: commissionRequired
-              ? sources.commissionResolutions
-                    .where(
-                      (resolution) => appliedScopes.contains((
-                        resolution.storeId,
-                        resolution.branchId,
-                      )),
-                    )
-                    .toList(growable: false)
-              : const [],
-          deliveryFeeQuote: applied.isDeliveryDiscount ? deliveryQuote : null,
-          supplementalSources:
-              sources.fundingSupplementsByPromotionVersionId[applied
-                  .promotionVersionId] ??
-              const [],
-        );
-        funding.add(attributed.toJson());
+    if (preservedParentQuote != null) {
+      final parentFunding =
+          preservedParentQuote.privateSnapshot['promotionFunding'];
+      if (parentFunding is! List || parentFunding.any((item) => item is! Map)) {
+        throw const QuoteSourceUnavailableException();
       }
-    } on PromotionFundingException {
-      throw const QuotePricingException(QuoteError.fundingUnavailable);
+      funding.addAll(
+        parentFunding.map((item) => Map<String, Object?>.from(item as Map)),
+      );
+    } else {
+      try {
+        for (final applied in evaluation!.applied) {
+          final commissionRequired =
+              applied.isDeliveryDiscount &&
+              applied.fundingSource ==
+                  PromotionFundingSource.merchantCommission;
+          final appliedScopes = applied.basisLines
+              .map((line) => (line.storeId, line.branchId))
+              .toSet();
+          final attributed = PromotionFundingAttributor.attribute(
+            applied: applied,
+            atUtc: context.atUtc,
+            commissionRequested: commissionRequired,
+            commissionScopes: commissionRequired
+                ? sources.commissionScopes
+                      .where(
+                        (scope) => appliedScopes.contains((
+                          scope.storeId,
+                          scope.branchId,
+                        )),
+                      )
+                      .toList(growable: false)
+                : const [],
+            commissionResolutions: commissionRequired
+                ? sources.commissionResolutions
+                      .where(
+                        (resolution) => appliedScopes.contains((
+                          resolution.storeId,
+                          resolution.branchId,
+                        )),
+                      )
+                      .toList(growable: false)
+                : const [],
+            deliveryFeeQuote: applied.isDeliveryDiscount ? deliveryQuote : null,
+            supplementalSources:
+                sources.fundingSupplementsByPromotionVersionId[applied
+                    .promotionVersionId] ??
+                const [],
+          );
+          funding.add(attributed.toJson());
+        }
+      } on PromotionFundingException {
+        throw const QuotePricingException(QuoteError.fundingUnavailable);
+      }
     }
 
-    final publicPromotions = evaluation.applied
-        .map((applied) {
-          final firstOrderKey = activePromotions
-              .where(
-                (definition) =>
-                    definition.promotionVersionId == applied.promotionVersionId,
-              )
-              .map((definition) => definition.firstOrderEligibilityKey)
-              .firstOrNull;
-          return <String, Object?>{
-            'promotionVersionId': applied.promotionVersionId,
-            if (firstOrderKey != null)
-              'firstOrderEligibilityKey': firstOrderKey,
-            'kind': applied.kind.name,
-            'customerDiscountMinor': applied.customerDiscountMinor.toString(),
-            'currency': applied.currency.name,
-            'isDeliveryDiscount': applied.isDeliveryDiscount,
-            'bonusItems': applied.bonusItems
-                .map((item) => item.toJson())
-                .toList(),
-          };
-        })
-        .toList(growable: false);
+    final publicPromotions =
+        preservedParentQuote?.publicSnapshot.promotions ??
+        evaluation!.applied
+            .map((applied) {
+              final firstOrderKey = activePromotions
+                  .where(
+                    (definition) =>
+                        definition.promotionVersionId ==
+                        applied.promotionVersionId,
+                  )
+                  .map((definition) => definition.firstOrderEligibilityKey)
+                  .firstOrNull;
+              return <String, Object?>{
+                'promotionVersionId': applied.promotionVersionId,
+                if (firstOrderKey != null)
+                  'firstOrderEligibilityKey': firstOrderKey,
+                'kind': applied.kind.name,
+                'customerDiscountMinor': applied.customerDiscountMinor
+                    .toString(),
+                'currency': applied.currency.name,
+                'isDeliveryDiscount': applied.isDeliveryDiscount,
+                'bonusItems': applied.bonusItems
+                    .map((item) => item.toJson())
+                    .toList(),
+              };
+            })
+            .toList(growable: false);
     final publicRefs = <String, Object?>{
       ...sources.publicVersionRefs,
       if (customPrices != null) ...{
@@ -740,10 +995,18 @@ final class QuoteService {
       'deliveryFeeFxRateVersionId': deliveryQuote.fxRateVersionId,
       'fxRateVersionIds': usedFxIds.toList()..sort(),
       'promotionVersionIds':
-          evaluation.applied
-              .map((item) => item.promotionVersionId)
-              .toSet()
-              .toList()
+          preservedParentQuote != null
+                ? List<int>.from(
+                    (preservedParentQuote
+                                .publicSnapshot
+                                .publicVersionRefs['promotionVersionIds']
+                            as List?) ??
+                        const <int>[],
+                  )
+                : evaluation!.applied
+                      .map((item) => item.promotionVersionId)
+                      .toSet()
+                      .toList()
             ..sort(),
       'loyaltyPointsBalance': loyaltyPointsBalance.toString(),
     };
@@ -808,6 +1071,9 @@ final class QuoteService {
       sourceVersions: _toJsonSafe(versions) as Map<String, Object?>,
       privateSnapshot: _toJsonSafe({
         ...sources.privateSnapshot,
+        if (preservedParentQuote != null &&
+            preservedParentQuote.privateSnapshot['coupon'] is Map)
+          'coupon': preservedParentQuote.privateSnapshot['coupon'],
         if (couponResolution != null)
           'coupon': {
             'couponId': couponResolution.coupon.couponId,
@@ -841,9 +1107,112 @@ final class QuoteService {
           },
         },
         'promotionFunding': funding,
+        if (trustedPurchasePricing != null)
+          'trustedPurchasePricing': trustedPurchasePricing.toJson(),
+        if (preservedParentQuote != null)
+          'preservedParentQuoteId': preservedParentQuote.quoteId,
       }) as Map<String, Object?>,
       couponReservationDraft: couponReservationDraft,
     );
+  }
+
+  List<QuotePricedLine> _applyTrustedPurchaseSegments(
+    QuoteRequest request,
+    List<QuotePricedLine> catalogLines,
+    TrustedPurchasePricingInput? trusted,
+  ) {
+    if (trusted == null) return catalogLines;
+    if (trusted.parentQuoteId <= 0) {
+      throw const QuoteValidationException('trustedPurchasePricing');
+    }
+    if (trusted.segments.isEmpty) return catalogLines;
+    final byKey = <(int, int, int), List<TrustedPurchasePriceSegment>>{};
+    final evidenceKeys = <String>{};
+    for (final segment in trusted.segments) {
+      if (segment.storeId <= 0 ||
+          segment.branchId <= 0 ||
+          segment.productId <= 0 ||
+          segment.quantity <= 0 ||
+          segment.unitPriceMinor <= BigInt.zero ||
+          segment.actualRevision <= 0 ||
+          segment.deliveryUnitId <= 0 ||
+          !RegExp(r'^catalog:[1-9][0-9]*$').hasMatch(segment.sourceLineKey)) {
+        throw const QuoteValidationException('trustedPurchasePricing');
+      }
+      final evidenceKey =
+          '${segment.deliveryUnitId}:${segment.sourceLineKey}:${segment.actualRevision}';
+      if (!evidenceKeys.add(evidenceKey)) {
+        throw const QuoteValidationException('trustedPurchasePricing');
+      }
+      byKey
+          .putIfAbsent((
+            segment.storeId,
+            segment.branchId,
+            segment.productId,
+          ), () => <TrustedPurchasePriceSegment>[])
+          .add(segment);
+    }
+    final requestByKey = {
+      for (final line in request.lines)
+        (line.storeId, line.branchId, line.productId): line.quantity,
+    };
+    if (byKey.keys.any((key) => !requestByKey.containsKey(key))) {
+      throw const QuoteValidationException('trustedPurchasePricing');
+    }
+    for (final entry in byKey.entries) {
+      final coveredQuantity = entry.value.fold<int>(
+        0,
+        (total, segment) => total + segment.quantity,
+      );
+      if (coveredQuantity > requestByKey[entry.key]!) {
+        throw const QuoteValidationException('trustedPurchasePricing');
+      }
+    }
+    return [
+      for (final catalog in catalogLines)
+        if (byKey[(catalog.storeId, catalog.branchId, catalog.productId)]
+            case final segments?) ...[
+          for (final segment in segments)
+            QuotePricedLine(
+              storeId: catalog.storeId,
+              branchId: catalog.branchId,
+              productId: catalog.productId,
+              nameAr: catalog.nameAr,
+              nameEn: catalog.nameEn,
+              quantity: segment.quantity,
+              originalUnitPriceMinor: segment.unitPriceMinor,
+              effectiveUnitPriceMinor: segment.unitPriceMinor,
+              currency: segment.currency,
+              priceFingerprint: catalog.priceFingerprint,
+              trustedSourceLineKey: segment.sourceLineKey,
+              trustedActualRevision: segment.actualRevision,
+              trustedDeliveryUnitId: segment.deliveryUnitId,
+            ),
+          if (catalog.quantity >
+              segments.fold<int>(
+                0,
+                (total, segment) => total + segment.quantity,
+              ))
+            QuotePricedLine(
+              storeId: catalog.storeId,
+              branchId: catalog.branchId,
+              productId: catalog.productId,
+              nameAr: catalog.nameAr,
+              nameEn: catalog.nameEn,
+              quantity:
+                  catalog.quantity -
+                  segments.fold<int>(
+                    0,
+                    (total, segment) => total + segment.quantity,
+                  ),
+              originalUnitPriceMinor: catalog.originalUnitPriceMinor,
+              effectiveUnitPriceMinor: catalog.effectiveUnitPriceMinor,
+              currency: catalog.currency,
+              priceFingerprint: catalog.priceFingerprint,
+            ),
+        ] else
+          catalog,
+    ];
   }
 
   ({BigInt minor, int? versionId}) _convert({

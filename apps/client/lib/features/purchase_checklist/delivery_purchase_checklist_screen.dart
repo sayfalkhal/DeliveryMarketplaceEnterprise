@@ -3,6 +3,9 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:delivery_marketplace_client/features/customer_catalog/customer_catalog_service.dart';
+import 'package:delivery_marketplace_client/features/purchase_change_approval/purchase_change_approval_screen.dart';
+import 'package:delivery_marketplace_client/features/purchase_change_approval/purchase_change_approval_service.dart';
 
 import 'delivery_purchase_checklist_service.dart';
 
@@ -14,11 +17,15 @@ final class DeliveryPurchaseChecklistScreen extends StatefulWidget {
     required this.service,
     required this.orderId,
     required this.deliveryUnitId,
+    this.purchaseChangeService,
+    this.catalogService,
   });
 
   final DeliveryPurchaseChecklistService service;
   final int orderId;
   final int deliveryUnitId;
+  final PurchaseChangeApprovalService? purchaseChangeService;
+  final CustomerCatalogService? catalogService;
 
   @override
   State<DeliveryPurchaseChecklistScreen> createState() =>
@@ -87,6 +94,32 @@ final class _DeliveryPurchaseChecklistScreenState
                   )
                 else ...[
                   _scopeBanner(isArabic),
+                  if (_checklist!.unitStatus == 'purchasing' &&
+                      widget.purchaseChangeService != null) ...[
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      key: const Key('courier-purchase-change-proposals'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => CourierPurchaseChangeProposalScreen(
+                            service: widget.purchaseChangeService!,
+                            checklistService: widget.service,
+                            catalogService: widget.catalogService,
+                            orderId: widget.orderId,
+                            deliveryUnitId: widget.deliveryUnitId,
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.fact_check_outlined),
+                      label: Text(
+                        _copy(
+                          isArabic,
+                          'Request customer approval for purchase changes',
+                          'طلب موافقة الزبون على تغييرات الشراء',
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   for (final branch in _checklist!.branches) ...[
                     _branchCard(branch, isArabic),

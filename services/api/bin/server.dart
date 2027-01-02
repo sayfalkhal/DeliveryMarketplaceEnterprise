@@ -54,6 +54,7 @@ import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_repos
 import 'package:delivery_marketplace_api/checkout/checkout_policy_settings_service.dart';
 import 'package:delivery_marketplace_api/checkout/customer_order_service.dart';
 import 'package:delivery_marketplace_api/checkout/customer_order_history_service.dart';
+import 'package:delivery_marketplace_api/checkout/customer_purchase_change_service.dart';
 import 'package:delivery_marketplace_api/checkout/checkout_pricing_request_service.dart';
 import 'package:delivery_marketplace_api/checkout/delivery_available_orders_service.dart';
 import 'package:delivery_marketplace_api/delivery_orders/delivery_order_execution_service.dart';
@@ -64,6 +65,7 @@ import 'package:delivery_marketplace_api/http/checkout/admin_checkout_pricing_re
 import 'package:delivery_marketplace_api/http/checkout/customer_checkout_pricing_request_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/customer_order_confirmation_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/customer_order_history_routes.dart';
+import 'package:delivery_marketplace_api/http/checkout/customer_purchase_change_routes.dart';
 import 'package:delivery_marketplace_api/http/checkout/delivery_available_orders_routes.dart';
 import 'package:delivery_marketplace_api/http/delivery_orders/delivery_order_execution_routes.dart';
 import 'package:delivery_marketplace_api/http/delivery_orders/delivery_purchase_progress_routes.dart';
@@ -362,6 +364,10 @@ Future<void> main(List<String> args) async {
       connection: connection,
       cartRepository: CustomerCartRepository(connection),
     );
+    final customerPurchaseChanges = CustomerPurchaseChangeService(
+      connection: connection,
+      quotes: quotes,
+    );
     final deliveryUnitSplitting = DeliveryUnitSplitService(
       connection: connection,
     );
@@ -438,10 +444,16 @@ Future<void> main(List<String> args) async {
         customerOrderHistory,
       ),
       deliveryOrderExecutionRoutes: DeliveryOrderExecutionRoutes(
-        DeliveryOrderExecutionService(connection),
+        DeliveryOrderExecutionService(
+          connection,
+          purchaseChangeService: customerPurchaseChanges,
+        ),
       ),
       deliveryPurchaseProgressRoutes: DeliveryPurchaseProgressRoutes(
         DeliveryPurchaseProgressService(connection: connection),
+      ),
+      customerPurchaseChangeRoutes: CustomerPurchaseChangeRoutes(
+        customerPurchaseChanges,
       ),
       deliveryAssignmentRoutes: DeliveryAssignmentRoutes(
         DeliveryAssignmentService(
