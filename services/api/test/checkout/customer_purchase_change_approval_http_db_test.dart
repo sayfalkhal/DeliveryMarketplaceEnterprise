@@ -209,6 +209,7 @@ void main() {
       final schema =
           't065_split_${pid}_${DateTime.now().microsecondsSinceEpoch}';
       var schemaCreated = false;
+      Connection? concurrentConnection;
       try {
         await connection.execute('CREATE SCHEMA "$schema"');
         schemaCreated = true;
@@ -265,22 +266,46 @@ void main() {
           );
         }
 
+        concurrentConnection = await _connect(Platform.environment);
+        await concurrentConnection.execute('SET search_path TO "$schema"');
         final higherActualService = CustomerPurchaseChangeService(
           connection: connection,
           quotes: _quoteService(connection),
         );
-        final higherProposal = await higherActualService.createProposal(
-          courierAccountId: fixture.courierId,
-          orderId: fixture.orderId,
-          deliveryUnitId: fixture.unitId,
-          expectedOrderVersion: 0,
-          expectedUnitVersion: 0,
-          sourceLineKey: 'catalog:41',
-          expectedActualRevision: 1,
-          changeKind: 'quantity',
-          proposedQuantity: 2,
-          idempotencyKey: 't065-split-higher-price',
+        final basePriceService = CustomerPurchaseChangeService(
+          connection: concurrentConnection,
+          quotes: _quoteService(concurrentConnection),
         );
+        final proposals = await Future.wait([
+          higherActualService.createProposal(
+            courierAccountId: fixture.courierId,
+            orderId: fixture.orderId,
+            deliveryUnitId: fixture.unitId,
+            expectedOrderVersion: 0,
+            expectedUnitVersion: 0,
+            sourceLineKey: 'catalog:41',
+            expectedActualRevision: 1,
+            changeKind: 'quantity',
+            proposedQuantity: 2,
+            idempotencyKey: 't065-split-higher-price',
+          ),
+          basePriceService.createProposal(
+            courierAccountId: fixture.courierId,
+            orderId: fixture.orderId,
+            deliveryUnitId: secondUnitId,
+            expectedOrderVersion: 0,
+            expectedUnitVersion: 0,
+            sourceLineKey: 'catalog:41',
+            expectedActualRevision: 1,
+            changeKind: 'quantity',
+            proposedQuantity: 2,
+            idempotencyKey: 't065-split-base-price',
+          ),
+        ]);
+        final higherProposal = proposals[0];
+        final baseProposal = proposals[1];
+        final baseProposalId =
+            ((baseProposal['proposal'] as Map)['proposalId'] as int);
         final higherProposalId =
             ((higherProposal['proposal'] as Map)['proposalId'] as int);
         final originalQuote = await connection.execute(
@@ -324,22 +349,6 @@ void main() {
         );
         expect((approved['decision'] as Map)['decision'], 'approved');
 
-        final basePriceService = CustomerPurchaseChangeService(
-          connection: connection,
-          quotes: _quoteService(connection),
-        );
-        final baseProposal = await basePriceService.createProposal(
-          courierAccountId: fixture.courierId,
-          orderId: fixture.orderId,
-          deliveryUnitId: secondUnitId,
-          expectedOrderVersion: 0,
-          expectedUnitVersion: 0,
-          sourceLineKey: 'catalog:41',
-          expectedActualRevision: 1,
-          changeKind: 'quantity',
-          proposedQuantity: 2,
-          idempotencyKey: 't065-split-base-price',
-        );
         final aggregateLines =
             (((baseProposal['proposal'] as Map)['quote'] as Map)['itemLines']
                 as List);
@@ -361,18 +370,16 @@ void main() {
           ),
           isTrue,
         );
-        final baseProposalId =
-            ((baseProposal['proposal'] as Map)['proposalId'] as int);
-        final rejected = await basePriceService.decide(
+        final baseApproved = await basePriceService.decide(
           customerAccountId: fixture.customerId,
           orderId: fixture.orderId,
           deliveryUnitId: secondUnitId,
           proposalId: baseProposalId,
           expectedProposalRevision: 1,
-          decision: 'rejected',
-          idempotencyKey: 't065-split-base-reject',
+          decision: 'approved',
+          idempotencyKey: 't065-split-base-approve',
         );
-        expect((rejected['decision'] as Map)['decision'], 'rejected');
+        expect((baseApproved['decision'] as Map)['decision'], 'approved');
 
         // A later actual on the first allocation gets a new proposal and does
         // not alter the prior customer decision or the other allocation.
@@ -403,18 +410,36 @@ void main() {
           idempotencyKey: 't065-split-cumulative-v2',
         );
         expect(((latest['proposal'] as Map)['proposalRevision']), 2);
+        final latestProposalId =
+            ((latest['proposal'] as Map)['proposalId'] as int);
+        final latestRejected = await latestService.decide(
+          customerAccountId: fixture.customerId,
+          orderId: fixture.orderId,
+          deliveryUnitId: fixture.unitId,
+          proposalId: latestProposalId,
+          expectedProposalRevision: 2,
+          decision: 'rejected',
+          idempotencyKey: 't065-split-higher-price-reject',
+        );
+        expect((latestRejected['decision'] as Map)['decision'], 'rejected');
         final decisions = await connection.execute(
           Sql.named(
             '''SELECT decision FROM customer_purchase_change_decision_events
-            WHERE proposal_id IN (@first,@second) ORDER BY proposal_id''',
+            WHERE proposal_id IN (@first,@second,@third) ORDER BY proposal_id''',
           ),
-          parameters: {'first': higherProposalId, 'second': baseProposalId},
+          parameters: {
+            'first': higherProposalId,
+            'second': baseProposalId,
+            'third': latestProposalId,
+          },
         );
         expect(decisions.map((row) => row[0]).toList(), [
+          'approved',
           'approved',
           'rejected',
         ]);
       } finally {
+        await concurrentConnection?.close();
         if (schemaCreated)
           await connection.execute('DROP SCHEMA "$schema" CASCADE');
         await connection.close();
