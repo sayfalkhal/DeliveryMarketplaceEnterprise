@@ -463,6 +463,16 @@ void main() {
         migrationsDirectory: Directory('lib/database/migrations'),
       );
       final fixture = await _seedFixture(connection, includeCustom: true);
+      await connection.execute(
+        Sql.named('''UPDATE delivery_units
+          SET status='purchasing',assigned_to_account_id=@courierId,
+              assignment_reference='t065-custom-assignment'
+          WHERE delivery_unit_id=@unitId'''),
+        parameters: {
+          'courierId': fixture.courierId,
+          'unitId': fixture.unitId,
+        },
+      );
       await _insertActualEvent(
         connection,
         fixture,
