@@ -440,7 +440,7 @@ final class QuoteService {
         !parentIds.containsAll(requestedIds)) {
       throw const QuoteConflictException();
     }
-    final rawRevisions = parent.privateSnapshot['customLinePriceRevisions'];
+    final rawRevisions = parent.sourceVersions['customLinePriceRevisions'];
     if (rawRevisions is! List || rawRevisions.any((value) => value is! Map)) {
       throw const QuoteSourceUnavailableException();
     }

@@ -1028,7 +1028,7 @@ final class CustomerPurchaseChangeService {
       if (currentChange != null &&
           unitId == targetUnitId &&
           lineKey == targetLineKey) {
-        changes.add(currentChange);
+        changes.add(_aggregateChangeView(currentChange, unitId));
         seen.add(key);
         continue;
       }
@@ -1099,16 +1099,25 @@ final class CustomerPurchaseChangeService {
   Map<String, Object?> _aggregateChangeView(
     Map<String, Object?> snapshot,
     int deliveryUnitId,
-  ) => {
-    'deliveryUnitId': deliveryUnitId,
-    'sourceLineKey': snapshot['sourceLineKey'],
-    'actualRevision': snapshot['actualRevision'],
-    'actual': snapshot['actual'],
-    'source': snapshot['source'],
-    'changeKind': snapshot['changeKind'],
-    'proposedProductId': snapshot['proposedProductId'],
-    'proposedQuantity': snapshot['proposedQuantity'],
-  };
+  ) {
+    final actual = _json(snapshot['actual']);
+    return {
+      'deliveryUnitId': deliveryUnitId,
+      'sourceLineKey': snapshot['sourceLineKey'],
+      'actualRevision': snapshot['actualRevision'],
+      'actual': {
+        'revision': actual['revision'],
+        'quantity': actual['quantity'],
+        'unitPriceMinor': actual['unitPriceMinor'],
+        'currency': actual['currency'],
+        'requiresCustomerApproval': actual['requiresCustomerApproval'],
+      },
+      'source': snapshot['source'],
+      'changeKind': snapshot['changeKind'],
+      'proposedProductId': snapshot['proposedProductId'],
+      'proposedQuantity': snapshot['proposedQuantity'],
+    };
+  }
 
   QuoteRequest _aggregateRequest(
     Map<String, Object?> orderSnapshot,
