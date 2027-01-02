@@ -222,6 +222,7 @@ void main() {
           connection,
           quantity: 4,
           allocationQuantity: 2,
+          includeCustom: true,
         );
         final second = await connection.execute(
           Sql.named('''INSERT INTO delivery_units
@@ -314,9 +315,15 @@ void main() {
         );
         final storedQuote =
             ((originalQuote.single[0] as Map)['quote'] as Map)['quote'] as Map;
-        final originalQuoteLine =
-            (storedQuote['itemLines'] as List).single as Map;
+        final originalQuoteLines = storedQuote['itemLines'] as List;
+        final originalQuoteLine = originalQuoteLines.singleWhere(
+          (line) => line['productId'] == 41,
+        ) as Map;
+        final originalCustomLine = originalQuoteLines.singleWhere(
+          (line) => line['lineType'] == 'custom' && line['customLineId'] == 91,
+        ) as Map;
         expect(originalQuoteLine['effectiveUnitPriceMinor'], '1500');
+        expect(originalCustomLine['quantity'], 1);
         final higherLines =
             (((higherProposal['proposal'] as Map)['quote'] as Map)['itemLines']
                 as List);
@@ -326,6 +333,18 @@ void main() {
                 line['quantity'] == 2 &&
                 line['effectiveUnitPriceMinor'] == '1600' &&
                 line['sourceCurrency'] == 'USD',
+          ),
+          isTrue,
+        );
+        expect(
+          higherLines.any(
+            (line) =>
+                line['lineType'] == 'custom' &&
+                line['customLineId'] == 91 &&
+                line['quantity'] == originalCustomLine['quantity'] &&
+                line['unitPriceMinor'] ==
+                    originalCustomLine['unitPriceMinor'] &&
+                line['priceRevision'] == originalCustomLine['priceRevision'],
           ),
           isTrue,
         );
@@ -358,6 +377,18 @@ void main() {
                 line['quantity'] == 2 &&
                 line['effectiveUnitPriceMinor'] == '1600' &&
                 line['sourceCurrency'] == 'USD',
+          ),
+          isTrue,
+        );
+        expect(
+          aggregateLines.any(
+            (line) =>
+                line['lineType'] == 'custom' &&
+                line['customLineId'] == 91 &&
+                line['quantity'] == originalCustomLine['quantity'] &&
+                line['unitPriceMinor'] ==
+                    originalCustomLine['unitPriceMinor'] &&
+                line['priceRevision'] == originalCustomLine['priceRevision'],
           ),
           isTrue,
         );
@@ -1124,6 +1155,7 @@ Future<_ApprovalFixture> _seedFixture(
   Connection connection, {
   int quantity = 2,
   int? allocationQuantity,
+  bool includeCustom = false,
 }) async {
   final customer = await AccountRepository(connection)
       .createAccount(roleKey: 'customer', status: 't065-fixture-active');
@@ -1151,12 +1183,16 @@ Future<_ApprovalFixture> _seedFixture(
         quantity: quantity,
       ),
     ],
+    customLineIds: includeCustom ? const [91] : const [],
+    pricingRequestId: includeCustom ? 801 : null,
+    pricingRequestRevision: includeCustom ? 1 : null,
     customerAddressId: address.addressId,
     reportCurrency: FxCurrency.LBP,
     optionalCustomerFeeAccepted: false,
   );
   final pricedQuote = await _quoteService(
     connection,
+    includeCustom: includeCustom,
   ).createQuote(customerAccountId: customer.accountId, request: quoteRequest);
   final order = await connection.execute(
     Sql.named('''
@@ -1356,12 +1392,54 @@ Future<void> _insertActualEvent(
   );
 }
 
-QuoteService _quoteService(Connection connection) => QuoteService(
+QuoteService _quoteService(
+  Connection connection, {
+  bool includeCustom = false,
+}) => QuoteService(
   repository: QuoteRepository(connection),
   contextProvider: _T065QuoteContext(),
   sourceProvider: const _T065QuoteSource(),
   pointsBalanceProvider: _T065PointsBalance(),
+  customLinePriceSource: includeCustom ? const _T065CustomLines() : null,
 );
+
+final class _T065CustomLines
+    implements
+        QuoteCustomLinePriceSourceProvider,
+        TransactionalQuoteCustomLinePriceSourceProvider {
+  const _T065CustomLines();
+
+  QuoteCustomLinePriceBundle _bundle(QuoteRequest request) =>
+      QuoteCustomLinePriceBundle(
+        pricingRequestId: request.pricingRequestId!,
+        pricingRequestRevision: request.pricingRequestRevision!,
+        lines: [
+          for (final id in request.customLineIds)
+            QuotePricedCustomLine(
+              customLineId: id,
+              sourceStoreName: 'Fixture custom store',
+              description: 'Preserved custom item',
+              quantity: 1,
+              unitPriceMinor: BigInt.from(700),
+              currency: FxCurrency.USD,
+              priceRevision: 3,
+            ),
+        ],
+      );
+
+  @override
+  Future<QuoteCustomLinePriceBundle> load({
+    required int customerAccountId,
+    required QuoteRequest request,
+  }) async => _bundle(request);
+
+  @override
+  Future<QuoteCustomLinePriceBundle> loadInTransaction({
+    required Session session,
+    required int customerAccountId,
+    required QuoteRequest request,
+  }) async => _bundle(request);
+}
 
 final class _T065QuoteContext
     implements QuoteContextProvider, TransactionalQuoteContextProvider {
