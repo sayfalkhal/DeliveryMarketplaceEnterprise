@@ -276,34 +276,57 @@ void main() {
           connection: concurrentConnection,
           quotes: _quoteService(concurrentConnection),
         );
-        final proposals = await Future.wait([
-          higherActualService.createProposal(
-            courierAccountId: fixture.courierId,
-            orderId: fixture.orderId,
-            deliveryUnitId: fixture.unitId,
-            expectedOrderVersion: 0,
-            expectedUnitVersion: 0,
-            sourceLineKey: 'catalog:41',
-            expectedActualRevision: 1,
-            changeKind: 'quantity',
-            proposedQuantity: 2,
-            idempotencyKey: 't065-split-higher-price',
-          ),
-          basePriceService.createProposal(
-            courierAccountId: fixture.courierId,
-            orderId: fixture.orderId,
-            deliveryUnitId: secondUnitId,
-            expectedOrderVersion: 0,
-            expectedUnitVersion: 0,
-            sourceLineKey: 'catalog:41',
-            expectedActualRevision: 1,
-            changeKind: 'quantity',
-            proposedQuantity: 2,
-            idempotencyKey: 't065-split-base-price',
-          ),
+        Future<Object> captureProposal(
+          Future<Map<String, Object?>> proposal,
+        ) async {
+          try {
+            return await proposal;
+          } on CustomerPurchaseChangeConflictException catch (error) {
+            return error;
+          }
+        }
+
+        Future<Map<String, Object?>> createHigherProposal() =>
+            higherActualService.createProposal(
+              courierAccountId: fixture.courierId,
+              orderId: fixture.orderId,
+              deliveryUnitId: fixture.unitId,
+              expectedOrderVersion: 0,
+              expectedUnitVersion: 0,
+              sourceLineKey: 'catalog:41',
+              expectedActualRevision: 1,
+              changeKind: 'quantity',
+              proposedQuantity: 2,
+              idempotencyKey: 't065-split-higher-price',
+            );
+        Future<Map<String, Object?>> createBaseProposal() =>
+            basePriceService.createProposal(
+              courierAccountId: fixture.courierId,
+              orderId: fixture.orderId,
+              deliveryUnitId: secondUnitId,
+              expectedOrderVersion: 0,
+              expectedUnitVersion: 0,
+              sourceLineKey: 'catalog:41',
+              expectedActualRevision: 1,
+              changeKind: 'quantity',
+              proposedQuantity: 2,
+              idempotencyKey: 't065-split-base-price',
+            );
+        final attempts = await Future.wait([
+          captureProposal(createHigherProposal()),
+          captureProposal(createBaseProposal()),
         ]);
-        final higherProposal = proposals[0];
-        final baseProposal = proposals[1];
+        final conflicts = attempts
+            .whereType<CustomerPurchaseChangeConflictException>()
+            .toList();
+        expect(conflicts, hasLength(1));
+        expect(conflicts.single.code, 'aggregate_quote_stale');
+        final higherProposal = attempts[0] is Map<String, Object?>
+            ? attempts[0] as Map<String, Object?>
+            : await createHigherProposal();
+        final baseProposal = attempts[1] is Map<String, Object?>
+            ? attempts[1] as Map<String, Object?>
+            : await createBaseProposal();
         final baseProposalId =
             ((baseProposal['proposal'] as Map)['proposalId'] as int);
         final higherProposalId =
